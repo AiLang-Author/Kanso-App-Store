@@ -2,10 +2,10 @@
 
 A desktop calculator with a skinable interface.
 
-- Upstream: https://code.google.com/p/coveredcalc, version 1.10.0. The source here is that release with Kanso edits.
+- Upstream: https://code.google.com/p/coveredcalc, trunk after 1.10.0, with Kanso edits. `Keymaps` and `Languages` are from the same trunk; `Covers` is from the 1.10.0 release.
 - Licence: MIT, file `license.txt`
 - Store category: Productivity-Office; Deskbar section: Productivity
-- Status: does not build yet.
+- Status: builds and starts.
 
 ## Build
 

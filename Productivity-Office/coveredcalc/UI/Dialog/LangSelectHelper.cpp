@@ -193,7 +193,7 @@ LangSelectHelper::CheckResult LangSelectHelper::GetFromComponent(Path& outLangFi
 	{
 		return Check_GET_SELECTION;
 	}
-	SInt32 selectedIndex = reinterpret_cast<SInt32>(langListComponent->GetItemData(selectedCompIndex));
+	SInt32 selectedIndex = static_cast<SInt32>(reinterpret_cast<long>(langListComponent->GetItemData(selectedCompIndex)));
 	if (INVALID_ITEM == selectedIndex)
 	{
 		return Check_INVALID_SELECTION;

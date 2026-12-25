@@ -51,7 +51,7 @@
 
 static const AChar	ApplicationName[] = ALITERAL("CoveredCalc");
 
-static const AChar	LangFileFolderName[] = ALITERAL("NLS");				///< the folder which contains language files
+static const AChar	LangFileFolderName[] = ALITERAL("Languages");				///< the folder which contains language files
 static const AChar	KeymapsFolderName[] = ALITERAL("Keymaps");			///< the folder which contains key-mapping files
 static const AChar	UserKeymapsFolderName[] = ALITERAL("UserKeymaps");	///< the folder which contains user-defined key-mapping files
 

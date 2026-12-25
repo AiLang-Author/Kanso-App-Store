@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<coverdef version="1.5">
+	<about id="About">
+		Adams version 1.7<br/>
+		Copyright (C) 2005-2007 Hiron, All Rights Reserved.<br/>
+		English translation by Jorge G. Mare (a.k.a. Koki).<br/>
+		<br/>
+		[CAUTION]<br/>
+		This is the default cover for CoveredCalc.<br/>
+		Do not remove this cover from the "Covers/default" folder.<br/>
+	</about>
+	<title id="Title">Adams (default)</title>
+	<description id="Description">Simple and Basic Look Cover</description>
+	<cover>
+		<!-- Main Window -->
+		<window class="Main">
+			<!-- Base Point -->
+			<basePoint x="0" y="0"/>
+			
+			<!-- hotting option -->
+			<hotting steps="5"/>
+			
+			<!-- Images for this Cover -->
+			<coverImage class="BackgroundActive" src="AdamsActive.bmp"/>
+			<coverImage class="BackgroundInactive" src="AdamsInactive.bmp"/>
+			<coverImage class="Pressed" src="AdamsPressed.bmp"/>
+			<coverImage class="GrayedActive" src="AdamsGrayActive.bmp"/>
+			<coverImage class="GrayedInactive" src="AdamsGrayInactive.bmp"/>
+			<coverImage class="HotActive" src="AdamsHotActive.bmp"/>
+			<coverImage class="HotInactive" src="AdamsHotInactive.bmp"/>
+			<coverImage class="CheckedActive" src="AdamsCheckActive.bmp"/>
+			<coverImage class="CheckedInactive" src="AdamsCheckInactive.bmp"/>
+			<coverImage class="CheckedPressed" src="AdamsPressed.bmp"/>
+			<coverImage class="CheckedHotActive" src="AdamsHotActive.bmp"/>
+			<coverImage class="CheckedHotInactive" src="AdamsHotInactive.bmp"/>
+			
+			<!-- Font Image -->
+			<font src="AdamsNumFont.bmp" type="number" width="13" height="21" charSpace="0" transparentColor="#e8e6e2"/>
+
+			<!-- Color-Coded Map -->
+			<map src="AdamsMap.bmp">
+				<mapItem id="Main_Transparent" color="#ff00ff"/>
+				<mapItem id="Main_Display" color="#0000c0"/>
+				<mapItem id="Main_Button1" color="#ff0000"/>
+				<mapItem id="Main_Button2" color="#00ff00"/>
+				<mapItem id="Main_Button3" color="#0000ff"/>
+				<mapItem id="Main_Button4" color="#ffff00"/>
+				<mapItem id="Main_Button5" color="#00ffff"/>
+				<mapItem id="Main_Button6" color="#008080"/>
+				<mapItem id="Main_Button7" color="#800000"/>
+				<mapItem id="Main_Button8" color="#008000"/>
+				<mapItem id="Main_Button9" color="#000080"/>
+				<mapItem id="Main_Button0" color="#800080"/>
+				<mapItem id="Main_ButtonA" color="#c000c0"/>
+				<mapItem id="Main_ButtonB" color="#00c0c0"/>
+				<mapItem id="Main_ButtonC" color="#000040"/>
+				<mapItem id="Main_ButtonD" color="#004000"/>
+				<mapItem id="Main_ButtonE" color="#400000"/>
+				<mapItem id="Main_ButtonF" color="#004040"/>
+				<mapItem id="Main_ButtonClear" color="#ff8080"/>
+				<mapItem id="Main_ButtonBS" color="#8000ff"/>
+				<mapItem id="Main_ButtonPoint" color="#ff8000"/>
+				<mapItem id="Main_ButtonPlus" color="#ffff80"/>
+				<mapItem id="Main_ButtonMinus" color="#80ff80"/>
+				<mapItem id="Main_ButtonTimes" color="#8080ff"/>
+				<mapItem id="Main_ButtonDiv" color="#80ffff"/>
+				<mapItem id="Main_ButtonEqual" color="#ff80ff"/>
+				<mapItem id="Main_ButtonNegate" color="#c0c000"/>
+				<mapItem id="Main_ButtonHex" color="#404000"/>
+				<mapItem id="Main_ButtonDec" color="#400040"/>
+				<mapItem id="Main_ButtonOct" color="#0000e0"/>
+				<mapItem id="Main_ButtonBin" color="#00e000"/>
+				<mapItem id="Main_ButtonMinimize" color="#c00000"/>
+				<mapItem id="Main_ButtonClose" color="#00c000"/>
+			</map>
+			
+			<!-- Transparent Region -->
+			<transparentRegion usedAgainstAlpha="false" mapId="Main_Transparent"/>
+			
+			<!-- Definision of a display. (The smallest rectangle which includes the specified region) -->
+			<display mapId="Main_Display"/>
+			
+			<!-- Definisiton of buttons -->
+			<button class="1" mapId="Main_Button1"/>
+			<button class="2" mapId="Main_Button2"/>
+			<button class="3" mapId="Main_Button3"/>
+			<button class="4" mapId="Main_Button4"/>
+			<button class="5" mapId="Main_Button5"/>
+			<button class="6" mapId="Main_Button6"/>
+			<button class="7" mapId="Main_Button7"/>
+			<button class="8" mapId="Main_Button8"/>
+			<button class="9" mapId="Main_Button9"/>
+			<button class="0" mapId="Main_Button0"/>
+			<button class="A" mapId="Main_ButtonA"/>
+			<button class="B" mapId="Main_ButtonB"/>
+			<button class="C" mapId="Main_ButtonC"/>
+			<button class="D" mapId="Main_ButtonD"/>
+			<button class="E" mapId="Main_ButtonE"/>
+			<button class="F" mapId="Main_ButtonF"/>
+			<button class="Clear" mapId="Main_ButtonClear"/>
+			<button class="BackSpace" mapId="Main_ButtonBS"/>
+			<button class="Point" mapId="Main_ButtonPoint"/>
+			<button class="Plus" mapId="Main_ButtonPlus"/>
+			<button class="Minus" mapId="Main_ButtonMinus"/>
+			<button class="Times" mapId="Main_ButtonTimes"/>
+			<button class="Div" mapId="Main_ButtonDiv"/>
+			<button class="Equal" mapId="Main_ButtonEqual"/>
+			<button class="Negate" mapId="Main_ButtonNegate"/>
+			<button class="Hex" mapId="Main_ButtonHex"/>
+			<button class="Dec" mapId="Main_ButtonDec"/>
+			<button class="Oct" mapId="Main_ButtonOct"/>
+			<button class="Bin" mapId="Main_ButtonBin"/>
+			<button class="Minimize" mapId="Main_ButtonMinimize"/>
+			<button class="Close" mapId="Main_ButtonClose"/>
+			
+			<!-- Tooltips -->
+			<tooltip id="ToolTip_1" mapId="Main_Button1">1</tooltip>
+			<tooltip id="ToolTip_2" mapId="Main_Button2">2</tooltip>
+			<tooltip id="ToolTip_3" mapId="Main_Button3">3</tooltip>
+			<tooltip id="ToolTip_4" mapId="Main_Button4">4</tooltip>
+			<tooltip id="ToolTip_5" mapId="Main_Button5">5</tooltip>
+			<tooltip id="ToolTip_6" mapId="Main_Button6">6</tooltip>
+			<tooltip id="ToolTip_7" mapId="Main_Button7">7</tooltip>
+			<tooltip id="ToolTip_8" mapId="Main_Button8">8</tooltip>
+			<tooltip id="ToolTip_9" mapId="Main_Button9">9</tooltip>
+			<tooltip id="ToolTip_0" mapId="Main_Button0">0</tooltip>
+			<tooltip id="ToolTip_A" mapId="Main_ButtonA">A</tooltip>
+			<tooltip id="ToolTip_B" mapId="Main_ButtonB">B</tooltip>
+			<tooltip id="ToolTip_C" mapId="Main_ButtonC">C</tooltip>
+			<tooltip id="ToolTip_D" mapId="Main_ButtonD">D</tooltip>
+			<tooltip id="ToolTip_E" mapId="Main_ButtonE">E</tooltip>
+			<tooltip id="ToolTip_F" mapId="Main_ButtonF">F</tooltip>
+			<tooltip id="ToolTip_Clear" mapId="Main_ButtonClear">All clear</tooltip>
+			<tooltip id="ToolTip_BS" mapId="Main_ButtonBS">Backspace</tooltip>
+			<tooltip id="ToolTip_Point" mapId="Main_ButtonPoint">Decimal point</tooltip>
+			<tooltip id="ToolTip_Plus" mapId="Main_ButtonPlus">+</tooltip>
+			<tooltip id="ToolTip_Minus" mapId="Main_ButtonMinus">-</tooltip>
+			<tooltip id="ToolTip_Times" mapId="Main_ButtonTimes">*</tooltip>
+			<tooltip id="ToolTip_Div" mapId="Main_ButtonDiv">/</tooltip>
+			<tooltip id="ToolTip_Equal" mapId="Main_ButtonEqual">=</tooltip>
+			<tooltip id="ToolTip_Negate" mapId="Main_ButtonNegate">Toggle sign</tooltip>
+			<tooltip id="ToolTip_Hex" mapId="Main_ButtonHex">Hex</tooltip>
+			<tooltip id="ToolTip_Dec" mapId="Main_ButtonDec">Decimal</tooltip>
+			<tooltip id="ToolTip_Oct" mapId="Main_ButtonOct">Octal</tooltip>
+			<tooltip id="ToolTip_Bin" mapId="Main_ButtonBin">Binary</tooltip>
+			<tooltip id="ToolTip_Minimize" mapId="Main_ButtonMinimize">Minimize</tooltip>
+			<tooltip id="ToolTip_Close" mapId="Main_ButtonClose">Close</tooltip>
+			<tooltip id="ToolTip_Display" mapId="Main_Display">The result of the calculation is displayed here.</tooltip>
+		</window>
+	</cover>
+
+	<!-- 日本語 -->
+	<language lang="jaJP">
+		<altText textId="About">
+		Adams version 1.7<br/>
+		Copyright (C) 2005-2007 Hiron, All Rights Reserved.<br/>
+		<br/>
+		【注意】<br/>
+		CoveredCalc 標準カバーです。<br/>
+		このカバー（Covers/defaultフォルダ以下）は削除しないでください。<br/>
+		</altText>
+		<altText textId="Title">Adams (既定)</altText>
+		<altText textId="Description">シンプルでくせのない電卓</altText>
+		<altText textId="ToolTip_1">１</altText>
+		<altText textId="ToolTip_2">２</altText>
+		<altText textId="ToolTip_3">３</altText>
+		<altText textId="ToolTip_4">４</altText>
+		<altText textId="ToolTip_5">５</altText>
+		<altText textId="ToolTip_6">６</altText>
+		<altText textId="ToolTip_7">７</altText>
+		<altText textId="ToolTip_8">８</altText>
+		<altText textId="ToolTip_9">９</altText>
+		<altText textId="ToolTip_0">０</altText>
+		<altText textId="ToolTip_A">Ａ</altText>
+		<altText textId="ToolTip_B">Ｂ</altText>
+		<altText textId="ToolTip_C">Ｃ</altText>
+		<altText textId="ToolTip_D">Ｄ</altText>
+		<altText textId="ToolTip_E">Ｅ</altText>
+		<altText textId="ToolTip_F">Ｆ</altText>
+		<altText textId="ToolTip_Clear">All Clear</altText>
+		<altText textId="ToolTip_BS">1文字削除</altText>
+		<altText textId="ToolTip_Point">小数点</altText>
+		<altText textId="ToolTip_Plus">＋</altText>
+		<altText textId="ToolTip_Minus">－</altText>
+		<altText textId="ToolTip_Times">×</altText>
+		<altText textId="ToolTip_Div">÷</altText>
+		<altText textId="ToolTip_Equal">＝</altText>
+		<altText textId="ToolTip_Negate">符号反転</altText>
+		<altText textId="ToolTip_Hex">16進</altText>
+		<altText textId="ToolTip_Dec">10進</altText>
+		<altText textId="ToolTip_Oct">8進</altText>
+		<altText textId="ToolTip_Bin">2進</altText>
+		<altText textId="ToolTip_Minimize">最小化</altText>
+		<altText textId="ToolTip_Close">閉じる</altText>
+		<altText textId="ToolTip_Display">ここに計算結果が表示されます。</altText>
+	</language>
+</coverdef>

@@ -202,11 +202,8 @@ const Path& BeCoveredCalcApp::getAppFolderPath()
 {
 	if (appFolderPath.IsEmpty())
 	{
-		app_info appInfo;
-		GetAppInfo(&appInfo);
-		BPath path(&appInfo.ref);
-		path.GetParent(&path);
-		appFolderPath.Assign(path.Path());
+		// Covers, Keymaps and Languages are installed here.
+		appFolderPath.Assign("/usr/share/kanso/CoveredCalc");
 	}
 	return appFolderPath;
 }

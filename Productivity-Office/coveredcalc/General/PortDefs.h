@@ -42,8 +42,8 @@ typedef unsigned char		UInt8;		//!< unsigned 8bit integer
 typedef signed short		SInt16;		//!< signed 16bit integer
 typedef unsigned short		UInt16;		//!< unsigned 16bit integer
 
-typedef signed long			SInt32;		//!< signed 32bit integer
-typedef unsigned long		UInt32;		//!< unsigned 32bit integer
+typedef signed int			SInt32;		//!< signed 32bit integer
+typedef unsigned int		UInt32;		//!< unsigned 32bit integer
 
 typedef float				Float32;	//!< 32bit IEEE float
 typedef double				Float64;	//!< 64bit IEEE float

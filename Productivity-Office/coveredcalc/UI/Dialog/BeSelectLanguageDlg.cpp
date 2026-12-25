@@ -171,9 +171,9 @@ void BeSelectLanguageDlg::DialogWindow::createViews()
 									textRect, B_FOLLOW_LEFT | B_FOLLOW_TOP);
 	baseView->AddChild(langMessage);
 	
-	const char* text = nsl->LoadNativeString(NSID_SELECT_LANGUAGE_MESSAGE);
-	langMessage->SetText(text);
-	langMessage->SetFontAndColor(0, strlen(text), be_plain_font, B_FONT_ALL, &highColor);
+	MBCString text = nsl->LoadNativeString(NSID_SELECT_LANGUAGE_MESSAGE);
+	langMessage->SetText(text.CString());
+	langMessage->SetFontAndColor(0, strlen(text.CString()), be_plain_font, B_FONT_ALL, &highColor);
 	langMessage->SetViewColor(viewColor);
 	langMessage->MakeEditable(false);
 
@@ -216,8 +216,8 @@ void BeSelectLanguageDlg::DialogWindow::languageChanged()
 	BTextView* langMessage = dynamic_cast<BTextView*>(FindView(SELECT_LANGUAGE_DIALOG_VIEW_LANG_MESSAGE));
 	if (NULL != langMessage)
 	{
-		const char* text = nsl->LoadNativeString(NSID_SELECT_LANGUAGE_MESSAGE);
-		langMessage->SetText(text);
+		MBCString text = nsl->LoadNativeString(NSID_SELECT_LANGUAGE_MESSAGE);
+		langMessage->SetText(text.CString());
 	}
 
 	// LangPopup

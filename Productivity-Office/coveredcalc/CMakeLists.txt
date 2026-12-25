@@ -2,6 +2,7 @@ kanso_port_program(CoveredCalc
 	PACKAGE_SECTION productivity
 	PACKAGE_CATEGORY Productivity-Office
 	OUTPUT_NAME CoveredCalc
+	PACKAGE_DATA Covers Keymaps Languages
 	DEFINES
 		BEOS
 )
