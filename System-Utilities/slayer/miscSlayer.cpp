@@ -57,7 +57,7 @@ get_app_info(team_id team, BBitmap** a_icon, char** name, char** fullName)
 	if (status != B_OK) {
 		delete icon;
 		icon = NULL;
-	} else {
+	} else if (appInfo.ref.name != NULL) {
 		*name = strdup(appInfo.ref.name);
 		BPath appFullName(&appInfo.ref);
 		if (appFullName.InitCheck() == B_OK) {

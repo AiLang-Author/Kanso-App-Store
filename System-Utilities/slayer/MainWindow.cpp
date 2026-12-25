@@ -389,6 +389,7 @@ void
 MainWindow::RemoveProcessItems(BList* items)
 {
 	int32 i;
+	BList teams;
 
 	// First remove threads (they reference the team items), then we can safely
 	// remove teams once they are empty
@@ -404,11 +405,12 @@ MainWindow::RemoveProcessItems(BList* items)
 				team_item->thread_items_list->del(p1->thread);
 
 			delete p1;
-		}
+		} else
+			teams.AddItem(p);
 	}
 
-	for (i = 0; i < items->CountItems(); i++) {
-		BRow* p = (BRow*)items->ItemAtFast(i);
+	for (i = 0; i < teams.CountItems(); i++) {
+		BRow* p = (BRow*)teams.ItemAtFast(i);
 		TeamItem* p1 = dynamic_cast<TeamItem*>(p);
 		if (p1) {
 			teamView->RemoveRow(p);
