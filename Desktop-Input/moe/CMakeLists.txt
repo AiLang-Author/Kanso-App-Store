@@ -1,4 +1,5 @@
 kanso_port_program(MoeAI
+	PACKAGE_VERSION 2.0.0
 	PACKAGE_SECTION applets
 	PACKAGE_CATEGORY Desktop-Input
 	OUTPUT_NAME "Moe-AI"

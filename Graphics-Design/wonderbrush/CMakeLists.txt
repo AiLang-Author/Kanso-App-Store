@@ -155,6 +155,7 @@ if(_wb_count LESS 300)
 endif()
 
 kanso_port_program(WonderBrush
+	PACKAGE_VERSION 2.1.2
 	PACKAGE_SECTION media
 	PACKAGE_CATEGORY Graphics-Design
 	OUTPUT_NAME WonderBrush

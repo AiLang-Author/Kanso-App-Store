@@ -1,4 +1,5 @@
 kanso_port_program(TeslaViewer
+	PACKAGE_VERSION 1.1.1
 	PACKAGE_SECTION media
 	PACKAGE_CATEGORY Multimedia-Audio
 	PACKAGE_NET yes
