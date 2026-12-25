@@ -1,0 +1,22 @@
+#ifndef LAYOUT_MPLAYFW_H
+#define LAYOUT_MPLAYFW_H
+
+#include "MPictureButton.h"
+
+#if __POWERPC__
+#pragma simple_class_byval off
+#endif
+
+class IMPEXPLIBLAYOUT MPlayFW : public MPictureButton
+{
+	public:		MPlayFW(BHandler*);
+				MPlayFW(BHandler *id, BMessage*);
+				MPlayFW(BMessage*);
+				virtual ~MPlayFW();
+				virtual status_t Archive(BMessage *archive, bool deep=true) const;
+				static BArchivable *Instantiate(BMessage *archive);
+				virtual void MakePictures();
+};
+extern const IMPEXPLIBLAYOUT char M_BUTTON_POINTER[];
+
+#endif

@@ -1,0 +1,6 @@
+kanso_port_program(GoodApp
+	PACKAGE_SECTION demos
+	PACKAGE_CATEGORY Games
+	PACKAGE_VERSION 1.2.0
+	RDEFS ${CMAKE_CURRENT_SOURCE_DIR}/data/GoodApp.rdef
+)

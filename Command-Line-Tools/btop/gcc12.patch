@@ -1,0 +1,133 @@
+diff -ru a/src/btop_config.cpp b/src/btop_config.cpp
+--- a/src/btop_config.cpp	2026-10-25 04:02:02.000000000 -0400
++++ b/src/btop_config.cpp	2026-12-18 20:43:28.892274177 -0500
+@@ -727,7 +727,7 @@
+ 			if (not v_contains(valid_boxes, box)) return false;
+ 		#ifdef GPU_SUPPORT
+ 			if (box.starts_with("gpu")) {
+-				int gpu_num = stoi(box.substr(3)) + 1;
++				int gpu_num = std::stoi(box.substr(3)) + 1;
+ 				if (gpu_num > Gpu::count) return false;
+ 			}
+ 		#endif
+@@ -844,7 +844,7 @@
+ 		}
+ 	}
+ 
+-	static constexpr auto get_xdg_state_dir() -> std::optional<fs::path> {
++	static auto get_xdg_state_dir() -> std::optional<fs::path> {
+ 		std::optional<fs::path> xdg_state_home;
+ 
+ 		{
+@@ -871,7 +871,10 @@
+ 	}
+ 
+ 	auto get_log_file() -> std::optional<fs::path> {
+-		return get_xdg_state_dir().transform([](auto&& state_home) -> auto { return state_home / "btop.log"; });
++		auto state_home = get_xdg_state_dir();
++		if (!state_home)
++			return std::nullopt;
++		return *state_home / "btop.log";
+ 	}
+ 
+ 	auto current_config() -> std::string {
+diff -ru a/src/btop_tools.hpp b/src/btop_tools.hpp
+--- a/src/btop_tools.hpp	2026-10-25 04:02:02.000000000 -0400
++++ b/src/btop_tools.hpp	2026-12-18 20:43:28.749603664 -0500
+@@ -290,10 +290,16 @@
+ 		return ltrim(rtrim(str, t_str), t_str);
+ 	}
+ 
+-	//* Split <string> at all occurrences of <delim> and return as vector of strings
+-	constexpr auto ssplit(std::string_view str, char delim = ' ') {
+-		return str | std::views::split(delim) | std::views::filter([](auto&& range) { return !std::ranges::empty(range); }) |
+-			   std::ranges::to<std::vector<std::string>>();
++	//* Split <string> at all occurrences of <delim> and return as vector of strings.
++	//* libstdc++ 12 has no std::ranges::to (C++23).
++	inline auto ssplit(std::string_view str, char delim = ' ') {
++		std::vector<std::string> out;
++		for (auto&& part : str | std::views::split(delim)) {
++			if (std::ranges::empty(part))
++				continue;
++			out.emplace_back(part.begin(), part.end());
++		}
++		return out;
+ 	}
+ 
+ 	//* Put current thread to sleep for <ms> milliseconds
+diff -ru a/src/linux/btop_collect.cpp b/src/linux/btop_collect.cpp
+--- a/src/linux/btop_collect.cpp	2026-10-25 04:02:02.000000000 -0400
++++ b/src/linux/btop_collect.cpp	2026-12-18 20:44:31.549436394 -0500
+@@ -1070,35 +1070,41 @@
+ 		return watts;
+ 	}
+ 
+-    static constexpr auto to_int(std::string_view view) {
++    static auto to_int(std::string_view view) {
+         std::uint32_t value {};
+         std::from_chars(view.data(), view.data() + view.size(), value);
+         return value;
+     }
+ 
+-    static constexpr auto detect_active_cpus() {
++    static auto detect_active_cpus() -> std::vector<std::int32_t> {
+         auto stream = std::ifstream { "/sys/fs/cgroup/cpuset.cpus.effective" };
+         auto buf = std::string { std::istreambuf_iterator<char> { stream }, {} };
++        std::vector<std::int32_t> out;
+ 
+         if (buf.empty()) {
+-            return std::views::iota(0, Shared::coreCount) | std::ranges::to<std::vector<std::int32_t>>();
++            for (int i = 0; i < Shared::coreCount; i++)
++                out.push_back(i);
++            return out;
+         }
+ 
+-        return buf | std::views::split(',') | std::views::transform([](auto&& range) -> auto {
+-                   auto view = std::string_view { range };
+-                   auto dash = view.find('-');
+-
+-                   if (dash == std::string_view::npos) {
+-                       // Single CPU, return iota of single element
+-                       auto value = to_int(view);
+-                       return std::views::iota(value, value + 1);
+-                   }
+-
+-                   auto start = to_int(view.substr(0, dash));
+-                   auto end = to_int(view.substr(dash + 1));
+-                   return std::views::iota(start, end + 1);
+-               }) |
+-               std::views::join | std::ranges::to<std::vector<std::int32_t>>();
++        for (auto&& part : buf | std::views::split(',')) {
++            std::string piece(part.begin(), part.end());
++            while (!piece.empty() && (piece.back() == '\n' || piece.back() == '\r' || piece.back() == ' '))
++                piece.pop_back();
++            if (piece.empty())
++                continue;
++            auto view = std::string_view { piece };
++            auto dash = view.find('-');
++            if (dash == std::string_view::npos) {
++                out.push_back(static_cast<std::int32_t>(to_int(view)));
++            } else {
++                auto start = to_int(view.substr(0, dash));
++                auto end = to_int(view.substr(dash + 1));
++                for (auto v = start; v <= end; v++)
++                    out.push_back(static_cast<std::int32_t>(v));
++            }
++        }
++        return out;
+     }
+ 
+ 	auto collect(bool no_update) -> cpu_info& {
+diff -ru a/src/main.cpp b/src/main.cpp
+--- a/src/main.cpp	2026-10-25 04:02:02.000000000 -0400
++++ b/src/main.cpp	2026-12-18 20:43:28.748562903 -0500
+@@ -8,5 +8,8 @@
+ #include <vector>
+ 
+ auto main(int argc, const char* argv[]) -> int {
+-	return btop_main(std::views::counted(std::next(argv), argc - 1) | std::ranges::to<std::vector<std::string_view>>());
++	std::vector<std::string_view> args;
++	for (int i = 1; i < argc; i++)
++		args.emplace_back(argv[i]);
++	return btop_main(args);
+ }

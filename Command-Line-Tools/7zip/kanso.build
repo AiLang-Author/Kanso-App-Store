@@ -1,0 +1,13 @@
+store_category=Command-Line-Tools
+net=no
+wave=wave1
+kanso_build() {
+	# The x64 makefile wants the asmc assembler. Build the C decoder instead.
+	make -C CPP/7zip/Bundles/Alone2 -j"$JOBS" -f ../../cmpl_gcc_x64.mak \
+		CROSS_COMPILE="$TOOL/$TRIPLE-" USE_ASM=
+}
+kanso_install() {
+	bin=$(find CPP/7zip/Bundles/Alone2 -type f -name 7zz -print | head -1)
+	[ -n "$bin" ] || { echo "7zz was not built" >&2; exit 1; }
+	install -D -m 0755 "$bin" "$STAGE/usr/bin/7zz"
+}

@@ -1,0 +1,10 @@
+store_category=Command-Line-Tools
+net=no
+wave=wave1
+kanso_build() {
+	./configure --host="$TRIPLE" --prefix=/usr
+	make -j"$JOBS"
+}
+kanso_install() {
+	make DESTDIR="$STAGE" install
+}

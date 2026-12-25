@@ -1,0 +1,10 @@
+config BR2_PACKAGE_KANSO_CLANG
+	bool "native clang (runs on Kanso)"
+	depends on BR2_x86_64
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_8
+	select BR2_PACKAGE_ZLIB
+	help
+	  Clang 21, LLD and libclang that run on Kanso, built from source
+	  with the SDK's GCC. For projects that need clang: Chromium,
+	  Rust's bindgen, Iceweasel's build. GCC stays the default
+	  compiler. Mesa's libLLVM 15 is separate and not replaced.

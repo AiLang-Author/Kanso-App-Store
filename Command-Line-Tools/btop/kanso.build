@@ -1,0 +1,12 @@
+store_category=Command-Line-Tools
+net=no
+wave=wave1
+kanso_build() {
+	# The Linux x86_64 default turns GPU support on. This image has no
+	# GPU library for it to load.
+	make -j"$JOBS" CXX="$CXX" CC="$CC" QUIET=true \
+		GPU_SUPPORT=false INTEL_GPU_SUPPORT=false
+}
+kanso_install() {
+	make install PREFIX="$STAGE/usr" QUIET=true
+}

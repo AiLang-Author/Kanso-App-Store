@@ -1,0 +1,73 @@
+# Package tools
+
+How to build, check, sign and publish one app. The tools find each other by their own location, so they work from any checkout.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `KANSO_APP_STORE_DIR` | The tree of `<Category>/<app>/` folders. Set it to use these tools on another repository | The checkout the tool is in |
+| `KANSO_OS_DIR` | Kanso OS checkout with a built `kpac` in `build/`, and the public key | `~/kanso-wt/main` |
+| `KANSO_BR_OUT` | Buildroot output with the GCC 13 cross compiler | `~/kanso-br` |
+| `KANSO_KPAC_OUT` | Where packages are written | `~/kanso-kpac-out` |
+
+## 0. Check the app's folder
+
+```sh
+python3 -I appstore/app-folder-check.py Command-Line-Tools/ncdu
+python3 -I appstore/app-folder-check.py --all --report docs/plan/APP_FOLDER_REPORT.md
+```
+
+It enforces [APP_POLICY.md](../APP_POLICY.md): the folder is complete, tied to no one machine, holds no build output or secrets, is not a stub, and was seen working. Each problem is one line with its file and line. It finds stubs by pattern matching, so read the line before you change the code. `kpac-port.sh` builds nothing from a folder that fails.
+
+The test record is `docs/test-record.txt` in the app's folder:
+
+```
+date: 2026-12-25
+commit: <App Store commit>
+version: 1.2.0
+machine: QEMU x86_64
+result: OK
+screenshot: docs/screenshot.png
+```
+
+`result` is `OK` from `scripts/kanso-app-smoke.sh` for a window app, or `--version <output>` for a command. A new version has no record until it has been built once: build it with `KANSO_BEFORE_TEST=1`, test it, commit the record, then build it again to sign.
+
+## 1. Build
+
+```sh
+appstore/kpac-port.sh Command-Line-Tools/ncdu
+```
+
+The app folder needs a `.recipe` (source address, checksum, license, summary) and a `kanso.build`, a shell file that defines `kanso_build` and `kanso_install`. The result is an unsigned `.kpac` and a source archive.
+
+Native apps are packed by the Kanso OS build instead: `cmake --build build --target kpac-<name>`. An app with its own `pack-kpac.sh` is packed by that script.
+
+## 2. Check
+
+```sh
+python3 -I appstore/kpac-self-contained.py STAGE --check
+appstore/kpac-deps-check.sh BASE_PROVIDES DIR
+appstore/kpac-needed-check.sh BASE_PROVIDES DIR
+```
+
+`STAGE` is the staged package tree and `DIR` a folder of `.kpac` files. `BASE_PROVIDES` is `images/base-provides-2026.4.txt` in the Buildroot output. Every check must exit 0. `kpac-needed-check.sh` also runs `kpac-layout-check.py`.
+
+## 3. Sign and publish
+
+Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package. A package that records none, or was packed with uncommitted changes in that folder, is refused.
+
+```sh
+appstore/kpac-sign.sh PACKAGE.kpac --key KEY.pem --pub KEY.pub
+appstore/kpac-publish.sh PACKAGE.kpac --host SSH_TARGET --category NAME
+```
+
+## The other tools
+
+| Tool | Job |
+|---|---|
+| `kpac-deps.sh` | Writes a package's `requires` and `provides`. Every packer calls it, including the Kanso OS build |
+| `kpac-origin.py` | Records the app folder and commit in a package, through `kpac-deps.sh --origin APP_FOLDER`. They are the attributes `KANSO:origin_folder` and `KANSO:origin_commit`, because `kpac create` refuses an unknown metadata line |
+| `kpac-pack-lib.py` | Packs the shared libraries listed in `System-Libraries/<group>/packages.json` as library packages |
+| `kpac-share-qt.py` | Repacks a Qt app onto the shared Qt packages |
+| `launchers/` | Launcher sources that `kpac-share-qt.py` compiles |
+
+The `kpac` program itself and `kpac-activate-helper` are in Kanso OS, because they ship in the image.

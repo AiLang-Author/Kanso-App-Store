@@ -1,0 +1,40 @@
+SUMMARY="A backup application for Haiku"
+DESCRIPTION="A backup application for Haiku."
+HOMEPAGE="https://codeberg.org/kallisti5/haiku-backup"
+COPYRIGHT="2013 Alexander von Gluck IV"
+LICENSE="MIT"
+REVISION="6"
+srcGitRev="7708212786526b9a5370e57e32a1032053d7345a"
+SOURCE_URI="$HOMEPAGE/archive/v$portVersion.tar.gz"
+CHECKSUM_SHA256="97929465dbb80f8944445f49c10ed090eff361de57d2c91027caeb4a006d7f01"
+SOURCE_DIR="haiku-backup"
+
+ARCHITECTURES="!all"
+
+PROVIDES="
+	backup = $portVersion
+	app:Backup = $portVersion
+	"
+REQUIRES="
+	"
+
+BUILD_REQUIRES="
+	"
+BUILD_PREREQUIRES="
+	makefile_engine
+	cmd:gcc
+	cmd:make
+	"
+
+BUILD()
+{
+	make OBJ_DIR=objects \
+		BUILDHOME=`finddir B_SYSTEM_DEVELOP_DIRECTORY`
+}
+
+INSTALL()
+{
+	mkdir -p $appsDir
+	cp objects/backup $appsDir/Backup
+	addAppDeskbarSymlink $appsDir/Backup
+}

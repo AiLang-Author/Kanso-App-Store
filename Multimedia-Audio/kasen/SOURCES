@@ -1,0 +1,3 @@
+# Kasen itself is in src/. These are the libraries it links.
+use System-Libraries/audio-plugins/vst3-renku
+use System-Libraries/audio-plugins/lv2-renku

@@ -1,0 +1,533 @@
+// English (reference translation)
+// author: Stephan Aßmus <superstippi@gmx.com>
+
+// addon stuff
+extern "C" {
+_EXPORT void init_strings(const char* strings[]);
+}
+
+// NOTES: Try to be as crisp as possible. If possible, try to make super menu labels
+// and sub-items read as one command, ie consider the sub-item label as within the
+// context of the super item label.
+// Fine tune the alignment of tool tips by manually putting the linebreak character
+// '\n' at the best position. You can change the Translation while WonderBrush is running!
+// Try to sound professional, prefer passive over active voice. In the English translation,
+// I don't follow this myself everywhere, but for example in German it sounds more professional
+// to say "Doubleclick opens panel." than to say "Doubleclick to open panel!".
+// "opens panel" is also better than to say "will open panel". Keep "professional" in mind.
+// If you can still manage to add a certain level of coolness to the formulation, even better! :-)
+
+// IMPORTANT: Translations are compiled as addons during runtime!
+// If for some reason WonderBrush doesn't show your translation, it is most likely
+// a syntaxt error in the file. Launch WonderBrush from the command line and see what it has to say.
+// If you see an error message from GCC, it might be helpful, but be aware that the line number where it failed
+// does not reference the correct line number in the original translation, since WonderBrush prepends
+// some lines before compiling the addon.
+
+// init_strings
+void
+init_strings(const char* strings[])
+{
+	strings[FILE_MENU]			= "File";
+	strings[NEW]				= "New";				// will show up in Canvas menu
+	strings[NEW_CANVAS]			= "New canvas";			// tool tip
+	strings[NEW_LAYER]			= "New";				// these strings were added
+	strings[NEW_BRUSH]			= "New";				// by request to be able to
+	strings[NEW_PALETTE]		= "New";				// reflect different genders in "New"
+	strings[OPEN]				= "Open";
+	strings[LOAD]				= "Load";
+	strings[OPEN_CANVAS]		= "Open canvas";
+	strings[EXPORT_CANVAS]		= "Export canvas";		// title of Export panel
+	strings[EXPORT]				= "Export";
+	strings[EXPORT_AS]			= "Export as";
+	strings[SAVE_CANVAS]		= "Save canvas";		// title of Save panel
+	strings[SAVE]				= "Save";
+	strings[SAVE_AS]			= "Save as";
+	strings[SETUP_PAGE]			= "Page setup";
+	strings[PRINT]				= "Print";
+	strings[CLOSE]				= "Close";
+	strings[CLOSE_CANVAS]		= "Close canvas";		// tool tip
+	strings[SHOW_DOCS]			= "Documentation";
+	strings[DOCS_FAILED]		= "It seems the WonderBrush documentation was not properly "
+								  "installed by the WonderBrush package.";
+	strings[ABOUT]				= "About";
+	strings[QUIT]				= "Quit";
+
+	strings[LOADING_FILE]		= "Loading file:";
+
+	strings[EDIT]				= "Edit";
+	strings[UNDO]				= "Undo";
+	strings[REDO]				= "Redo";
+
+	strings[SETTINGS]			= "Settings";
+	strings[FULLSCREEN]			= "Fullscreen";
+	strings[SHOW_GRID]			= "Show pixel grid";	// if zoomed in far enough,
+														// display a grid arround each pixel
+	strings[LANGUAGE]			= "Language";
+	strings[CANVAS]				= "Canvas";				// ie project, document
+	strings[IMAGE]				= "Image";				// ie bitmap
+	strings[CLEAR]				= "Clear";
+	strings[RESIZE]				= "Resize";				// resize canvas (new resolution)
+	strings[ROTATE_90]			= "90°";
+	strings[ROTATE_180]			= "180°";
+	strings[ROTATE_270]			= "-90°";
+
+	strings[FORMAT]				= "Format";				// color space of the canvas (RGB, Lab etc)
+
+	strings[EXPORT_FORMAT]		= "Format";				// ie PNG, SVG etc
+	strings[CURSOR_SOURCE]		= "Cursor source code";
+	strings[BITMAP_SOURCE]		= "Bitmap source code";
+	strings[SVG_FORMAT]			= "SVG (not all object types)";
+	strings[AI_FORMAT]			= "Adobe Illustrator (not all object types)";
+	strings[RDEF_FORMAT]		= "RDef source code";
+	strings[RDEF_ASK_IF_ICON]	= "Save canvas as icon resource?";
+	strings[RDEF_NORMAL]		= "Normal";
+	strings[RDEF_ICON]			= "Icon";
+
+	strings[LAYER]				= "Layer";
+	strings[DUPLICATE]			= "Duplicate";
+	strings[MERGE_DOWN]			= "Merge down";			// combining of current layer and the
+														// one underneath it
+	strings[MERGE_VISIBLE]		= "Merge visible";		// combining of all visible layers
+	strings[RENAME]				= "Rename";
+	strings[DELETE]				= "Delete";
+	strings[DELETE_ALL]			= "Remove all";
+
+	// layer blending modes
+	strings[MODE]				= "Mode";
+	strings[NORMAL]				= "Normal";
+	strings[ERASE]				= "Erase";
+	strings[MULTIPLY]			= "Multiply";
+	strings[INVERSE_MULTIPLY]	= "Inverse multiply";
+	strings[LUMINANCE]			= "Luminance";
+	strings[MULTIPLY_ALPHA]		= "Alpha";
+	strings[MULTIPLY_INVERSE_ALPHA]	= "Inverse alpha";
+	strings[REPLACE_RED]		= "Replace red";
+	strings[REPLACE_GREEN]		= "Replace green";
+	strings[REPLACE_BLUE]		= "Replace blue";
+	strings[DARKEN]				= "Darken";
+	strings[LIGHTEN]			= "Lighten";
+
+	strings[HISTORY]			= "History";			// as in "modifier stack"
+	strings[OBJECT]				= "Object";				// new name for the "History"
+	strings[FREEZE]				= "Freeze";				// renders the result of the modifier stack
+														// into one "bitmap modifier" and replaces
+														// all previous modifiers (ie, you cannot edit
+														// them anymore) by the single bitmap modifier
+	strings[CUT]				= "Cut";
+	strings[COPY]				= "Copy";
+	strings[PASTE]				= "Paste";
+	strings[MULTI_PASTE]		= "Multi paste";		// paste one ore more properties to
+														// *multiple* objects at once
+	strings[REMOVE_ALL]			= "Remove all";
+
+	strings[OBJECT_SELECTION]	= "Select";				// change selection shortcuts
+	strings[SELECT_ALL_OBJECTS]	= "All";				// in Object and Property list
+	strings[SELECT_NO_OBJECTS]	= "None";
+	strings[INVERT_SELECTION]	= "Invert selection";
+	strings[ALL_OBJECTS]		= "All";
+	strings[PROPERTY_SELECTION]	= "Select";
+	strings[SELECT_ALL_PROPERTIES] = "All";
+	strings[SELECT_NO_PROPERTIES] = "None";
+	strings[SPECIAL]			= "Special";
+
+	// filters
+	strings[ADD_FILTER]			= "Filter";				// the actual menu
+	strings[DROP_SHADOW]		= "Drop shadow";
+	strings[GAUSSIAN_BLUR]		= "Gaussian blur";
+	strings[INVERT]				= "Invert";
+	strings[BRIGHTNESS]			= "Brightness";
+	strings[CONTRAST]			= "Contrast";
+	strings[SATURATION]			= "Saturation";
+	strings[MOTION_BLUR]		= "Motion blur";
+	strings[HALFTONE]			= "Halftone";
+	strings[DOT]				= "Dot";				// mode options of Halftone
+	strings[LINE]				= "Line";
+	strings[DITHER]				= "Dither";
+	strings[DITHER_FS]			= "Dither (FS)";
+	strings[DITHER_NC]			= "Dither (NK)";
+	strings[NOISE]				= "Noise";
+	strings[HUE_SHIFT]			= "Hue shift";			// filter not yet written
+	strings[DISPERSION]			= "Dispersion";
+	strings[STRENGTH]			= "Strength";
+	strings[LUMINANCE_ONLY]		= "Luminance only";
+	strings[WARPSHARP]			= "Warpsharp";
+	strings[LAMBDA]				= "Lambda";
+	strings[MU]					= "µ";
+	strings[NON_MAXIMAL_SUPPRESSION] = "NMS";
+	strings[SOLID_AREA]			= "Area";
+	strings[COLOR_REDUCTION]	= "Color reduction";
+
+	strings[DE_NOISE]			= "De-Noise";
+	strings[AMPLITUDE]			= "Amplitude";
+	strings[SHARPNESS]			= "Sharpness";
+	strings[ANISOTROPY]			= "Anisotropy";
+	strings[SIGMA]				= "Sigma";
+	strings[CIMG_DL]			= "dl";
+	strings[CIMG_DA]			= "da";
+	strings[GAUSS_PRECISION]	= "Gauss prec.";
+	strings[FAST_APPROXIMATION]	= "Fast approx.";
+
+	strings[PROPERTY]			= "Property";
+	strings[UNKOWN_PROPERTY]	= "<unknown>";
+
+	strings[SWATCHES]			= "Swatches";			// color palette
+	strings[ZOOM]				= "Zoom";
+	strings[ALPHA]				= "Opacity";			// keep this as short as possible
+	strings[ALPHA_CHANNEL]		= "Alpha channel";		// used for properties
+	strings[COLOR]				= "Color";				// used for properties
+	strings[GRADIENT]			= "Gradient";			// used for properties (?)
+
+	// pick objects tool
+	strings[SELECTABLE]			= "Selectable";			// which object types are "selectable"
+
+	// gradient options
+	strings[GRADIENT_TYPE]					= "Type";
+	strings[GRADIENT_TYPE_LINEAR]			= "Linear";
+	strings[GRADIENT_TYPE_RADIAL]			= "Radial";
+	strings[GRADIENT_TYPE_DIAMONT]			= "Diamont";
+	strings[GRADIENT_TYPE_CONIC]			= "Conic";
+	strings[GRADIENT_TYPE_XY]				= "X-Y";
+	strings[GRADIENT_TYPE_XY_SQRT]			= "Sqrt(X-Y)";
+	strings[GRADIENT_INTERPOLATION]			= "Interpolation";
+	strings[GRADIENT_INTERPOLATION_LINEAR]	= "Linear";
+	strings[GRADIENT_INTERPOLATION_SMOOTH]	= "Smooth";
+	strings[GRADIENT_INHERITS_TRANSFORM]	= "Inherit transformation";
+
+	// brush options
+	strings[OPACITY]			= "Opacity";
+	strings[MIN_OPACITY]		= "min Op.";			// property label (keep short)
+	strings[DYN_OPACITY]		= "dyn Op.";			// property label (keep short)
+	strings[RADIUS]				= "Radius";
+	strings[MIN_RADIUS]			= "min Radius";			// property label (keep short)
+	strings[DYN_RADIUS]			= "dyn Radius";			// property label (keep short)
+	strings[HARDNESS]			= "Hardness";			// controls brush shape (soft...hard)
+	strings[MIN_HARDNESS]		= "min Hardn.";			// property label (keep short)
+	strings[DYN_HARDNESS]		= "dyn Hardn.";			// property label (keep short)
+	strings[SPACING]			= "Spacing";			// distance in % of brush diameter at wich brush
+														// shapes will be put into the bitmap along the
+														// line of a stroke,
+														// ! also used for Text tool (spacing between chars)
+	strings[MIN_SPACING]		= "min Spacing";		// property label (keep short), not yet used
+	strings[DYN_SPACING]		= "dyn Spacing";		// property label (keep short), not yet used
+	strings[SUBPIXELS]			= "Subpixels";			// allow subpixel precise positioning of tools
+	strings[SOLID]				= "Solid";				// solid (fixed) opacity for all pixels
+	strings[TILT]				= "Tilt";				// tablet specific, tilt of pen
+	strings[BLUR_RADIUS]		= "Blur radius";		// property label (keep short), also used for Dispersion filter
+	// translate options
+	strings[X_LABEL]			= "X";
+	strings[Y_LABEL]			= "Y";
+	strings[X_SCALE]			= "Scale X";
+	strings[Y_SCALE]			= "Scale Y";
+	strings[TRANSLATION_X]		= "X";
+	strings[TRANSLATION_Y]		= "Y";
+	strings[SCALE_X]			= "X";
+	strings[SCALE_Y]			= "Y";
+	strings[ANGLE]				= "Angle";
+
+	strings[X_OFFSET]			= "X offset";
+	strings[Y_OFFSET]			= "Y offset";
+	// crop & select options
+	strings[LEFT]				= "Left";
+	strings[TOP]				= "Top";
+	strings[ENTIRE_CANVAS]		= "All";
+	// bucket fill options
+	strings[TOLERANCE]			= "Tolerance";
+	strings[SOFTNESS]			= "Softness";
+	strings[CONTIGUOUS_AREA]	= "Contiguous area";
+	// shape options
+	strings[PATH]				= "Path";				// property label
+	strings[OUTLINE]			= "Outline";
+	strings[TRANSFORM]			= "Transform";
+	strings[CLOSED]				= "Closed";				// ie first and last point of path
+														// are connected
+	strings[CAP_MODE]			= "Caps";
+	strings[BUTT_CAP]			= "Butt";
+	strings[SQUARE_CAP]			= "Square";
+	strings[ROUND_CAP]			= "Round";
+	strings[JOIN_MODE]			= "Joints";
+	strings[MITER_JOIN]			= "Miter";
+	strings[ROUND_JOIN]			= "Round";
+	strings[BEVEL_JOIN]			= "Bevel";
+
+	strings[CIRCLE]				= "Circle";				// not yet used
+	strings[RECT]				= "Rect";				// not yet used
+	strings[ROUND_CORNERS]		= "Round corners";		// not yet used
+	strings[TOGGLE_ROUND_CORNERS]		= "Toggle round corners";		// not yet used
+	strings[ROUND_CORNER_RADIUS]		= "Round corner radius";		// not yet used
+	strings[CHANGE_ROUND_CORNER_RADIUS]	= "Change round corner radius";	// not yet used
+	strings[REVERSE_PATH]		= "Reverse path";
+
+	// text options
+	strings[FONT]				= "Font";
+	strings[SIZE]				= "Size";
+	strings[ROTATION]			= "Rotation";
+	strings[TEXT_INPUT]			= "Text";				// label for text input control (not used anymore)
+	strings[ADVANCE_SCALE]		= "Spacing";			// additional spacing between chars
+														// (not used anymore)
+	strings[HINTING]			= "Hinting";			// hinting means that the shapes
+														// of chars are modified to more directly hit pixels,
+														// enhances readability of text on screen
+	strings[KERNING]			= "Kerning";			// kerning means that the distance between two
+														// glyphs is individual per their combination
+	strings[TEXT_LINE_SPACING]	= "Line spacing";		// font height * line spacing = vertical line dist
+	// color picker tool
+	strings[TIP_SIZE]			= "Tip size";
+	strings[PIXEL_1x1]			= "1x1 pixels";
+	strings[PIXEL_3x3]			= "3x3 pixels";
+	strings[PIXEL_5x5]			= "5x5 pixels";
+	strings[INCLUDE_ALL_LAYERS]	= "Include all layers";
+	// tools
+	strings[BRUSH]				= "Brush";
+	strings[CLONE]				= "Clone";				// clone brush (transfers parts of an image to
+														// another place)
+	strings[ERASER]				= "Eraser";
+	strings[PEN]				= "Pen";
+	strings[PEN_ERASER]			= "Pen eraser";
+	strings[RESTORE]			= "Restore";			// opposite of eraser (restores alpha channel)
+	strings[DROPPER]			= "Dropper";			// color picker
+	strings[TEXT]				= "Text";
+	strings[BLUR]				= "Blur";
+	strings[BITMAP]				= "Bitmap";
+	strings[SELECT]				= "Select";
+	strings[TRANSLATE]			= "Translate";
+	strings[CROP]				= "Crop";
+	strings[BUCKET_FILL]		= "Bucket fill";
+	strings[SHAPE]				= "Shape";
+	strings[ELLIPSE]			= "Ellipse";
+	strings[ROUND_RECT]			= "(Round) Rectangle";	// the tool also creates non-round rectangles
+	strings[EDIT_GRADIENT]		= "Edit gradient";
+	strings[GUIDES]				= "Guides";
+	strings[PICK_OBJECTS]		= "Pick objects";
+	strings[CLIPBOARD]			= "Clipboard";
+
+	// zoom
+	strings[ZOOM_IN]			= "Zoom in";			// tool tips
+	strings[ZOOM_OUT]			= "Zoom out";
+
+	// delete icons
+	strings[DELETE_KEY]			= "Del";				// tool tips
+	strings[DELETE_LAYER]		= "Delete selected layer";
+	strings[DELETE_OBJECTS]		= "Delete selected objects";
+
+	// actions
+	strings[ADD_LAYER]			= "Add layer";			// the following strings are for display in the
+														// undo/redo menu
+	strings[REMOVE_LAYER]		= "Remove layer";		// a "modifier" is a step of changing the bitmap,
+														// ie a brush stroke or something else.
+	strings[REMOVE_LAYERS]		= "Remove layers";
+	strings[MOVE_LAYER]			= "Move layer";			// ie drag sorting to another pos in list
+	strings[MOVE_LAYERS]		= "Move layers";
+	strings[MERGE_LAYERS]		= "Merge layers";
+	strings[UNKOWN_MODIFIER]	= "Unknown object";
+	strings[ADD_MODIFIER]		= "Add object";
+	strings[ADD_MODIFIERS]		= "Add objects";
+	strings[CHANGE_COLOR]		= "Change color";
+	strings[CHANGE_COLORS]		= "Change colors";
+	strings[REMOVE_MODIFIER]	= "Remove object";
+	strings[REMOVE_MODIFIERS]	= "Remove object";
+	strings[MOVE_MODIFIER]		= "Move object";
+	strings[MOVE_MODIFIERS]		= "Move objects";
+	strings[TRANSLATE_MODIFIER]	= "Translate object";
+	strings[TRANSLATE_MODIFIERS]	= "Translate objects";
+	strings[CHANGE_LAYER_SETTINGS]	= "Change layer settings";
+	strings[CROP_CANVAS]		= "Crop canvas";
+	strings[RESIZE_CANVAS]		= "Resize canvas";
+	strings[ROTATE_CANVAS]		= "Rotate canvas";
+	strings[INSERT_CANVAS]		= "Insert canvas";
+	strings[CHANGE_OPACITY]		= "Change opacity";
+	strings[EDIT_MODIFIER]		= "Edit modifier";
+
+	// pasting properties
+	strings[PASTE_PROPERTY]		= "Paste property";				// paste one property to one object
+	strings[PASTE_PROPERTIES]	= "Paste properties";			// paste multiple properties to one object
+	strings[MULTI_PASTE_PROPERTY] = "Multi paste property";		// paste one property to multiple objects
+	strings[MUTLI_PASTE_PROPERTIES] = "Multi paste properties";	// paste multiple property to multiple objects
+
+	// shape tool history
+	strings[ADD_CONTROL_POINT]	= "Add control point";
+	strings[TOGGLE_OUTLINE]		= "Toggle outline";
+	strings[CHANGE_OUTLINE_WIDTH] = "Change outline width";
+	strings[CHANGE_CAP_MODE]	= "Change caps";
+	strings[CHANGE_JOIN_MODE]	= "Change joints";
+	strings[MODIFY_CONTROL_POINT] = "Modify control point";
+	strings[CLOSE_PATH_ACTION]	= "Close path";
+	strings[INSERT_CONTROL_POINT] = "Insert control point";
+	strings[REMOVE_CONTROL_POINT] = "Remove control point";
+	strings[REMOVE_CONTROL_POINTS] = "Remove control points";
+	strings[CHANGE_POINT_SELECTION] = "Change selection";
+	strings[NUDGE_CONTROL_POINT] = "Nudge control point";
+	strings[NUDGE_CONTROL_POINTS] = "Nudge control points";
+	strings[SELECT_PATH]		= "Select path";
+	strings[CREATE_NEW_PATH]	= "New path";
+	strings[DELETE_PATH]		= "Remove path";
+	strings[TEXT_TO_SHAPE]		= "Text to shape";
+	strings[TEXTS_TO_SHAPES]	= "Texts to shapes";
+	strings[TRANSFORM_CONTROL_POINTS] = "Transform control points";
+	strings[MERGE_SHAPE_OBJECTS] = "Merge shapes";
+
+	strings[FILLING_RULE]		= "Filling rule";
+	strings[NON_ZERO]			= "Non zero";
+	strings[EVEN_ODD]			= "Even-Odd";
+	// text tool history
+	strings[CHANGE_FONT_SIZE]	= "Change font size";
+	strings[CHANGE_TEXT_ROTATION] = "Change text rotation";
+	strings[MOVE_TEXT]			= "Move text";
+	strings[CHANGE_FONT]		= "Change font";
+	strings[CHANGE_TEXT]		= "Change text";
+	strings[CHANGE_FONT_ADVANCE_SCALE] = "Change spacing";
+	strings[ALIGNMENT]			= "Alignment";
+	strings[CHANGE_ALIGNMENT]	= "Change alignment";
+	strings[ALIGNMENT_LEFT]		= "Left";
+	strings[ALIGNMENT_CENTER]	= "Center";
+	strings[ALIGNMENT_RIGHT]	= "Right";
+	strings[ALIGNMENT_JUSTIFY]	= "Justify";
+	strings[CHANGE_TEXT_WIDTH]	= "Change text width";
+	strings[PARAGRAPH_INSET]	= "Inset";
+	strings[CHANGE_PARAGRAPH_INSET]	= "Change inset";
+	strings[PARAGRAPH_SPACING]	= "P. Spacing";		// additional spacing between paragraphs
+	// crop tool
+	strings[MODIFY_CROP_RECT]	= "Modify crop rect";
+	// select tool
+	strings[MODIFY_SELECT_RECT]	= "Modify selection rect";
+	// transformations
+	strings[TRANSFORMATION]		= "Transformation";
+	strings[BEGIN_TRANSFORMATION] = "Begin transformation";
+	strings[FINISH_TRANSFORMATION]	= "Finish transformation";
+	strings[MOVE]				= "Move";
+	strings[ROTATE]				= "Rotate";
+	strings[SCALE]				= "Scale";
+	strings[MOVE_PIVOT]			= "Move pivot";
+	strings[TRANSFORM_OBJECT]	= "Transform object";
+	strings[TRANSFORM_OBJECTS]	= "Transform objects";
+	// guide tool
+	strings[SHOW_GUIDES]		= "Show guides";
+	strings[HORIZONTAL]			= "Horizontal";
+	strings[VERTICAL]			= "Vertical";
+	strings[UNIT]				= "Unit";
+	strings[UNIT_PERCENT]		= "%";
+	strings[UNIT_PIXEL]			= "px";
+	strings[UNIT_CM]			= "cm";
+	strings[UNIT_MM]			= "mm";
+	strings[UNIT_INCH]			= "inch";
+	strings[UNIT_DPI]			= "dpi";
+	// general
+	strings[OK]					= "OK";
+	strings[CONFIRM]			= "Confirm";			// apply changes
+	strings[CANCEL]				= "Cancel";
+	strings[REVERT]				= "Revert";				// revert changes made in panel
+	strings[REMOVE]				= "Remove";
+	strings[NAME]				= "Name";				// name of project
+	strings[UNNAMED]			= "Unnamed";
+	strings[DEFAULT]			= "Default";
+	strings[MERGED]				= "Merged";				// default name for merged layer
+	strings[TOOL]				= "Tool";				// for tool tips
+	strings[ANY_MODIFIER]		= "Any modifier";		// as in modifier key on the keyboard (shift,
+														// option, alt etc)
+	strings[RETURN]				= "Return";
+	strings[ESCAPE]				= "Escape";
+	strings[SET]				= "Set";
+	strings[COUNT]				= "Count";
+	strings[INTERPOLATION]		= "Interpolation";
+	strings[NEAREST_NEIGHBOR]	= "Repeat";
+	strings[BILINEAR]			= "Bilinear";
+	strings[LINEAR]				= "Linear";
+	strings[RESAMPLE]			= "Resample";
+	strings[RETRY]				= "Retry";
+	strings[OVERWRITE]			= "Overwrite";
+	// panels
+	strings[PICK_COLOR]			= "Pick color";			// window title of color picker
+	strings[WIDTH]				= "Width";				// pixel count
+	strings[HEIGHT]				= "Height";
+	strings[BRUSH_PANEL]		= "Pick brush";
+	strings[BRUSH_NAME]			= "Brush name";
+	strings[PROGRAM_SETTINGS]	= "Program settings";
+	// program settings
+	strings[ON_STARTUP]			= "On startup";
+	strings[DO_NOTHING]			= "Do nothing";
+	strings[ASK_OPEN]			= "Display open panel";
+	strings[ASK_NEW]			= "Display new panel";
+	strings[AUTO_SIZE]			= "Create new canvas of size";
+	strings[LIVE_UPDATES]		= "Live updates in navigator and layer icons";
+	strings[USE_SYSTEM_LANGUAGE] = "Use same language as the system";
+	strings[STARTUP_ACTION]		= "Startup action";
+	strings[INTERFACE]			= "Interface";
+	// requestors
+	strings[AKS_SAVE_CHANGES]	= "Close document and discard unsaved changes?";
+	strings[DISCARD]			= "Discard";
+	strings[SAVING_FAILED]		= "Saving failed!";
+	strings[ERROR]				= "Error";				// alias reason for above
+	strings[BLIP]				= "Bleep!";				// As in "Mission Earth"
+
+	strings[DEMO_MODE]			= "WonderBrush is running in demo mode. "
+								  "Saving project files is disabled.\n\n"
+								  "Please register to receive your "
+								  "unlock keyfile at one of these online stores.";
+	strings[NEVER_MIND]			= "Never mind";
+	strings[OPEN_TRANSLATIONKIT_ERROR]	= "Failed to open the file '%s' using "
+								  "the Translation Kit.\n\nEither the "
+								  "file does not contain an image, or "
+								  "there is no Translator installed to "
+								  "handle its format.";
+	strings[OPEN_NATIVE_ERROR]	= "Failed to open the file '%s' as "
+								  "WonderBrush document.\n\n";		// yes, that's two \n
+	strings[UNSUPPORTED_CURSOR_SIZE] = "The Canvas needs to be 16 x 16 "
+								  "pixels in size. Other cursor "
+								  "sizes are not supported.";
+	strings[SELECTED_AREA_EMPTY] = "The selected area was empty.";
+	strings[ENTRY_DOES_NOT_EXIST] = "'%s' could not be loaded, because it does not exist.";
+	strings[ENTRY_IS_A_FOLDER]	= "'%s' could not be loaded, because it is a directory.";
+	strings[WARN_SVG_DATA_LOSS]	= "WonderBrush might not have "
+								  "read all data from the SVG "
+								  "when it was loaded. "
+								  "By overwriting the original "
+								  "file, this information would now "
+								  "be lost.";
+
+	// tool tips										// please test the appearance of the tips and
+														// try to align them manually by putting the
+														// '\n' in the right spot!
+
+	strings[TOOL_TIPS]			= "Show tool tips";
+	strings[ALPHA_TIP]			= "Sets the active layer's global alpha value.";
+	strings[VISIBILITY_TIP]		= "Toggles the active layer's visibility.";
+	strings[PRESSURE_CONTROL_TIP]	= "Enables control by pen pressure.";
+	strings[BRUSH_PREVIEW_TIP]	= "Brush preview. Click to open brush manager panel.";
+	strings[CURRENT_COLOR_TIP]	= "Current color. Click to open color picker panel.";
+	strings[NAVIGATOR_TIP]		= "Canvas overview. Click to move visible part.\n"
+								  "Use mousewheel to zoom in/out.";
+	strings[LAYER_LIST_TIP]		= "Sort by Drag'n'Drop. Click eye icon to turn\n"
+								  "visibility on/off. Doubleclick to change name.";
+	strings[HISTORY_LIST_TIP]	= "Sort by Drag'n'Drop. Drop color to change\n"
+								  "selected modifiers color.";
+	strings[PROPERTY_LIST_TIP]	= "Edit, copy and paste object properties.";
+	strings[SUB_PIXEL_TIP]		= "Track mouse/pen position with subpixel precision.";
+	strings[SOLID_TIP]			= "Don't vary opacity per pixel.";
+	strings[TILT_TIP]			= "Distort brush shape according to pen tilt.";
+	strings[FULLSCREEN_TIP]		= "Toggles between fullscreen and windowed mode.";
+	strings[GRADIENT_CONTROL_TIP] = "Drop colors here to add or edit color stops.\n"
+									"Doubleclick onto a stop to pick up it's color.";
+	strings[GRADIENT_INHERITS_TRANSFORM_TIP] = "Inherit transformation from Object";
+
+	// quick help
+	strings[READY]				= "Ready.";
+	strings[NO_CANVAS_HELP]		= "Create a new canvas or load a project or image file.";
+	strings[NO_HELP]			= "No additional tricks.";
+	strings[CROP_HELP]			= "Adjust the bounds rectangle, hit <Return> to apply.\n<Shift> constrains the aspect ratio.";
+	strings[TRANSLATE_HELP]		= "Select Objects to be transformed.\n<Shift> constrains the direction or aspect ratio.";
+	strings[EDIT_GRADIENT_HELP]	= "Select an Object with a \"Gradient\" mode from the list.\nEdit gradient color stops, type and transformation.";
+	strings[STROKE_HELP]		= "Use <Shift> to extend a previous stroke and draw a straight line.";
+	strings[CLONE_HELP]			= "First click defines the source location, second the offset.\nHit <Ctrl> to reset the offset.";
+	strings[BUCKET_FILL_HELP]	= "\"Softness\" controls the solidness of the fill color.";
+	strings[TEXT_HELP]			= "Hit <Return> when you're done to apply the tool.";
+	strings[SHAPE_HELP]			= "Hold down <Ctrl>, <Shift>, <Alt> or <Option> for\nadditional point editing options.\nHit <Return> when finished.";
+	strings[SELECT_HELP]		= "Define an area. Hit <Return> to copy it to the system clipboard.";
+	strings[ELLIPSE_HELP]		= "Click and drag to create an ellipse.\n<Shift> constrains the aspect ratio.";
+	strings[ROUND_RECT_HELP]	= "Click and drag to create a rectangle.\n<Shift> constrains the aspect ratio.";
+	strings[PICK_OBJECTS_HELP]	= "Select Objects by clicking them or dragging a box.\n<Shift> keeps the previous selection.";
+	strings[GUIDES_HELP]		= "Create, edit or remove guides.";
+
+	strings[ENTER_SERIAL_NUMBER] = "Please enter the serial number which "
+								   "came with your copy of WonderBrush.";
+	strings[WRONG_SERIAL_NUMBER] = "You have entered an invalid serial number.";
+}

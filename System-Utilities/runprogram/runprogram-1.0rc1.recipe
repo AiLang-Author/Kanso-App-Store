@@ -1,0 +1,44 @@
+SUMMARY="A simple program for running a quick terminal command"
+DESCRIPTION="Run Program, written by DarkWyrm, is a simple program that runs \
+a command. It can autocomplete commands as you type, and is case insensitive.
+If bound to a key combination via Shortcuts, commands can be run without even \
+touching the mouse."
+HOMEPAGE="https://github.com/HaikuArchives/RunProgram/"
+COPYRIGHT="2008 DarkWyrm"
+LICENSE="MIT"
+REVISION="3"
+srcGitRev="ddd2f6bc886964011961a1880af11eb31fb3186e"
+SOURCE_URI="https://github.com/HaikuArchives/RunProgram/archive/$srcGitRev.zip"
+CHECKSUM_SHA256="357aa427d1b344a76bdf9e8b25191e7514b0c8b993a7dc72331fb2bcd8ae95df"
+SOURCE_DIR="RunProgram-$srcGitRev"
+
+ARCHITECTURES="all"
+
+PROVIDES="
+	runprogram = $portVersion
+	app:RunProgram = $portVersion
+	"
+REQUIRES="
+	"
+
+BUILD_REQUIRES="
+	makefile_engine
+	"
+BUILD_PREREQUIRES="
+	cmd:gcc
+	cmd:make
+	cmd:xres
+	"
+
+BUILD()
+{
+	cd src
+	make $jobArgs OBJ_DIR=objects
+}
+
+INSTALL()
+{
+	mkdir -p $appsDir
+	cp src/objects/RunProgram $appsDir
+	addAppDeskbarSymlink $appsDir/RunProgram
+}

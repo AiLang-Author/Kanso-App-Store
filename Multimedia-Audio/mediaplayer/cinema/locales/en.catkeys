@@ -1,0 +1,223 @@
+1	english	application/x-vnd.atomozero-Cinema	289420174
+Video quality:	Settings		Video quality:
+Downloaded	Detail		Downloaded
+Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.
+Pauses when you stop watching it	Window		Pauses when you stop watching it
+full documentary	Categories		full documentary
+Search first in:	Settings		Search first in:
+Play	Grid		Play
+Video downloaded	Window		Video downloaded
+Sign in with WebPositive…	Settings		Sign in with WebPositive…
+Sign out	Settings		Sign out
+Getting the video ready	Grid		Getting the video ready
+1. Sign in to YouTube in WebPositive.  2. Come back and press \"I signed in\".	Settings		1. Sign in to YouTube in WebPositive.  2. Come back and press \"I signed in\".
+the helper stopped	Window		the helper stopped
+Subscriptions	Window		Subscriptions
+Settings…	Window		Settings…
+Decoding without the deblocking filter	Player		Decoding without the deblocking filter
+Resume the download	Grid		Resume the download
+Add to the tabs	Grid		Add to the tabs
+Processor: Cinema %cinema%%, all %all%%	Player		Processor: Cinema %cinema%%, all %all%%
+Decoding the key frames only	Player		Decoding the key frames only
+Cancel	Window		Cancel
+Put them all in order now	Settings		Put them all in order now
+Documentaries	Categories		Documentaries
+Live stream	Player		Live stream
+TMDB does not accept this key.	Settings		TMDB does not accept this key.
+Continue watching	Window		Continue watching
+User:	Settings		User:
+Move to Trash	Window		Move to Trash
+Getting the video ready	Player		Getting the video ready
+Not signed in.	Settings		Not signed in.
+TV channels	Settings		TV channels
+YouTube Shorts	Window		YouTube Shorts
+Getting the details…	Detail		Getting the details…
+With a key, the library gets posters, plots and casts. It is free.	Settings		With a key, the library gets posters, plots and casts. It is free.
+Only these pages use the account; Cinema keeps no password.	Settings		Only these pages use the account; Cinema keeps no password.
+No	Player		No
+Decoding every picture	Player		Decoding every picture
+Search	Window		Search
+Podcasts	Window	the folder of the podcasts downloaded, by podcast	Podcasts
+official music video	Categories		official music video
+The video could not be downloaded	Window		The video could not be downloaded
+video overlay	Player		video overlay
+From YouTube, picture and sound apart	Player		From YouTube, picture and sound apart
+MediaPlayer could not be started: %error%	Window		MediaPlayer could not be started: %error%
+Remove from favorites	Grid		Remove from favorites
+Downloaded	Categories		Downloaded
+yesterday	Detail		yesterday
+News	Settings		News
+Following	Grid		Following
+Subscriptions, Watch later, Liked videos and History become tabs.	Settings		Subscriptions, Watch later, Liked videos and History become tabs.
+Move \"%title%\" to the Trash?	Window		Move \"%title%\" to the Trash?
+YouTube account	Settings		YouTube account
+Not signed in: %error%	Settings		Not signed in: %error%
+Music	Categories		Music
+{0, plural, one{# day ago} other{# days ago}}	Detail		{0, plural, one{# day ago} other{# days ago}}
+Downloaded	Window		Downloaded
+Podcast	Window		Podcast
+Install it now? pkgman asks before it changes anything, in a Terminal window.	Window		Install it now? pkgman asks before it changes anything, in a Terminal window.
+Always	Settings		Always
+Get a key…	Settings		Get a key…
+%peers% sources	Window		%peers% sources
+M3U list:	Settings		M3U list:
+%views% views	Detail		%views% views
+The address of a list of channels, or drop an .m3u file on Cinema.	Settings		The address of a list of channels, or drop an .m3u file on Cinema.
+Play	Detail		Play
+Free channels of:	Settings		Free channels of:
+Home network	Window		Home network
+Put the single-file yt-dlp in ~/config/non-packaged/bin, as the README of Cinema says, then start Cinema again.	Window		Put the single-file yt-dlp in ~/config/non-packaged/bin, as the README of Cinema says, then start Cinema again.
+%count% dropped	Player		%count% dropped
+even volume %gain% dB	Player		even volume %gain% dB
+%done% of %total%	Window		%done% of %total%
+forced	Subtitles		forced
+For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.
+Go on from where a video was left	Settings		Go on from where a video was left
+Not copied to the network folder	Window		Not copied to the network folder
+Type what to look for at the top right	Window		Type what to look for at the top right
+\"%title%\" is downloading. Watch it now, closing the video playing, or later from the downloads?	Window		\"%title%\" is downloading. Watch it now, closing the video playing, or later from the downloads?
+Cinema	System name		Cinema
+The video could not be got ready	Window		The video could not be got ready
+Folders of the library	Settings		Folders of the library
+Moving to the network folder	Window		Moving to the network folder
+Watch later	Window		Watch later
+No videos found	Window		No videos found
+See all	Home		See all
+Click to watch it	Window		Click to watch it
+Open the channel	Grid		Open the channel
+The videos did not come: is the network on?	Window		The videos did not come: is the network on?
+Check	Settings		Check
+Most relevant first	Categories		Most relevant first
+It does not work: %error%	Settings		It does not work: %error%
+science explained	Categories		science explained
+Download	Grid		Download
+Channel	Grid		Channel
+Movies	Window		Movies
+Pausing…	Window		Pausing…
+shorts	Window	searched on YouTube for the tab of the shorts	shorts
+Season %d	Window	the folder of a season of a series downloaded	Season %d
+Looking for the videos…	Window		Looking for the videos…
+Most viewed this month	Categories		Most viewed this month
+Short videos	Categories		Short videos
+automatic	Player		automatic
+Favorites	Window		Favorites
+Can you see the video?	Player		Can you see the video?
+Home	Categories		Home
+Install	Window		Install
+Checking…	Settings		Checking…
+About Cinema	Window		About Cinema
+Subtitles	Player		Subtitles
+YouTube and the other sources need yt-dlp, which Python cannot find on this system.	Window		YouTube and the other sources need yt-dlp, which Python cannot find on this system.
+Put new downloads in Films, Series and Videos, with a picture	Settings		Put new downloads in Films, Series and Videos, with a picture
+Add to favorites	Grid		Add to favorites
+Add this channel to the tabs	Categories		Add this channel to the tabs
+OK	Window		OK
+Video overlay:	Settings		Video overlay:
+Sound ready: %seconds% s	Player		Sound ready: %seconds% s
+today	Detail		today
+Downloading…	Detail		Downloading…
+None chosen: the tab searches YouTube instead.	Settings		None chosen: the tab searches YouTube instead.
+Choose the network folder first, in the settings: an address such as ftp://192.168.178.1/USB/Video, with its user and password.	Window		Choose the network folder first, in the settings: an address such as ftp://192.168.178.1/USB/Video, with its user and password.
+Not now	Window		Not now
+No subtitles	Player		No subtitles
+Pause the download	Grid		Pause the download
+Yes	Player		Yes
+Library	Settings		Library
+Leaving out half the pictures nothing refers to	Player		Leaving out half the pictures nothing refers to
+Cinema settings	Settings		Cinema settings
+BitTorrent downloads need aria2c, which is not installed.	Window		BitTorrent downloads need aria2c, which is not installed.
+From YouTube, through the helper	Player		From YouTube, through the helper
+Back	Detail		Back
+Play the videos in Cinema, not in MediaPlayer	Settings		Play the videos in Cinema, not in MediaPlayer
+technology review	Categories		technology review
+Follow	Grid		Follow
+{0, plural, one{# week ago} other{# weeks ago}}	Detail		{0, plural, one{# week ago} other{# weeks ago}}
+%eta% left	Window		%eta% left
+Watch now	Window		Watch now
+The password could not be kept in the keyring.	Settings		The password could not be kept in the keyring.
+Films	Window	the folder of the films downloaded	Films
+The video could not be moved to the Trash: %error%	Window		The video could not be moved to the Trash: %error%
+Add…	Settings		Add…
+News	Categories		News
+TV	Window		TV
+Decoding the reference pictures only	Player		Decoding the reference pictures only
+Videos	Window	the folder of the other videos downloaded, by channel	Videos
+TV %country%	Settings		TV %country%
+Technology	Categories		Technology
+Liked videos	Window		Liked videos
+TMDB key:	Settings		TMDB key:
+Above 360p, YouTube takes longer to start.	Settings		Above 360p, YouTube takes longer to start.
+Address:	Settings		Address:
+Copied to the network folder	Window		Copied to the network folder
+Downloading…	Grid		Downloading…
+The highest quality already	Window		The highest quality already
+drawn by Cinema	Player		drawn by Cinema
+That quality could not be had	Window		That quality could not be had
+# or name = @iptv channel:<address of an M3U list> for TV channels	Categories		# or name = @iptv channel:<address of an M3U list> for TV channels
+Install them now? pkgman asks before it changes anything, in a Terminal window.	Window		Install them now? pkgman asks before it changes anything, in a Terminal window.
+Classic films	Categories		Classic films
+Shorts	Window		Shorts
+Downloaded videos can be copied or moved there, with a right click.	Settings		Downloaded videos can be copied or moved there, with a right click.
+# or name = channel:<id> for the latest videos of a channel	Categories		# or name = channel:<id> for the latest videos of a channel
+From the web	Player		From the web
+Move to Trash	Grid		Move to Trash
+Waiting for its turn	Window		Waiting for its turn
+Series	Window	the folder of the series downloaded	Series
+This video can't be played here, try another one.	Window		This video can't be played here, try another one.
+TV series	Window		TV series
+Cancel the download and delete it	Grid		Cancel the download and delete it
+{0, plural, one{# month ago} other{# months ago}}	Detail		{0, plural, one{# month ago} other{# months ago}}
+No subtitles available	Player		No subtitles available
+Video ready	Window		Video ready
+{0, plural, one{# year ago} other{# years ago}}	Detail		{0, plural, one{# year ago} other{# years ago}}
+Show the latest videos	Grid		Show the latest videos
+Copy to the network folder	Grid		Copy to the network folder
+The key works.	Settings		The key works.
+Cinema: videos for Haiku and RenkuOS, from YouTube, the Internet Archive, PeerTube, BitTorrent and your own folders.	Window		Cinema: videos for Haiku and RenkuOS, from YouTube, the Internet Archive, PeerTube, BitTorrent and your own folders.
+Test	Settings		Test
+Cinema needs yt-dlp and python3, and cinema-helper.py next to it	Window		Cinema needs yt-dlp and python3, and cinema-helper.py next to it
+Even volume: films and TV as loud as music	Settings		Even volume: films and TV as loud as music
+Download	Detail		Download
+Remove	Settings		Remove
+Add	Settings		Add
+Remove from the tabs	Categories		Remove from the tabs
+Newest first	Categories		Newest first
+The folder can be written to.	Settings		The folder can be written to.
+Choose…	Settings		Choose…
+news today	Categories		news today
+Move to Trash	Detail		Move to Trash
+Science	Categories		Science
+Classic cartoons	Categories		Classic cartoons
+Follow	Detail		Follow
+No statistics for this video	Player		No statistics for this video
+Details	Grid		Details
+The lowest quality already	Window		The lowest quality already
+# or name = shorts:<search> for the short videos of a search	Categories		# or name = shorts:<search> for the short videos of a search
+Already downloaded	Grid		Already downloaded
+Never	Settings		Never
+Search	Settings		Search
+The News tab shows the latest videos of these channels, the newest first:	Settings		The News tab shows the latest videos of these channels, the newest first:
+Moved to the network folder	Window		Moved to the network folder
+I signed in	Settings		I signed in
+Playback	Settings		Playback
+Subtitles	Subtitles		Subtitles
+Paused	Window		Paused
+This video comes in one quality only	Window		This video comes in one quality only
+Signed in: the tabs of the account are there.	Settings		Signed in: the tabs of the account are there.
+Above 360p YouTube needs QuickJS or Node.js, which are not installed	Window		Above 360p YouTube needs QuickJS or Node.js, which are not installed
+Later	Window		Later
+%count% subscribers	Detail		%count% subscribers
+# One tab of the top bar per line: name = what to search on YouTube	Categories		# One tab of the top bar per line: name = what to search on YouTube
+Password:	Settings		Password:
+Move to the network folder	Grid		Move to the network folder
+Following	Detail		Following
+YouTube and the other sources need Python 3 and yt-dlp, which are missing or not working on this system.	Window		YouTube and the other sources need Python 3 and yt-dlp, which are missing or not working on this system.
+History	Window		History
+Automatic	Settings		Automatic
+No videos downloaded yet: right click a video, or press D	Window		No videos downloaded yet: right click a video, or press D
+Copying to the network folder	Window		Copying to the network folder
+From a file	Player		From a file
+Network folder	Settings		Network folder
+Changing to %height%p…	Window		Changing to %height%p…
+Sign in in WebPositive, then press \"I signed in\".	Settings		Sign in in WebPositive, then press \"I signed in\".
+From a torrent, as it downloads	Player		From a torrent, as it downloads

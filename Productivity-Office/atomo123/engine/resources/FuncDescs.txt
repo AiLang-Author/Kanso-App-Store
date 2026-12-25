@@ -1,0 +1,144 @@
+Absolute Value
+Arccosine
+Annuity
+Character to ASCII Value
+Arcsine
+Arctangent
+Average Value
+Ceiling Value
+Cell
+Choose
+ASCII Value to Character
+Column
+Compound Interest
+Cosine
+Cotangent
+Count of Values
+Date
+Day of the Month
+Declining Balance Depreciation
+Document Name
+Day of the Week
+User Error
+Error Code
+Exponentiation of e
+Logical False
+Floor Value
+Fractional Portion
+Future Value
+Horizontal Index Lookup
+Horizontal Value Lookup
+Hour of the Day
+Condition Evaluation
+Error Test
+Integer Value
+Internal Rate of Return
+Null Value Test
+Numeric Value Test
+Text Value Test
+Left Substring
+Length of Text
+Natural Log
+Log Base 10
+Maximum Value
+Extract a Substring
+Minimum Value
+Minute of the Hour
+Numeric Modulus
+Month of the Year
+Not Available Value
+Number of Columns
+Current Date and Time
+Net Present Value
+Number or Rows
+Number to Text String
+Number of Pages
+Cell Offset
+Page Number
+π (Pi)
+Payment
+Present Value
+Random Value
+Right Substring
+Rounded Value
+Row
+Second of the Minute
+Sign
+Sine
+Straight-Line Depreciation
+Sum of the Years' Digits
+Square Root
+Standard Deviation
+Sum
+Tangent
+Time
+Date & Time to Text String
+Variance
+Vertical Index Lookup
+Vertical Value Lookup
+Year
+Logical True
+Logical Or
+Logical And
+Number raised to a power
+Decimal to hexadecimal
+Principal arctangent of y/x
+Number of cells that are not empty also number of arguments that contain values
+Sum of cells matching a criteria
+Count of cells matching a criteria
+Average of cells matching a criteria
+Removes leading/trailing spaces and collapses internal runs of spaces
+Converts text to upper case
+Converts text to lower case
+Capitalizes the first letter of each word
+Position of find_text within within_text, case-sensitive
+Position of find_text within within_text, case-insensitive
+Joins two or more text values into one
+Median (middle value) of a list of numbers
+Most frequently occurring value in a list of numbers
+Returns a fallback value if the formula evaluates to an error
+Value at the given row/column position within a range
+Relative position of a value within a range
+Searches a range for a match and returns the corresponding value from another range
+Checks multiple conditions and returns the value for the first one that is true
+Counts cells that meet multiple criteria
+Rounds a number away from zero to the given number of digits
+Rounds a number toward zero to the given number of digits
+Formats a number as text using the given format
+Reverses the logical value of its argument
+TRUE if an odd number of arguments are TRUE
+Compares an expression against a list of values and returns the matching result
+Returns a fallback value if the formula evaluates to #N/A
+TRUE if the referenced cell is empty
+TRUE if the value is any error
+TRUE if the value is #N/A
+TRUE if the referenced cell contains a formula
+Replaces occurrences of a given text with another text
+Replaces part of a text string, based on position, with another text string
+Repeats text a given number of times
+Joins two or more text values with a delimiter between them
+Converts a text string that represents a number to a number
+Checks whether two text values are exactly the same (case-sensitive)
+Current date
+Number of whole working days between two dates, excluding weekends and optional holidays
+Date that is a given number of working days before/after a start date, excluding weekends and optional holidays
+Date a given number of months before/after a start date
+Last day of the month a given number of months before/after a start date
+Difference between two dates in the given unit (Y, M, D, MD, YM or YD)
+Sums the products of corresponding ranges or arrays
+Averages cells that meet multiple criteria
+Largest value among cells that meet multiple criteria
+Smallest value among cells that meet multiple criteria
+Rank of a number within a list of numbers
+K-th largest value in a data set
+K-th smallest value in a data set
+Aggregate (sum, average, count, max or min) of one or more ranges
+Returns the reference described by a text string
+Creates a cell reference as text from row/column numbers
+Searches a range for a match and returns its relative position
+Generates a sequence of numbers, spilling into a block of cells
+Interest rate per period of an annuity
+Returns the distinct values from an array, in order of first appearance
+Sorts the rows of a range by a given column
+Sorts the rows of a range by the values of a separate array
+Returns only the rows of an array that satisfy a condition

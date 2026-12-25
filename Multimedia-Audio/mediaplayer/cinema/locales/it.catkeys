@@ -1,0 +1,223 @@
+1	italian	application/x-vnd.atomozero-Cinema	289420174
+Video quality:	Settings		Qualità video:
+Downloaded	Detail		Scaricato
+Automatic asks once, on a graphics card it does not know, whether you see the video. O switches it while one plays.	Settings		Automatico chiede una volta sola, su una scheda grafica che non conosce, se vedi il video. O lo cambia durante un video.
+Pauses when you stop watching it	Window		Va in pausa quando smetti di guardarlo
+full documentary	Categories		documentario completo
+Search first in:	Settings		Cerca prima in:
+Play	Grid		Riproduci
+Video downloaded	Window		Video scaricato
+Sign in with WebPositive…	Settings		Accedi con WebPositive…
+Sign out	Settings		Esci
+Getting the video ready	Grid		Preparo il video
+1. Sign in to YouTube in WebPositive.  2. Come back and press \"I signed in\".	Settings		1. Accedi a YouTube in WebPositive.  2. Torna qui e premi \"Ho fatto l'accesso\".
+the helper stopped	Window		il programma di supporto si è fermato
+Subscriptions	Window		Iscrizioni
+Settings…	Window		Impostazioni…
+Decoding without the deblocking filter	Player		Decodifica senza filtro di deblocking
+Resume the download	Grid		Riprendi il download
+Add to the tabs	Grid		Aggiungi alle schede
+Processor: Cinema %cinema%%, all %all%%	Player		Processore: Cinema %cinema%%, tutto %all%%
+Decoding the key frames only	Player		Decodifica dei soli fotogrammi chiave
+Cancel	Window		Annulla
+Put them all in order now	Settings		Sistemali tutti adesso
+Documentaries	Categories		Documentari
+Live stream	Player		Diretta
+TMDB does not accept this key.	Settings		TMDB non accetta questa chiave.
+Continue watching	Window		Continua a guardare
+User:	Settings		Utente:
+Move to Trash	Window		Sposta nel Cestino
+Getting the video ready	Player		Preparo il video
+Not signed in.	Settings		Accesso non fatto.
+TV channels	Settings		Canali TV
+YouTube Shorts	Window		YouTube Shorts
+Getting the details…	Detail		Carico i dettagli…
+With a key, the library gets posters, plots and casts. It is free.	Settings		Con una chiave, la libreria riceve locandine, trame e cast. È gratuita.
+Only these pages use the account; Cinema keeps no password.	Settings		Solo queste pagine usano l'account; Cinema non conserva password.
+No	Player		No
+Decoding every picture	Player		Decodifica di ogni fotogramma
+Search	Window		Cerca
+Podcasts	Window	the folder of the podcasts downloaded, by podcast	Podcast
+official music video	Categories		video musicale ufficiale
+The video could not be downloaded	Window		Non è stato possibile scaricare il video
+video overlay	Player		overlay video
+From YouTube, picture and sound apart	Player		Da YouTube, immagine e suono separati
+MediaPlayer could not be started: %error%	Window		Non riesco ad aprire MediaPlayer: %error%
+Remove from favorites	Grid		Togli dai preferiti
+Downloaded	Categories		Scaricati
+yesterday	Detail		ieri
+News	Settings		Notizie
+Following	Grid		Segui già
+Subscriptions, Watch later, Liked videos and History become tabs.	Settings		Iscrizioni, Guarda più tardi, Video piaciuti e Cronologia diventano schede.
+Move \"%title%\" to the Trash?	Window		Spostare «%title%» nel Cestino?
+YouTube account	Settings		Account YouTube
+Not signed in: %error%	Settings		Accesso non riuscito: %error%
+Music	Categories		Musica
+{0, plural, one{# day ago} other{# days ago}}	Detail		{0, plural, one{# giorno fa} other{# giorni fa}}
+Downloaded	Window		Scaricati
+Podcast	Window		Podcast
+Install it now? pkgman asks before it changes anything, in a Terminal window.	Window		Vuoi installarlo adesso? pkgman chiede conferma prima di cambiare qualcosa, in una finestra del Terminale.
+Always	Settings		Sempre
+Get a key…	Settings		Ottieni una chiave…
+%peers% sources	Window		%peers% fonti
+M3U list:	Settings		Lista M3U:
+%views% views	Detail		%views% visualizzazioni
+The address of a list of channels, or drop an .m3u file on Cinema.	Settings		L'indirizzo di una lista di canali, oppure trascina un file .m3u su Cinema.
+Play	Detail		Riproduci
+Free channels of:	Settings		Canali gratuiti di:
+Home network	Window		Rete di casa
+Put the single-file yt-dlp in ~/config/non-packaged/bin, as the README of Cinema says, then start Cinema again.	Window		Metti yt-dlp in un solo file in ~/config/non-packaged/bin, come spiega il README di Cinema, poi riavvia Cinema.
+%count% dropped	Player		%count% saltati
+even volume %gain% dB	Player		volume uniforme %gain% dB
+%done% of %total%	Window		%done% di %total%
+forced	Subtitles		forzati
+For a FRITZ!Box: ftp://192.168.178.1/ and the name of its disk.	Settings		Per un FRITZ!Box: ftp://192.168.178.1/ e il nome del suo disco.
+Go on from where a video was left	Settings		Riprendi i video da dove erano rimasti
+Not copied to the network folder	Window		Non copiato nella cartella di rete
+Type what to look for at the top right	Window		Scrivi in alto a destra cosa cercare
+\"%title%\" is downloading. Watch it now, closing the video playing, or later from the downloads?	Window		\"%title%\" si sta scaricando. Guardarlo ora, chiudendo il video in corso, o più tardi dai download?
+Cinema	System name		Cinema
+The video could not be got ready	Window		Non è stato possibile preparare il video
+Folders of the library	Settings		Cartelle della libreria
+Moving to the network folder	Window		Spostamento nella cartella di rete
+Watch later	Window		Guarda più tardi
+No videos found	Window		Nessun video trovato
+See all	Home		Vedi tutto
+Click to watch it	Window		Clicca per guardarlo
+Open the channel	Grid		Apri il canale
+The videos did not come: is the network on?	Window		I video non sono arrivati: la rete è accesa?
+Check	Settings		Verifica
+Most relevant first	Categories		Prima i più pertinenti
+It does not work: %error%	Settings		Non funziona: %error%
+science explained	Categories		scienza spiegata
+Download	Grid		Scarica
+Channel	Grid		Canale
+Movies	Window		Film
+Pausing…	Window		Metto in pausa…
+shorts	Window	searched on YouTube for the tab of the shorts	shorts
+Season %d	Window	the folder of a season of a series downloaded	Stagione %d
+Looking for the videos…	Window		Cerco i video…
+Most viewed this month	Categories		Prima i più visti del mese
+Short videos	Categories		Video brevi
+automatic	Player		automatici
+Favorites	Window		Preferiti
+Can you see the video?	Player		Vedi il video?
+Home	Categories		Home
+Install	Window		Installa
+Checking…	Settings		Verifica in corso…
+About Cinema	Window		Informazioni su Cinema
+Subtitles	Player		Sottotitoli
+YouTube and the other sources need yt-dlp, which Python cannot find on this system.	Window		YouTube e le altre fonti hanno bisogno di yt-dlp, che Python non trova su questo sistema.
+Put new downloads in Films, Series and Videos, with a picture	Settings		Metti i nuovi download in Film, Serie e Video, con una copertina
+Add to favorites	Grid		Aggiungi ai preferiti
+Add this channel to the tabs	Categories		Aggiungi questo canale alle schede
+OK	Window		OK
+Video overlay:	Settings		Overlay video:
+Sound ready: %seconds% s	Player		Audio pronto: %seconds% s
+today	Detail		oggi
+Downloading…	Detail		Download in corso…
+None chosen: the tab searches YouTube instead.	Settings		Nessuno scelto: la scheda cerca invece su YouTube.
+Choose the network folder first, in the settings: an address such as ftp://192.168.178.1/USB/Video, with its user and password.	Window		Prima scegli la cartella di rete nelle impostazioni: un indirizzo come ftp://192.168.178.1/USB/Video, con utente e password.
+Not now	Window		Non ora
+No subtitles	Player		Nessun sottotitolo
+Pause the download	Grid		Metti in pausa il download
+Yes	Player		Sì
+Library	Settings		Libreria
+Leaving out half the pictures nothing refers to	Player		Salto metà delle immagini a cui niente fa riferimento
+Cinema settings	Settings		Impostazioni di Cinema
+BitTorrent downloads need aria2c, which is not installed.	Window		Per scaricare con BitTorrent serve aria2c, che non è installato.
+From YouTube, through the helper	Player		Da YouTube, attraverso l'helper
+Back	Detail		Indietro
+Play the videos in Cinema, not in MediaPlayer	Settings		Riproduci i video in Cinema, non in MediaPlayer
+technology review	Categories		recensione tecnologia
+Follow	Grid		Segui
+{0, plural, one{# week ago} other{# weeks ago}}	Detail		{0, plural, one{# settimana fa} other{# settimane fa}}
+%eta% left	Window		%eta% rimasti
+Watch now	Window		Guarda ora
+The password could not be kept in the keyring.	Settings		Non è stato possibile conservare la password nel portachiavi.
+Films	Window	the folder of the films downloaded	Film
+The video could not be moved to the Trash: %error%	Window		Non è stato possibile spostare il video nel Cestino: %error%
+Add…	Settings		Aggiungi…
+News	Categories		Notizie
+TV	Window		TV
+Decoding the reference pictures only	Player		Decodifica dei soli fotogrammi di riferimento
+Videos	Window	the folder of the other videos downloaded, by channel	Video
+TV %country%	Settings		TV %country%
+Technology	Categories		Tecnologia
+Liked videos	Window		Video piaciuti
+TMDB key:	Settings		Chiave TMDB:
+Above 360p, YouTube takes longer to start.	Settings		Sopra i 360p, YouTube impiega di più a partire.
+Address:	Settings		Indirizzo:
+Copied to the network folder	Window		Copiato nella cartella di rete
+Downloading…	Grid		Download in corso…
+The highest quality already	Window		È già la qualità più alta
+drawn by Cinema	Player		disegnato da Cinema
+That quality could not be had	Window		Non è stato possibile avere quella qualità
+# or name = @iptv channel:<address of an M3U list> for TV channels	Categories		# oppure nome = @iptv channel:<indirizzo di una lista M3U> per i canali TV
+Install them now? pkgman asks before it changes anything, in a Terminal window.	Window		Vuoi installarli adesso? pkgman chiede conferma prima di cambiare qualcosa, in una finestra del Terminale.
+Classic films	Categories		Film classici
+Shorts	Window		Shorts
+Downloaded videos can be copied or moved there, with a right click.	Settings		I video scaricati si possono copiare o spostare lì, con il tasto destro.
+# or name = channel:<id> for the latest videos of a channel	Categories		# oppure nome = channel:<id> per gli ultimi video di un canale
+From the web	Player		Dal web
+Move to Trash	Grid		Sposta nel Cestino
+Waiting for its turn	Window		In attesa del suo turno
+Series	Window	the folder of the series downloaded	Serie
+This video can't be played here, try another one.	Window		Questo video non si può vedere qui, provane un altro.
+TV series	Window		Serie TV
+Cancel the download and delete it	Grid		Annulla il download e cancellalo
+{0, plural, one{# month ago} other{# months ago}}	Detail		{0, plural, one{# mese fa} other{# mesi fa}}
+No subtitles available	Player		Nessun sottotitolo disponibile
+Video ready	Window		Video pronto
+{0, plural, one{# year ago} other{# years ago}}	Detail		{0, plural, one{# anno fa} other{# anni fa}}
+Show the latest videos	Grid		Mostra gli ultimi video
+Copy to the network folder	Grid		Copia nella cartella di rete
+The key works.	Settings		La chiave funziona.
+Cinema: videos for Haiku and RenkuOS, from YouTube, the Internet Archive, PeerTube, BitTorrent and your own folders.	Window		Cinema: video per Haiku e RenkuOS, da YouTube, Internet Archive, PeerTube, BitTorrent e dalle tue cartelle.
+Test	Settings		Prova
+Cinema needs yt-dlp and python3, and cinema-helper.py next to it	Window		Cinema ha bisogno di yt-dlp e python3, e di cinema-helper.py accanto
+Even volume: films and TV as loud as music	Settings		Volume uniforme: film e TV forti come la musica
+Download	Detail		Scarica
+Remove	Settings		Rimuovi
+Add	Settings		Aggiungi
+Remove from the tabs	Categories		Rimuovi dalle schede
+Newest first	Categories		Prima i più recenti
+The folder can be written to.	Settings		Nella cartella si può scrivere.
+Choose…	Settings		Scegli…
+news today	Categories		notizie di oggi
+Move to Trash	Detail		Sposta nel Cestino
+Science	Categories		Scienza
+Classic cartoons	Categories		Cartoni classici
+Follow	Detail		Segui
+No statistics for this video	Player		Nessuna statistica per questo video
+Details	Grid		Dettagli
+The lowest quality already	Window		È già la qualità più bassa
+# or name = shorts:<search> for the short videos of a search	Categories		# oppure nome = shorts:<ricerca> per i video brevi di una ricerca
+Already downloaded	Grid		Già scaricato
+Never	Settings		Mai
+Search	Settings		Ricerca
+The News tab shows the latest videos of these channels, the newest first:	Settings		La scheda Notizie mostra gli ultimi video di questi canali, dal più recente:
+Moved to the network folder	Window		Spostato nella cartella di rete
+I signed in	Settings		Ho fatto l'accesso
+Playback	Settings		Riproduzione
+Subtitles	Subtitles		Sottotitoli
+Paused	Window		In pausa
+This video comes in one quality only	Window		Questo video ha una sola qualità
+Signed in: the tabs of the account are there.	Settings		Accesso fatto: le schede dell'account ci sono.
+Above 360p YouTube needs QuickJS or Node.js, which are not installed	Window		Sopra i 360p YouTube ha bisogno di QuickJS o Node.js, che non sono installati
+Later	Window		Più tardi
+%count% subscribers	Detail		%count% iscritti
+# One tab of the top bar per line: name = what to search on YouTube	Categories		# Una scheda della barra in alto per riga: nome = cosa cercare su YouTube
+Password:	Settings		Password:
+Move to the network folder	Grid		Sposta nella cartella di rete
+Following	Detail		Segui già
+YouTube and the other sources need Python 3 and yt-dlp, which are missing or not working on this system.	Window		YouTube e le altre fonti hanno bisogno di Python 3 e yt-dlp, che mancano o non funzionano su questo sistema.
+History	Window		Cronologia
+Automatic	Settings		Automatica
+No videos downloaded yet: right click a video, or press D	Window		Nessun video scaricato: clic destro su un video, oppure premi D
+Copying to the network folder	Window		Copia nella cartella di rete in corso
+From a file	Player		Da un file
+Network folder	Settings		Cartella di rete
+Changing to %height%p…	Window		Passo a %height%p…
+Sign in in WebPositive, then press \"I signed in\".	Settings		Accedi in WebPositive, poi premi \"Ho fatto l'accesso\".
+From a torrent, as it downloads	Player		Da un torrent, mentre si scarica

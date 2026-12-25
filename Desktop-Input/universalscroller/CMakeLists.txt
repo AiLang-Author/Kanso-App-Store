@@ -1,0 +1,30 @@
+kanso_port_program(UniversalScroller
+	PACKAGE_SECTION preferences
+	PACKAGE_CATEGORY Desktop-Input
+	OUTPUT_NAME Preferences
+	EXCLUDE filter/UniversalScroller.cpp filter/instantiator.cpp
+)
+target_include_directories(kanso_port_UniversalScroller PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/common
+	${CMAKE_CURRENT_SOURCE_DIR}/include
+	${CMAKE_CURRENT_SOURCE_DIR}/preferences)
+if(TARGET UniversalScroller)
+	target_include_directories(UniversalScroller PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/common
+		${CMAKE_CURRENT_SOURCE_DIR}/include
+		${CMAKE_CURRENT_SOURCE_DIR}/preferences)
+endif()
+
+# Installed path contains input_server/filters.
+kanso_port_addon(UniversalScrollerFilter
+	KIND filters
+	SOURCES
+		filter/UniversalScroller.cpp
+		filter/instantiator.cpp
+		common/ButtonDownCommand.cpp
+		common/Configuration.cpp
+	INCLUDES
+		${CMAKE_CURRENT_SOURCE_DIR}/common
+		${CMAKE_CURRENT_SOURCE_DIR}/include
+		${CMAKE_CURRENT_SOURCE_DIR}/filter
+)

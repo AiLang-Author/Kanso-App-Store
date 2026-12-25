@@ -1,0 +1,5 @@
+Qt_6 {
+    global:
+        _ZN14QSurfaceFormat15setMajorVersionEi;
+        _ZN14QSurfaceFormat15setMinorVersionEi;
+};

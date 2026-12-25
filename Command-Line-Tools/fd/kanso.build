@@ -1,0 +1,11 @@
+store_category=Command-Line-Tools
+net=no
+wave=wave1
+kanso_build() {
+	export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$CC"
+	export RUSTFLAGS="-C link-arg=--sysroot=$SYSROOT"
+	cargo build --release --locked
+}
+kanso_install() {
+	install -D -m 0755 target/release/fd "$STAGE/usr/bin/fd"
+}

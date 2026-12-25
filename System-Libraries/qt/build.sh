@@ -1,0 +1,7 @@
+#!/bin/sh
+# Pack this group's libraries. usage: ./build.sh [package ...]
+STORE_CATEGORY=System-Libraries
+set -eu
+here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+[ $# -gt 0 ] || set -- "$(basename "$here")"
+exec python3 -I "$here/../../appstore/kpac-pack-lib.py" "$@"

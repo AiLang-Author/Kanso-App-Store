@@ -1,0 +1,1753 @@
+From 06c2c5108b8fafec7f529a3056a1cbf20e2b07c8 Mon Sep 17 00:00:00 2001
+From: Gerasim Troeglazov <3dEyes@gmail.com>
+Date: Mon, 24 Aug 2026 09:43:21 +1000
+Subject: Add haiku support
+
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e762a3cd..c14f24a4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -16,12 +16,12 @@ if (NOT DEFINED CMAKE_CONFIGURATION_TYPES)
+     set(configuration_types_init 1)
+ endif()
+ 
+-project(Telegram
+-    LANGUAGES C CXX
+-    VERSION ${desktop_app_version_cmake}
+-    DESCRIPTION "Official Telegram Desktop messenger"
+-    HOMEPAGE_URL "https://desktop.telegram.org"
+-)
++#project(Telegram
++#    LANGUAGES C CXX
++#    VERSION ${desktop_app_version_cmake}
++#    DESCRIPTION "Official Telegram Desktop messenger"
++#    HOMEPAGE_URL "https://desktop.telegram.org"
++#)
+ 
+ if (APPLE)
+     enable_language(OBJC OBJCXX)
+diff --git a/SendToAddon/Makefile b/SendToAddon/Makefile
+new file mode 100644
+index 00000000..50983664
+--- /dev/null
++++ b/SendToAddon/Makefile
+@@ -0,0 +1,12 @@
++NAME = Send\ to\ Telegram
++TYPE = SHARED
++APP_MIME_SIG = application/x-vnd.Telegram-SendTo
++SRCS = SendToTelegram.cpp
++LIBS = be
++OPTIMIZE := FULL
++WARNINGS = NONE
++RDEFS = resource.rdef
++
++DEVEL_DIRECTORY := \
++	$(shell findpaths -r "makefile_engine" B_FIND_PATH_DEVELOP_DIRECTORY)
++include $(DEVEL_DIRECTORY)/etc/makefile-engine
+diff --git a/SendToAddon/SendToTelegram.cpp b/SendToAddon/SendToTelegram.cpp
+new file mode 100644
+index 00000000..c68a21dc
+--- /dev/null
++++ b/SendToAddon/SendToTelegram.cpp
+@@ -0,0 +1,44 @@
++#include <limits.h>
++
++#include <StorageKit.h>
++#include <SupportKit.h>
++#include <AppKit.h>
++
++#include <add-ons/tracker/TrackerAddOn.h>
++
++const char* kTelegramSignature = "application/x-vnd.Telegram";
++
++void
++process_refs(entry_ref base_ref, BMessage* message, void* reserved)
++{
++	char **argv = new char*[ARG_MAX];
++
++	int argc = 0;
++	argv[argc++] = strdup("-sendpath");
++	argv[argc] = NULL;
++
++	BEntry entry;	
++	entry_ref ref;
++
++	int32 i;
++
++	for (i = 0; message->FindRef("refs", i, &ref) == B_OK; i++) {
++		if (entry.SetTo(&ref, true) != B_OK)
++			continue;
++		if (entry.IsDirectory())
++			continue;
++
++		BPath path;
++		entry.GetPath(&path);
++		argv[argc++] = strdup(path.Path());
++		argv[argc] = NULL;
++	}
++
++	if (argc > 1)
++		be_roster->Launch(kTelegramSignature, argc, argv);
++
++	for(i = 0; argv[i] != NULL; i++)
++		free(argv[i]);
++
++	delete[] argv;
++}
+diff --git a/SendToAddon/resource.rdef b/SendToAddon/resource.rdef
+new file mode 100644
+index 00000000..e5f8b641
+--- /dev/null
++++ b/SendToAddon/resource.rdef
+@@ -0,0 +1,36 @@
++resource app_signature "application/x-vnd.Telegram-SendTo";
++
++resource app_version {
++	major  = 1,
++	middle = 0,
++	minor  = 0,
++	variety = 0,
++	internal = 1,
++
++	short_info = "Send to Telegram",
++	long_info = "Send selected files to Telegram"
++};
++
++resource file_types message {
++	"types" = "application/octet-stream"
++};
++
++resource vector_icon {
++	$"6E6369660604005A0500020106023F2D01ABB6552BBE233F33AF499EC5487829"
++	$"0092B8EBFF1E5AA005F102000602BA6C443B6D6F3A833D398D6D4BD8904DC08F"
++	$"00888A85FFB0B2AE05C4070207375FB843CE80445764584E54CF55C9897460D3"
++	$"F9CA8775646E6873666B69656B6A6A5F6E3E773F773C77406FC039D28E346D02"
++	$"04B454C190B454C991B454B98FC2D2B312BAD1B312CAD3B312D150C190D150B9"
++	$"8FD150C991C2D2D00ECAD3D00EBAD1D00E0A08BD13B904D0EEBB14BF76C965BC"
++	$"40C6D5B582CA40B954C275BCD4C187BAF4BE820A03BB01BE6FD12FBB02BD2EB9"
++	$"250A03BBFEC63ABF76C93BD09BBB160A03D0C0BB40B971C27CB5A4CA110A03BA"
++	$"F4BE68BCDFC17AD0D9BB1D090A000100023EE9780000000000003EA3FE41B2B1"
++	$"4532B50A010101023F28320000000000003F1EC9C24BDB36864D0A020101023E"
++	$"EFE40000000000003EE67BB99B69420C9F0A030102023F5FC20000000000003F"
++	$"3403C2809BBB8D630A010102123F5FC20000000000003F3403C2809BBB8D6301"
++	$"178522040A030103023F5FC20000000000003F3403C2809BBB8D630A04010402"
++	$"3F5FC20000000000003F3403C2809BBB8D630A030105023F5FC2000000000000"
++	$"3F3403C2809BBB8D630A050106023F5FC20000000000003F3403C2809BBB8D63"
++};
++
++resource("BEOS:default_shortcut") "S";
+diff --git a/Telegram/CMakeLists.txt b/Telegram/CMakeLists.txt
+index ee09f123..d430a4a1 100644
+--- a/Telegram/CMakeLists.txt
++++ b/Telegram/CMakeLists.txt
+@@ -98,6 +98,15 @@ if (NOT DESKTOP_APP_DISABLE_SWIFT6)
+     telegram_add_apple_swift_runtime(Telegram)
+ endif()
+ 
++if (HAIKU)
++	target_link_libraries(Telegram
++	PRIVATE
++		be
++		jpeg
++		translation
++	)
++endif()
++
+ target_precompile_headers(Telegram PRIVATE $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:${src_loc}/stdafx.h>)
+ nice_target_sources(Telegram ${src_loc}
+ PRIVATE
+@@ -2172,6 +2181,16 @@ if (NOT build_winstore)
+     )
+ endif()
+ 
++if (HAIKU)
++	remove_target_sources(Telegram ${src_loc}
++		platform/linux/notifications_manager_linux.cpp
++	)
++    nice_target_sources(Telegram ${src_loc}
++    PRIVATE
++		platform/linux/notifications_manager_haiku.cpp
++    )
++endif()
++
+ if (DESKTOP_APP_USE_PACKAGED)
+     remove_target_sources(Telegram ${src_loc}
+         platform/mac/mac_iconv_helper.c
+diff --git a/Telegram/SourceFiles/calls/group/calls_group_menu.cpp b/Telegram/SourceFiles/calls/group/calls_group_menu.cpp
+index 7be888ed..f41b1f6d 100644
+--- a/Telegram/SourceFiles/calls/group/calls_group_menu.cpp
++++ b/Telegram/SourceFiles/calls/group/calls_group_menu.cpp
+@@ -579,6 +579,7 @@ void FillMenu(
+ 			real->recordStartDateValue(),
+ 			handler));
+ 	}
++#ifndef Q_OS_HAIKU
+ 	if (addScreenCast) {
+ 		const auto sharing = call->isSharingScreen();
+ 		const auto toggle = [=] {
+@@ -596,6 +597,7 @@ void FillMenu(
+ 				: tr::lng_group_call_screen_share_start(tr::now)),
+ 			toggle);
+ 	}
++#endif
+ 	menu->addAction(tr::lng_group_call_settings(tr::now), [=] {
+ 		if (const auto strong = weak.get()) {
+ 			showBox(Box(SettingsBox, strong));
+diff --git a/Telegram/SourceFiles/core/core_settings.h b/Telegram/SourceFiles/core/core_settings.h
+index 7192f0db..53392b43 100644
+--- a/Telegram/SourceFiles/core/core_settings.h
++++ b/Telegram/SourceFiles/core/core_settings.h
+@@ -1160,7 +1160,7 @@ private:
+ 	rpl::variable<float64> _dialogsNoChatWidthRatio; // per-window
+ 	rpl::variable<int> _thirdColumnWidth = kDefaultThirdColumnWidth; // p-w
+ 	bool _notifyFromAll = true;
+-	rpl::variable<bool> _nativeWindowFrame = false;
++	rpl::variable<bool> _nativeWindowFrame = true;
+ 	rpl::variable<std::optional<bool>> _systemDarkMode = std::nullopt;
+ 	rpl::variable<bool> _systemDarkModeEnabled = true;
+ 	bool _systemAccentColorEnabled = false;
+diff --git a/Telegram/SourceFiles/core/sandbox.cpp b/Telegram/SourceFiles/core/sandbox.cpp
+index bb47467b..a8aba2df 100644
+--- a/Telegram/SourceFiles/core/sandbox.cpp
++++ b/Telegram/SourceFiles/core/sandbox.cpp
+@@ -300,7 +300,7 @@ void Sandbox::setupScreenScale() {
+ 
+ 	const auto screen = Sandbox::primaryScreen();
+ 	const auto dpi = screen->logicalDotsPerInch();
+-	const auto basePair = screen->handle()->logicalBaseDpi();
++	const auto basePair = screen->handle()->logicalDpi(); // TODO: requires a fix at the QPA level
+ 	const auto base = (basePair.first + basePair.second) * 0.5;
+ 	const auto screenScaleExact = dpi / base;
+ 	const auto screenScale = int(base::SafeRound(screenScaleExact * 20)) * 5;
+@@ -338,9 +338,12 @@ bool Sandbox::event(QEvent *e) {
+ 		if (Quitting()) {
+ 			return QCoreApplication::event(e);
+ 		}
+-		Quit(QuitReason::QtQuitEvent);
+-		e->ignore();
+-		return false;
++		if (IsAppLaunched() && App().preventsQuit(QuitReason::QtQuitEvent)) {
++			e->ignore();
++			return false;
++		} else {
++			Quit(QuitReason::QtQuitEvent);
++		}
+ 	} else if (e->type() == QEvent::Close) {
+ 		Quit();
+ 	} else if (e->type() == DeadlockDetector::PingPongEvent::Type()) {
+@@ -354,7 +357,7 @@ bool Sandbox::event(QEvent *e) {
+ void Sandbox::socketConnected() {
+ 	LOG(("Socket connected, this is not the first application instance, sending show command..."));
+ 	_secondInstance = true;
+-
++ 
+ 	QString commands;
+ 	if (qEnvironmentVariableIsSet("XDG_ACTIVATION_TOKEN")) {
+ 		commands += u"XDG_ACTIVATION_TOKEN:"_q + qgetenv("XDG_ACTIVATION_TOKEN").toBase64() + ';';
+diff --git a/Telegram/SourceFiles/iv/iv_controller.cpp b/Telegram/SourceFiles/iv/iv_controller.cpp
+index ba6f2ef5..5fad805f 100644
+--- a/Telegram/SourceFiles/iv/iv_controller.cpp
++++ b/Telegram/SourceFiles/iv/iv_controller.cpp
+@@ -35,7 +35,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ 
+ #include <string>
+ 
+-#include <ada.h>
++#include "ada.cpp"
++#include "ada.h"
+ 
+ namespace Iv {
+ namespace {
+diff --git a/Telegram/SourceFiles/platform/linux/current_geo_location_linux.cpp b/Telegram/SourceFiles/platform/linux/current_geo_location_linux.cpp
+index fe26b13d..c18d9b0c 100644
+--- a/Telegram/SourceFiles/platform/linux/current_geo_location_linux.cpp
++++ b/Telegram/SourceFiles/platform/linux/current_geo_location_linux.cpp
+@@ -12,6 +12,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ 
+ #include <gio/gio.h>
+ 
++#ifdef __HAIKU__
++#define RTLD_NODELETE 0
++#endif
++
+ namespace Platform {
+ namespace {
+ 
+diff --git a/Telegram/SourceFiles/platform/linux/file_utilities_linux.cpp b/Telegram/SourceFiles/platform/linux/file_utilities_linux.cpp
+index 8c9dc7ae..a5ae0253 100644
+--- a/Telegram/SourceFiles/platform/linux/file_utilities_linux.cpp
++++ b/Telegram/SourceFiles/platform/linux/file_utilities_linux.cpp
+@@ -16,6 +16,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include <xdpopenuri/xdpopenuri.hpp>
+ #include <xdprequest/xdprequest.hpp>
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#include <InterfaceKit.h>
++#include <StorageKit.h>
++#include <SupportKit.h>
++#include <MimeType.h>
++#include <Roster.h>
++#endif
++
+ namespace Platform {
+ namespace File {
+ namespace {
+@@ -28,6 +37,22 @@ using base::Platform::XdgActivationToken;
+ namespace Unfused {
+ 
+ bool UnsafeShowOpenWith(const QString &filepath) {
++#ifdef Q_OS_HAIKU
++	BMessenger trackerMessenger("application/x-vnd.Be-TRAK");
++	if (trackerMessenger.IsValid()) {
++		update_mime_info(filepath.toUtf8().data(), false, true, false);
++
++		BEntry fileEntry(filepath.toUtf8().data());
++		entry_ref fileRef;
++		if (fileEntry.GetRef(&fileRef) == B_OK) {
++			BMessage openCommand(B_REFS_RECEIVED);
++			openCommand.AddRef("refs", &fileRef);
++			openCommand.AddInt32("launchUsingSelector", 0);
++			if (trackerMessenger.SendMessage(&openCommand) == B_OK)
++				return true;
++		}
++	}
++#else
+ 	auto proxy = XdpOpenURI::OpenURIProxy::new_for_bus_sync(
+ 		Gio::BusType::SESSION_,
+ 		Gio::DBusProxyFlags::NONE_,
+@@ -120,7 +145,7 @@ bool UnsafeShowOpenWith(const QString &filepath) {
+ 	window.setWindowModality(Qt::ApplicationModal);
+ 	window.show();
+ 	loop.run();
+-
++#endif
+ 	return true;
+ }
+ 
+diff --git a/Telegram/SourceFiles/platform/linux/integration_linux.cpp b/Telegram/SourceFiles/platform/linux/integration_linux.cpp
+index d0a12b1d..5426a8fe 100644
+--- a/Telegram/SourceFiles/platform/linux/integration_linux.cpp
++++ b/Telegram/SourceFiles/platform/linux/integration_linux.cpp
+@@ -20,8 +20,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ 
+ #include <QtCore/QAbstractEventDispatcher>
+ 
++#ifndef Q_OS_HAIKU
+ #include <gio/gio.hpp>
+ #include <xdpinhibit/xdpinhibit.hpp>
++#endif
+ 
+ #ifdef __GLIBC__
+ #include <malloc.h>
+@@ -29,7 +31,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ 
+ namespace Platform {
+ namespace {
+-
++#ifdef Q_OS_HAIKU
++class LinuxIntegration final : public Integration {
++};
++#else
+ using namespace gi::repository;
+ namespace GObject = gi::repository::GObject;
+ 
+@@ -244,7 +249,7 @@ void LinuxIntegration::initInhibit() {
+ 		}),
+ 		nullptr);
+ }
+-
++#endif
+ } // namespace
+ 
+ std::unique_ptr<Integration> CreateIntegration() {
+diff --git a/Telegram/SourceFiles/platform/linux/main_window_linux.cpp b/Telegram/SourceFiles/platform/linux/main_window_linux.cpp
+index abf764ba..a349ee3a 100644
+--- a/Telegram/SourceFiles/platform/linux/main_window_linux.cpp
++++ b/Telegram/SourceFiles/platform/linux/main_window_linux.cpp
+@@ -31,6 +31,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "ui/widgets/fields/input_field.h"
+ #include "ui/ui_utility.h"
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include <QtCore/QSize>
+ #include <QtCore/QMimeData>
+ #include <QtGui/QWindow>
+@@ -142,6 +146,12 @@ void MainWindow::workmodeUpdated(Core::Settings::WorkMode mode) {
+ 	SkipTaskbar(windowHandle(), mode == WorkMode::TrayOnly);
+ }
+ 
++#ifdef Q_OS_HAIKU
++bool MainWindow::isActiveForTrayMenu() {
++	return isVisible();
++}
++#endif
++
+ void MainWindow::unreadCounterChangedHook() {
+ 	updateUnityCounter();
+ }
+diff --git a/Telegram/SourceFiles/platform/linux/main_window_linux.h b/Telegram/SourceFiles/platform/linux/main_window_linux.h
+index 4a5ba8f7..4eb0dbe6 100644
+--- a/Telegram/SourceFiles/platform/linux/main_window_linux.h
++++ b/Telegram/SourceFiles/platform/linux/main_window_linux.h
+@@ -21,6 +21,9 @@ namespace Platform {
+ class MainWindow : public Window::MainWindow {
+ public:
+ 	explicit MainWindow(not_null<Window::Controller*> controller);
++#ifdef Q_OS_HAIKU
++	bool isActiveForTrayMenu() override;
++#endif
+ 	~MainWindow();
+ 
+ 	void updateWindowIcon() override;
+diff --git a/Telegram/SourceFiles/platform/linux/notifications_manager_haiku.cpp b/Telegram/SourceFiles/platform/linux/notifications_manager_haiku.cpp
+new file mode 100644
+index 00000000..055b95d4
+--- /dev/null
++++ b/Telegram/SourceFiles/platform/linux/notifications_manager_haiku.cpp
+@@ -0,0 +1,279 @@
++/* 
++This file is part of Telegram Desktop for Haiku,
++
++For license and copyright information please follow this link:
++https://github.com/desktop-app/legal/blob/master/LEGAL
++
++Copyright (c) 2018-2021 Gerasim Troeglazov, 3dEyes@gmail.com
++*/
++
++
++#include <stdio.h>
++#include <unistd.h>
++#include <sys/stat.h>
++#include <fcntl.h>
++
++#include "platform/linux/notifications_manager_linux.h"
++
++#include "base/options.h"
++#include "base/platform/base_platform_info.h"
++#include "core/application.h"
++#include "core/sandbox.h"
++#include "core/core_settings.h"
++#include "data/data_forum_topic.h"
++#include "history/history.h"
++#include "history/history_item.h"
++#include "ui/empty_userpic.h"
++#include "main/main_session.h"
++#include "lang/lang_keys.h"
++#include "base/weak_ptr.h"
++#include "window/notifications_utilities.h"
++#include "styles/style_window.h"
++
++#define USE_HAIKU_UINT64
++#include "base/haiku_types.h"
++
++#include <AppKit.h>
++#include <SupportKit.h>
++#include <Notification.h>
++#include <InterfaceKit.h>
++#include <TranslationUtils.h>
++#include <OS.h>
++
++#define NOTIFY_MESSAGE_DEEP	16
++#define NOTIFY_PORT_NAME "tg_notify"
++#define NOTIFY_GATE_NAME "/bin/qnotify"
++#define NOTIFY_MESSAGE 'QNTF'
++
++#include <QObject>
++#include <QString>
++#include <QStringList>
++#include <QTimer>
++
++namespace Platform {
++namespace Notifications {
++
++bool Supported() {
++	return true;
++}
++
++void Finish() {
++}
++
++bool SkipAudio() {
++	return false;
++}
++
++bool SkipToast() {
++	return false;
++}
++
++bool SkipFlashBounce() {
++	return false;
++}
++
++bool SkipAudioForCustom() {
++	return false;
++}
++
++bool SkipToastForCustom() {
++	return false;
++}
++
++bool SkipFlashBounceForCustom() {
++	return false;
++}
++
++bool Enforced() {
++	return false;
++}
++
++bool ByDefault() {
++	return true;
++}
++
++bool WaitForInputForCustom() {
++	return false;
++}
++
++void MaybePlaySoundForCustom(Fn<void()> playSound) {
++	playSound();
++}
++
++void MaybeFlashBounceForCustom(Fn<void()> flashBounce) {
++	flashBounce();
++}
++
++bool VolumeSupported() {
++	return false;
++}
++
++void Create(Window::Notifications::System *system) {
++	if (Core::App().settings().nativeNotifications() && Supported()) {
++		system->setManager([=] {
++			auto manager = std::make_unique<Manager>(system);
++			return manager;
++		});
++		return;
++	}
++	system->setManager(nullptr);
++}
++
++class Manager::Private : public QObject {
++
++public:
++	explicit Private(not_null<Manager*> manager);
++
++	void showNotification(
++		NotificationInfo &&info,
++		Ui::PeerUserpicView &userpicView);
++
++	~Private();
++
++private:
++	void CheckNotificationAction();
++
++	QTimer *_checkNotificationTimer;
++	const not_null<Manager*> _manager;
++	int32 _portId;
++};
++
++Manager::Private::Private(not_null<Manager*> manager)
++: _manager(manager) {
++	_portId = create_port(NOTIFY_MESSAGE_DEEP, NOTIFY_PORT_NAME);
++	_checkNotificationTimer = new QTimer(this);
++	connect(_checkNotificationTimer, &QTimer::timeout, this, &Manager::Private::CheckNotificationAction);
++	_checkNotificationTimer->start(250);
++}
++
++Manager::Private::~Private() {
++	delete _checkNotificationTimer;
++	if (_portId > 0)
++		delete_port(_portId);
++}
++
++void Manager::Private::CheckNotificationAction()
++{
++	ssize_t msgSize;
++
++	do {
++		msgSize = port_buffer_size_etc(_portId, B_RELATIVE_TIMEOUT, 0);
++	} while (msgSize == B_INTERRUPTED);
++
++	if (msgSize < 0)
++		return;
++
++	char* buffer = new(std::nothrow) char[msgSize];
++	if (!buffer)
++		return;
++
++	int32 code;
++	status_t result;
++	do {
++		result = read_port(_portId, &code, buffer, msgSize);
++	} while (result == B_INTERRUPTED);
++
++	BMessage message;
++
++	if (result < 0 || code != NOTIFY_MESSAGE) {
++		delete[] buffer;
++		return;
++	}
++	
++	if (message.Unflatten(buffer) == B_OK) {
++		uint64 sessionId = message.GetUInt64("session", 0);
++		uint64 peerId = message.GetUInt64("peer", 0);
++		int64 messageId = message.GetInt64("message", 0);
++
++		const auto key = ContextId{
++			.sessionId = sessionId,
++			.peerId = PeerId(peerId),
++			.topicRootId = 0,
++		};
++		const auto notificationId = NotificationId{ .contextId = key, .msgId = messageId };
++
++		crl::on_main(this, [=] {
++			_manager->notificationActivated(notificationId);
++		});
++	}
++	delete[] buffer;
++}
++
++void Manager::Private::showNotification(
++		NotificationInfo &&info,
++		Ui::PeerUserpicView &userpicView) {
++	const auto peer = info.peer;
++	const auto options = info.options;
++	const auto titleText = info.title;
++	const auto subtitleText = info.subtitle;
++	const auto msgText = info.message;
++	const auto msgId = info.itemId;
++
++	QString args = QString(
++		"mode:port "
++		"target:tg_notify "
++		"session:uint64:%1 "
++		"peer:uint64:%2 "
++		"message:int64:%3")
++		.arg(peer->session().uniqueId()).arg(peer->id.value).arg(msgId.bare);
++
++	BNotification notify(B_INFORMATION_NOTIFICATION);
++	notify.SetGroup("Telegram");
++	notify.SetTitle(titleText.toUtf8().data());
++	notify.SetContent(msgText.toUtf8().data());
++	entry_ref ref;
++	BEntry entry(NOTIFY_GATE_NAME);
++	entry.GetRef(&ref);
++	notify.SetOnClickFile(&ref);
++	notify.AddOnClickArg(BString(args.toUtf8().data()));
++
++	if (!options.hideNameAndPhoto) {
++		QImage userpic = Window::Notifications::GenerateUserpic(peer, userpicView);
++		BBitmap *icon = new BBitmap(BRect(0, 0, userpic.width() - 1, userpic.height() - 1), B_RGBA32);
++		icon->SetBits((void*)userpic.bits(), userpic.sizeInBytes(), 0, B_RGBA32);
++		notify.SetIcon(icon);
++		delete icon;
++	}
++
++	notify.Send();
++}
++
++Manager::Manager(not_null<Window::Notifications::System*> system)
++: NativeManager(system)
++, _private(std::make_unique<Private>(this)) {
++}
++
++Manager::~Manager() = default;
++
++void Manager::doShowNativeNotification(
++		NotificationInfo &&info,
++		Ui::PeerUserpicView &userpicView) {
++	_private->showNotification(std::move(info), userpicView);
++}
++
++void Manager::doClearAllFast() { }
++
++void Manager::doClearFromItem(not_null<HistoryItem*> item) { }
++
++void Manager::doClearFromHistory(not_null<History*> history) { }
++
++void Manager::doClearFromSession(not_null<Main::Session*> session) { }
++
++void Manager::doClearFromTopic(not_null<Data::ForumTopic*> topic) { }
++
++void Manager::doClearFromSublist(not_null<Data::SavedSublist*> sublist) { }
++
++bool Manager::doSkipToast() const {
++	return false;
++}
++
++void Manager::doMaybePlaySound(Fn<void()> playSound) {
++	playSound();
++}
++
++void Manager::doMaybeFlashBounce(Fn<void()> flashBounce) {
++	flashBounce();
++}
++
++} // namespace Notifications
++} // namespace Platform
+diff --git a/Telegram/SourceFiles/platform/linux/specific_linux.cpp b/Telegram/SourceFiles/platform/linux/specific_linux.cpp
+index a5249ff4..a876b2ca 100644
+--- a/Telegram/SourceFiles/platform/linux/specific_linux.cpp
++++ b/Telegram/SourceFiles/platform/linux/specific_linux.cpp
+@@ -24,6 +24,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include "window/window_controller.h"
+ #include "webview/platform/linux/webview_linux_webkitgtk.h"
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include <QtWidgets/QApplication>
+ #include <QtWidgets/QSystemTrayIcon>
+ #include <QtGui/QDesktopServices>
+@@ -47,6 +51,33 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+ #include <pwd.h>
+ 
+ namespace {
++	
++#ifdef Q_OS_HAIKU
++void HaikuAutostart(bool start) {
++	const auto home = QDir::homePath();
++	if (home.isEmpty()) {
++		return;
++	}
++
++	QFile file(home + "/config/settings/boot/launch/telegram-desktop");
++	if (start) {
++		if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
++			QTextStream out(&file);
++			out
++				<< "#!/bin/bash" << Qt::endl
++				<< "cd /system/apps" << Qt::endl
++				<< "./Telegram -autostart" << " &" << Qt::endl;
++			file.close();
++			file.setPermissions(file.permissions()
++				| QFileDevice::ExeOwner
++				| QFileDevice::ExeGroup
++				| QFileDevice::ExeOther);
++		}
++	} else {
++		file.remove();
++	}
++}
++#endif // Q_OS_HAIKU
+ 
+ using namespace gi::repository;
+ namespace GObject = gi::repository::GObject;
+@@ -443,7 +474,7 @@ bool GenerateServiceFile(bool silent = false) {
+ 			targetPath,
+ 			md5Hash));
+ 	}
+-
++#ifndef Q_OS_HAIKU
+ 	XdgDBus::DBusProxy::new_for_bus(
+ 		Gio::BusType::SESSION_,
+ 		Gio::DBusProxyFlags::NONE_,
+@@ -459,7 +490,7 @@ bool GenerateServiceFile(bool silent = false) {
+ 
+ 			interface.call_reload_config(nullptr);
+ 		});
+-
++#endif
+ 	return true;
+ }
+ 
+@@ -621,6 +652,10 @@ bool AutostartSupported() {
+ }
+ 
+ void AutostartToggle(bool enabled, Fn<void(bool)> done) {
++#ifdef Q_OS_HAIKU
++	HaikuAutostart(enabled);
++	return;
++#else
+ 	if (KSandbox::isFlatpak()) {
+ 		PortalAutostart(enabled, done);
+ 		return;
+@@ -648,6 +683,7 @@ void AutostartToggle(bool enabled, Fn<void(bool)> done) {
+ 	if (done) {
+ 		done(enabled && success);
+ 	}
++#endif
+ }
+ 
+ bool AutostartSkip() {
+@@ -698,7 +734,11 @@ QString psAppDataPath() {
+ 		}
+ 	}
+ 
++#ifdef Q_OS_HAIKU
++	return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + '/';
++#else
+ 	return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + '/';
++#endif
+ }
+ 
+ void psDoCleanup() {
+@@ -795,6 +835,7 @@ bool OpenSystemSettings(SystemSettingsType type) {
+ 			}
+ 			options.push_back(std::move(command));
+ 		};
++		add("Media");
+ 		add("unity-control-center", "sound");
+ 		add("kcmshell6", "kcm_pulseaudio");
+ 		add("kcmshell5", "kcm_pulseaudio");
+@@ -804,7 +845,7 @@ bool OpenSystemSettings(SystemSettingsType type) {
+ 		add("mate-volume-control");
+ 		add("pavucontrol-qt");
+ 		add("pavucontrol");
+-		add("alsamixergui");
++		add("alsamixergui");		
+ 		return ranges::any_of(options, [](const Command &command) {
+ 			QProcess process;
+ 			if (KSandbox::isInside()) {
+diff --git a/Telegram/SourceFiles/platform/linux/tray_linux.cpp b/Telegram/SourceFiles/platform/linux/tray_linux.cpp
+index 44ea81c5..4ac70132 100644
+--- a/Telegram/SourceFiles/platform/linux/tray_linux.cpp
++++ b/Telegram/SourceFiles/platform/linux/tray_linux.cpp
+@@ -256,6 +256,7 @@ rpl::producer<> TrayEventFilter::contextMenuFilters() const {
+ }
+ 
+ Tray::Tray() {
++#ifndef Q_OS_HAIKU
+ 	auto connection = Gio::bus_get_sync(Gio::BusType::SESSION_, nullptr);
+ 	if (connection) {
+ 		_sniWatcher = std::make_unique<base::Platform::DBus::ServiceWatcher>(
+@@ -273,6 +274,7 @@ Tray::Tray() {
+ 				});
+ 			});
+ 	}
++#endif
+ }
+ 
+ void Tray::createIcon() {
+@@ -341,10 +343,12 @@ void Tray::createMenu() {
+ 	if (!_menu) {
+ 		_menu = base::make_unique_q<QMenu>(nullptr);
+ 	}
++#ifndef Q_OS_HAIKU
+ 	if (!_menuCustom) {
+ 		_menuCustom = base::make_unique_q<Ui::PopupMenu>(nullptr);
+ 		_menuCustom->deleteOnHide(false);
+ 	}
++#endif
+ }
+ 
+ void Tray::destroyMenu() {
+diff --git a/Telegram/SourceFiles/platform/linux/tray_linux.h b/Telegram/SourceFiles/platform/linux/tray_linux.h
+index 181de22b..a897c029 100644
+--- a/Telegram/SourceFiles/platform/linux/tray_linux.h
++++ b/Telegram/SourceFiles/platform/linux/tray_linux.h
+@@ -55,7 +55,9 @@ public:
+ 	[[nodiscard]] rpl::lifetime &lifetime();
+ 
+ private:
++#ifndef Q_OS_HAIKU
+ 	std::unique_ptr<base::Platform::DBus::ServiceWatcher> _sniWatcher;
++#endif
+ 	std::unique_ptr<IconGraphic> _iconGraphic;
+ 
+ 	base::unique_qptr<QSystemTrayIcon> _icon;
+diff --git a/Telegram/ThirdParty/tgcalls/tgcalls/MediaManager.cpp b/Telegram/ThirdParty/tgcalls/tgcalls/MediaManager.cpp
+index 9ee29398..8c753306 100644
+--- a/Telegram/ThirdParty/tgcalls/tgcalls/MediaManager.cpp
++++ b/Telegram/ThirdParty/tgcalls/tgcalls/MediaManager.cpp
+@@ -1073,7 +1073,7 @@ void MediaManager::fillCallStats(CallStats &callStats) {
+ }
+ 
+ void MediaManager::setAudioInputDevice(std::string id) {
+-#if defined(WEBRTC_IOS)
++#if defined(WEBRTC_IOS) || defined(__HAIKU__)
+ #else
+     SetAudioInputDeviceById(_audioDeviceModule.get(), id);
+ #endif
+diff --git a/Telegram/ThirdParty/tgcalls/tgcalls/group/GroupInstanceCustomImpl.cpp b/Telegram/ThirdParty/tgcalls/tgcalls/group/GroupInstanceCustomImpl.cpp
+index 762d1b99..eca498d7 100644
+--- a/Telegram/ThirdParty/tgcalls/tgcalls/group/GroupInstanceCustomImpl.cpp
++++ b/Telegram/ThirdParty/tgcalls/tgcalls/group/GroupInstanceCustomImpl.cpp
+@@ -3817,7 +3817,7 @@ public:
+     }
+ 
+     void setAudioOutputDevice(const std::string &id) {
+-#ifndef WEBRTC_IOS
++#if !defined(WEBRTC_IOS) && !defined(__HAIKU__)
+         _threads->getWorkerThread()->BlockingCall([&] {
+             SetAudioOutputDeviceById(_audioDeviceModule.get(), id);
+         });
+@@ -3825,7 +3825,7 @@ public:
+     }
+ 
+     void setAudioInputDevice(const std::string &id) {
+-#ifndef WEBRTC_IOS
++#if !defined(WEBRTC_IOS) && !defined(__HAIKU__)
+         _threads->getWorkerThread()->BlockingCall([&] {
+             SetAudioInputDeviceById(_audioDeviceModule.get(), id);
+         });
+diff --git a/Telegram/cmake/qrhi_shaders.cmake b/Telegram/cmake/qrhi_shaders.cmake
+index 99f92a4e..7120f33a 100644
+--- a/Telegram/cmake/qrhi_shaders.cmake
++++ b/Telegram/cmake/qrhi_shaders.cmake
+@@ -11,13 +11,14 @@ if (QT_VERSION_MAJOR LESS 6)
+     return()
+ endif()
+ 
+-find_program(QSB_EXECUTABLE qsb
++find_program(QSB_EXECUTABLE qsb qsb6
+     HINTS
+         "${QT_DIR}/../../../libexec"
+         "${QT_DIR}/../../../bin"
+         "${QT_DIR}/../../qt6/libexec"
+         "${QT_DIR}/../../qt6/bin"
+         "${QT_DIR}/../../../opt/qtshadertools/bin"
++        "/system/bin"
+     PATHS ENV PATH)
+ 
+ if (NOT QSB_EXECUTABLE)
+diff --git a/Telegram/cmake/td_iv.cmake b/Telegram/cmake/td_iv.cmake
+index ef4340b0..45e957b4 100644
+--- a/Telegram/cmake/td_iv.cmake
++++ b/Telegram/cmake/td_iv.cmake
+@@ -170,7 +170,6 @@ PUBLIC
+ PRIVATE
+     desktop-app::lib_webview
+     desktop-app::lib_storage
+-    desktop-app::external_ada
+     tdesktop::td_lang
+     tdesktop::td_ui
+ )
+diff --git a/Telegram/lib_base/base/haiku_types.h b/Telegram/lib_base/base/haiku_types.h
+new file mode 100644
+index 00000000..3a57ce24
+--- /dev/null
++++ b/Telegram/lib_base/base/haiku_types.h
+@@ -0,0 +1,24 @@
++#pragma once
++
++#ifdef Q_OS_HAIKU
++
++#define _SUPPORT_DEFS_H
++
++#ifdef __x86_64__
++#define int64 __haiku_int64
++#ifdef USE_HAIKU_UINT64
++#define uint64 __haiku_uint64
++#endif
++#else
++#define int32 __haiku_int32
++#define uint32 __haiku_uint32
++#endif
++
++typedef int32 status_t;
++typedef uint32 type_code;
++typedef uint32 perform_code;
++
++typedef int64 bigtime_t;
++typedef int64 nanotime_t;
++
++#endif
+diff --git a/Telegram/lib_base/base/platform/linux/base_file_utilities_linux.cpp b/Telegram/lib_base/base/platform/linux/base_file_utilities_linux.cpp
+index ff70a1cd..b49c8c0d 100644
+--- a/Telegram/lib_base/base/platform/linux/base_file_utilities_linux.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_file_utilities_linux.cpp
+@@ -26,8 +26,58 @@
+ #include <stdio.h>
+ #include <fcntl.h>
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#include <AppKit.h>
++#include <StorageKit.h>
++#endif
++
+ namespace base::Platform {
+ namespace {
++	
++#ifdef Q_OS_HAIKU
++bool HaikuShowInFolder(const QString &filepath) {
++	try {
++		BMessenger trackerMessenger("application/x-vnd.Be-TRAK");
++		if (!trackerMessenger.IsValid())
++			return false;
++
++		BEntry fileEntry(filepath.toUtf8().data());
++		entry_ref fileRef;
++		if (fileEntry.GetRef(&fileRef) != B_OK)
++			return false;
++
++		if (!fileEntry.Exists())
++			return false;
++
++		BEntry folderEntry;
++		if (fileEntry.GetParent(&folderEntry) != B_OK)
++			return false;
++
++		entry_ref folderRef;
++		if (folderEntry.GetRef(&folderRef) != B_OK)
++			return false;
++
++		BMessage openCommand(B_REFS_RECEIVED);
++		openCommand.AddRef("refs", &folderRef);
++		node_ref fileNodeRef;
++		if (fileEntry.GetNodeRef(&fileNodeRef) == B_OK) {
++			openCommand.AddData("nodeRefToSelect", B_RAW_TYPE,
++				static_cast<void*>(&fileNodeRef), sizeof(node_ref));
++		}
++		if (trackerMessenger.SendMessage(&openCommand) == B_OK) {
++			snooze(300000);
++			BMessage selectCommand('Tsel');
++			selectCommand.AddRef("refs", &fileRef);
++			trackerMessenger.SendMessage(&selectCommand);
++			return true;
++		}
++	} catch (...) {
++	}
++
++	return false;
++}
++#endif
+ 
+ using namespace gi::repository;
+ namespace GObject = gi::repository::GObject;
+@@ -127,12 +177,19 @@ void DBusShowInFolder(const QString &filepath, Fn<void()> fail) {
+ } // namespace
+ 
+ void ShowInFolder(const QString &filepath) {
++#ifdef Q_OS_HAIKU
++	if (!HaikuShowInFolder(filepath)) {
++		QDesktopServices::openUrl(
++			QUrl::fromLocalFile(QFileInfo(filepath).absolutePath()));
++	}
++#else
+ 	DBusShowInFolder(filepath, [=] {
+ 		PortalShowInFolder(filepath, [=] {
+ 			QDesktopServices::openUrl(
+ 				QUrl::fromLocalFile(QFileInfo(filepath).absolutePath()));
+ 		});
+ 	});
++#endif
+ }
+ 
+ QString CurrentExecutablePath(int argc, char *argv[]) {
+diff --git a/Telegram/lib_base/base/platform/linux/base_global_shortcuts_linux.cpp b/Telegram/lib_base/base/platform/linux/base_global_shortcuts_linux.cpp
+index 93800e3b..bb430b15 100644
+--- a/Telegram/lib_base/base/platform/linux/base_global_shortcuts_linux.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_global_shortcuts_linux.cpp
+@@ -16,6 +16,10 @@
+ #include <QKeySequence>
+ #include <QSocketNotifier>
+ 
++#ifdef __HAIKU__
++#define RTLD_NODELETE RTLD_NOLOAD
++#endif
++
+ #include <xkbcommon/xkbcommon-keysyms.h>
+ 
+ // Declarations from the xcb-record/xcb-keysyms headers (X11 license),
+diff --git a/Telegram/lib_base/base/platform/linux/base_haptic_linux.cpp b/Telegram/lib_base/base/platform/linux/base_haptic_linux.cpp
+index e92bf6ad..70827231 100644
+--- a/Telegram/lib_base/base/platform/linux/base_haptic_linux.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_haptic_linux.cpp
+@@ -7,18 +7,21 @@
+ #include "base/platform/linux/base_haptic_linux.h"
+ 
+ #include <QtGui/QGuiApplication>
+-
++#ifndef Q_OS_HAIKU
+ #include <sigxcpufeedback/sigxcpufeedback.hpp>
+-
++#endif
+ namespace base::Platform {
++#ifndef Q_OS_HAIKU
+ namespace {
+ 
+ using namespace gi::repository;
+ namespace GObject = gi::repository::GObject;
+ 
+ } // namespace
++#endif
+ 
+ void Haptic() {
++#ifndef Q_OS_HAIKU
+ 	SigxcpuFeedback::HapticProxy::new_for_bus(
+ 		Gio::BusType::SESSION_,
+ 		Gio::DBusProxyFlags::NONE_,
+@@ -44,6 +47,7 @@ void Haptic() {
+ 				}),
+ 				nullptr);
+ 		});
++#endif
+ }
+ 
+ bool IsSwipeBackEnabled() {
+diff --git a/Telegram/lib_base/base/platform/linux/base_info_linux.cpp b/Telegram/lib_base/base/platform/linux/base_info_linux.cpp
+index 36e6285d..d031e884 100644
+--- a/Telegram/lib_base/base/platform/linux/base_info_linux.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_info_linux.cpp
+@@ -310,6 +310,7 @@ bool IsX11() {
+ }
+ 
+ bool IsWayland() {
++#ifndef Q_OS_HAIKU
+ 	if (!qApp) {
+ 		static const auto result = []() -> bool {
+ 			struct wl_display *(*wl_display_connect)(const char *name);
+@@ -329,6 +330,7 @@ bool IsWayland() {
+ 		}();
+ 		return result;
+ 	}
++#endif
+ 	static const bool result =
+ #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+ #if defined QT_FEATURE_wayland && QT_CONFIG(wayland)
+diff --git a/Telegram/lib_base/base/platform/linux/base_last_input_linux.cpp b/Telegram/lib_base/base/platform/linux/base_last_input_linux.cpp
+index e64c307a..6120a6cf 100644
+--- a/Telegram/lib_base/base/platform/linux/base_last_input_linux.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_last_input_linux.cpp
+@@ -39,6 +39,11 @@ typedef struct xcb_screensaver_query_info_reply_t {
+ 
+ #include <mutteridlemonitor/mutteridlemonitor.hpp>
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#include <InterfaceDefs.h>
++#endif
++
+ namespace base::Platform {
+ namespace {
+ 
+@@ -127,9 +132,22 @@ std::optional<crl::time> MutterDBusLastUserInputTime() {
+ 	return (crl::now() - static_cast<crl::time>(std::get<1>(*result)));
+ }
+ 
++#ifdef Q_OS_HAIKU
++std::optional<crl::time> HaikuLastUserInputTime() {	
++	const auto idle = idle_time() / 1000;
++	return (crl::now() - static_cast<crl::time>(idle));
++}
++#endif
++
+ } // namespace
+ 
+ std::optional<crl::time> LastUserInputTime() {
++#ifdef Q_OS_HAIKU
++	const auto haikuResult = HaikuLastUserInputTime();
++	if (haikuResult.has_value()) {
++		return haikuResult;
++	}
++#else
+ 	const auto xcbResult = XCBLastUserInputTime();
+ 	if (xcbResult.has_value()) {
+ 		return xcbResult;
+@@ -139,7 +157,7 @@ std::optional<crl::time> LastUserInputTime() {
+ 	if (mutterResult.has_value()) {
+ 		return mutterResult;
+ 	}
+-
++#endif
+ 	return std::nullopt;
+ }
+ 
+diff --git a/Telegram/lib_base/base/platform/linux/base_linux_dbus_utilities.cpp b/Telegram/lib_base/base/platform/linux/base_linux_dbus_utilities.cpp
+index 86316e96..ef0c8d52 100644
+--- a/Telegram/lib_base/base/platform/linux/base_linux_dbus_utilities.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_linux_dbus_utilities.cpp
+@@ -6,6 +6,8 @@
+ //
+ #include "base/platform/linux/base_linux_dbus_utilities.h"
+ 
++#ifndef Q_OS_HAIKU
++
+ #include <xdgdbus/xdgdbus.hpp>
+ 
+ namespace base::Platform::DBus {
+@@ -150,3 +152,5 @@ ServiceWatcher::ServiceWatcher(
+ ServiceWatcher::~ServiceWatcher() = default;
+ 
+ } // namespace base::Platform::DBus
++
++#endif
+diff --git a/Telegram/lib_base/base/platform/linux/base_linux_dbus_utilities.h b/Telegram/lib_base/base/platform/linux/base_linux_dbus_utilities.h
+index fc8e694d..43adaa14 100644
+--- a/Telegram/lib_base/base/platform/linux/base_linux_dbus_utilities.h
++++ b/Telegram/lib_base/base/platform/linux/base_linux_dbus_utilities.h
+@@ -9,6 +9,8 @@
+ #include "base/expected.h"
+ #include "base/weak_ptr.h"
+ 
++#ifndef Q_OS_HAIKU
++
+ typedef struct _GDBusConnection GDBusConnection;
+ 
+ namespace base::Platform::DBus {
+@@ -59,3 +61,5 @@ private:
+ };
+ 
+ } // namespace base::Platform::DBus
++
++#endif
+diff --git a/Telegram/lib_base/base/platform/linux/base_linux_xcb_library.cpp b/Telegram/lib_base/base/platform/linux/base_linux_xcb_library.cpp
+index b467385f..fbdb6f93 100644
+--- a/Telegram/lib_base/base/platform/linux/base_linux_xcb_library.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_linux_xcb_library.cpp
+@@ -8,6 +8,10 @@
+ 
+ #include "base/platform/linux/base_linux_library.h"
+ 
++#ifdef __HAIKU__
++#define RTLD_NODELETE RTLD_NOLOAD
++#endif
++
+ namespace base::Platform::XCB::Library {
+ 
+ void *LoadSymbol(const char *name) {
+diff --git a/Telegram/lib_base/base/platform/linux/base_linux_xdp_utilities.cpp b/Telegram/lib_base/base/platform/linux/base_linux_xdp_utilities.cpp
+index 6b781fb1..c0dd69f3 100644
+--- a/Telegram/lib_base/base/platform/linux/base_linux_xdp_utilities.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_linux_xdp_utilities.cpp
+@@ -10,6 +10,10 @@
+ 
+ #include <xdpsettings/xdpsettings.hpp>
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include <QtGui/QGuiApplication>
+ #include <QtGui/QWindow>
+ 
+diff --git a/Telegram/lib_base/base/platform/linux/base_power_save_blocker_linux.cpp b/Telegram/lib_base/base/platform/linux/base_power_save_blocker_linux.cpp
+index c2913d06..63f7e5e7 100644
+--- a/Telegram/lib_base/base/platform/linux/base_power_save_blocker_linux.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_power_save_blocker_linux.cpp
+@@ -13,6 +13,10 @@
+ #include "base/weak_ptr.h"
+ #include "base/random.h"
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include <QtGui/QWindow>
+ 
+ #include <xdpinhibit/xdpinhibit.hpp>
+diff --git a/Telegram/lib_base/base/platform/linux/base_screen_reader_state_linux.cpp b/Telegram/lib_base/base/platform/linux/base_screen_reader_state_linux.cpp
+index e0d377d4..9bfb6b60 100644
+--- a/Telegram/lib_base/base/platform/linux/base_screen_reader_state_linux.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_screen_reader_state_linux.cpp
+@@ -37,6 +37,7 @@ constexpr auto kAlwaysOnEnvironmentVariable
+ 	return ::Platform::IsX11();
+ }
+ 
++#if defined(USE_DBUS_ACCESSIBILITY) && !defined(__HAIKU__)
+ [[nodiscard]] Gio::DBusProxyFlags StatusProxyFlags() {
+ 	return Gio::DBusProxyFlags::DO_NOT_AUTO_START_
+ 		| Gio::DBusProxyFlags::DO_NOT_AUTO_START_AT_CONSTRUCTION_;
+@@ -81,7 +82,7 @@ constexpr auto kAlwaysOnEnvironmentVariable
+ 		const AtSpi::Status &status) {
+ 	return status && status.property_screen_reader_enabled().get();
+ }
+-
++#endif
+ void Enqueue(FnMut<void()> update) {
+ 	if (Integration::Exists()) {
+ 		Integration::Instance().enterFromEventLoop(std::move(update));
+@@ -92,17 +93,22 @@ void Enqueue(FnMut<void()> update) {
+ 
+ } // namespace
+ 
++#if defined(USE_DBUS_ACCESSIBILITY) && !defined(__HAIKU__)
+ struct LinuxScreenReaderState::Private {
+ 	Gio::DBusConnection connection;
+ 	AtSpi::Status status;
+ 	std::unique_ptr<DBus::ServiceWatcher> serviceWatcher;
+ };
++#else
++struct LinuxScreenReaderState::Private {};
++#endif
+ 
+ LinuxScreenReaderState::LinuxScreenReaderState()
+ : _private(std::make_unique<Private>())
+ , _useX11ScreenReaderDetection(UseX11ScreenReaderDetection())
+ , _isActive(
+ 	_useX11ScreenReaderDetection ? AlwaysOn() : QAccessible::isActive()) {
++#if defined(USE_DBUS_ACCESSIBILITY) && !defined(__HAIKU__)
+ 	if (!_useX11ScreenReaderDetection) {
+ 		QAccessible::installActivationObserver(this);
+ 		return;
+@@ -132,12 +138,22 @@ LinuxScreenReaderState::LinuxScreenReaderState()
+ 
+ 	refreshStatusProxy();
+ 	updateActive();
++#else
++	if (!_useX11ScreenReaderDetection) {
++		return;
++	}
++
++	refreshStatusProxy();
++	updateActive();
++#endif
+ }
+ 
+ LinuxScreenReaderState::~LinuxScreenReaderState() {
++#if defined(USE_DBUS_ACCESSIBILITY) && !defined(__HAIKU__)
+ 	if (!_useX11ScreenReaderDetection) {
+ 		QAccessible::removeActivationObserver(this);
+ 	}
++#endif
+ }
+ 
+ void LinuxScreenReaderState::accessibilityActiveChanged(bool active) {
+@@ -147,6 +163,7 @@ void LinuxScreenReaderState::accessibilityActiveChanged(bool active) {
+ }
+ 
+ void LinuxScreenReaderState::refreshStatusProxy() {
++#if defined(USE_DBUS_ACCESSIBILITY) && !defined(__HAIKU__)
+ 	_private->status = {};
+ 	if (!_useX11ScreenReaderDetection
+ 		|| AlwaysOn()
+@@ -169,6 +186,7 @@ void LinuxScreenReaderState::refreshStatusProxy() {
+ 			}
+ 		});
+ 	});
++#endif
+ }
+ 
+ void LinuxScreenReaderState::updateActive() {
+@@ -177,7 +195,11 @@ void LinuxScreenReaderState::updateActive() {
+ 	} else if (AlwaysOn()) {
+ 		_isActive = true;
+ 	} else {
++#if defined(USE_DBUS_ACCESSIBILITY) && !defined(__HAIKU__)
+ 		_isActive = ReadScreenReaderEnabled(_private->status);
++#else
++		_isActive = QAccessible::isActive();
++#endif
+ 	}
+ }
+ 
+diff --git a/Telegram/lib_base/base/platform/linux/base_url_scheme_linux.cpp b/Telegram/lib_base/base/platform/linux/base_url_scheme_linux.cpp
+index 8d6a984d..3eefda0e 100644
+--- a/Telegram/lib_base/base/platform/linux/base_url_scheme_linux.cpp
++++ b/Telegram/lib_base/base/platform/linux/base_url_scheme_linux.cpp
+@@ -9,6 +9,10 @@
+ #include "base/integration.h"
+ #include "base/debug_log.h"
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include <QtGui/QGuiApplication>
+ 
+ #include <kshell.h>
+diff --git a/Telegram/lib_spellcheck/spellcheck/third_party/language_cld3.cpp b/Telegram/lib_spellcheck/spellcheck/third_party/language_cld3.cpp
+index 0ec8ba68..5bb5ea4f 100644
+--- a/Telegram/lib_spellcheck/spellcheck/third_party/language_cld3.cpp
++++ b/Telegram/lib_spellcheck/spellcheck/third_party/language_cld3.cpp
+@@ -4,6 +4,10 @@
+ // For license and copyright information please follow this link:
+ // https://github.com/desktop-app/legal/blob/master/LEGAL
+ //
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include "spellcheck/third_party/language_cld3.h"
+ 
+ #include <nnet_language_identifier.h>
+diff --git a/Telegram/lib_ui/ui/accessible/ui_accessible_widget.cpp b/Telegram/lib_ui/ui/accessible/ui_accessible_widget.cpp
+index aa538f74..b4ebe2f1 100644
+--- a/Telegram/lib_ui/ui/accessible/ui_accessible_widget.cpp
++++ b/Telegram/lib_ui/ui/accessible/ui_accessible_widget.cpp
+@@ -358,16 +358,22 @@ bool Widget::clear() {
+ // Attributes. Reports the container's orientation (e.g. a vertical list) so UI
+ // Automation can describe a horizontal/vertical orientation.
+ 
++#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
++    constexpr auto AccessibleOrientationAttribute = QAccessible::Attribute::Orientation;
++#else
++    constexpr auto AccessibleOrientationAttribute = static_cast<QAccessible::Attribute>(0x100d);
++#endif
++
+ QList<QAccessible::Attribute> Widget::attributeKeys() const {
+ 	auto result = QList<QAccessible::Attribute>();
+ 	if (rp()->accessibilityOrientation().has_value()) {
+-		result.append(QAccessible::Attribute::Orientation);
++		result.append(AccessibleOrientationAttribute);
+ 	}
+ 	return result;
+ }
+ 
+ QVariant Widget::attributeValue(QAccessible::Attribute key) const {
+-	if (key == QAccessible::Attribute::Orientation) {
++	if (key == AccessibleOrientationAttribute) {
+ 		if (const auto orientation = rp()->accessibilityOrientation()) {
+ 			// Plain int by design: the UIA bridge reads this back with
+ 			// QVariant::toInt(), and Qt::Orientation isn't a registered
+diff --git a/Telegram/lib_ui/ui/gl/gl_detection.cpp b/Telegram/lib_ui/ui/gl/gl_detection.cpp
+index 6b2f0c84..fcb3b050 100644
+--- a/Telegram/lib_ui/ui/gl/gl_detection.cpp
++++ b/Telegram/lib_ui/ui/gl/gl_detection.cpp
+@@ -115,7 +115,7 @@ void CrashCheckStart() {
+ }
+ 
+ [[nodiscard]] bool OpenGLLibraryAvailable() {
+-#if !defined(Q_OS_MAC) && !defined(Q_OS_WIN)
++#if !defined(Q_OS_MAC) && !defined(Q_OS_WIN) && !defined(Q_OS_HAIKU)
+ 	static const auto available = [] {
+ 		const auto check = [](void (*tramp)(), const char *name) {
+ 			return !tramp
+@@ -132,6 +132,8 @@ void CrashCheckStart() {
+ 		return true;
+ 	}();
+ 	return available;
++#elif defined(Q_OS_HAIKU)
++	return false;
+ #else // !Q_OS_MAC && !Q_OS_WIN
+ 	return true;
+ #endif // Q_OS_MAC || Q_OS_WIN
+diff --git a/Telegram/lib_ui/ui/ui_utility.cpp b/Telegram/lib_ui/ui/ui_utility.cpp
+index bdfa7d50..c6cb44f8 100644
+--- a/Telegram/lib_ui/ui/ui_utility.cpp
++++ b/Telegram/lib_ui/ui/ui_utility.cpp
+@@ -10,6 +10,10 @@
+ #include "ui/integration.h"
+ #include "ui/style/style_core.h"
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include <QtWidgets/QApplication>
+ #include <QtGui/QWindow>
+ #include <QtGui/QtEvents>
+diff --git a/Telegram/lib_ui/ui/widgets/popup_menu.cpp b/Telegram/lib_ui/ui/widgets/popup_menu.cpp
+index 0207621d..c1dff3d2 100644
+--- a/Telegram/lib_ui/ui/widgets/popup_menu.cpp
++++ b/Telegram/lib_ui/ui/widgets/popup_menu.cpp
+@@ -21,6 +21,10 @@
+ #include "base/timer.h"
+ #include "ui/ui_utility.h"
+ 
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include <QtGui/QtEvents>
+ #include <QtGui/QPainter>
+ #include <QtGui/QScreen>
+diff --git a/Telegram/lib_webrtc/webrtc/details/webrtc_openal_adm.cpp b/Telegram/lib_webrtc/webrtc/details/webrtc_openal_adm.cpp
+index 4962d89b..9646bd75 100644
+--- a/Telegram/lib_webrtc/webrtc/details/webrtc_openal_adm.cpp
++++ b/Telegram/lib_webrtc/webrtc/details/webrtc_openal_adm.cpp
+@@ -4,6 +4,11 @@
+ // For license and copyright information please follow this link:
+ // https://github.com/desktop-app/legal/blob/master/LEGAL
+ //
++
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include "webrtc/details/webrtc_openal_adm.h"
+ 
+ #include "base/timer.h"
+diff --git a/Telegram/lib_webrtc/webrtc/webrtc_audio_input_tester.cpp b/Telegram/lib_webrtc/webrtc/webrtc_audio_input_tester.cpp
+index 3b25c949..22e4b14a 100644
+--- a/Telegram/lib_webrtc/webrtc/webrtc_audio_input_tester.cpp
++++ b/Telegram/lib_webrtc/webrtc/webrtc_audio_input_tester.cpp
+@@ -4,6 +4,11 @@
+ // For license and copyright information please follow this link:
+ // https://github.com/desktop-app/legal/blob/master/LEGAL
+ //
++
++#ifdef Q_OS_HAIKU
++#include <base/haiku_types.h>
++#endif
++
+ #include "webrtc/webrtc_audio_input_tester.h"
+ 
+ #include "webrtc/webrtc_device_common.h"
+diff --git a/Telegram/lib_webview/webview/platform/linux/webview_linux_webkitgtk.cpp b/Telegram/lib_webview/webview/platform/linux/webview_linux_webkitgtk.cpp
+index a90afcc1..4eb37e53 100644
+--- a/Telegram/lib_webview/webview/platform/linux/webview_linux_webkitgtk.cpp
++++ b/Telegram/lib_webview/webview/platform/linux/webview_linux_webkitgtk.cpp
+@@ -1909,7 +1909,7 @@ void Instance::dataRequest(
+ 		socket->write("HTTP/1.1 ");
+ 		socket->write(partial ? "206 Partial Content\r\n" : "200 OK\r\n");
+ 
+-		const auto mime = QByteArray(stream->mime());
++		const auto mime = QByteArray(stream->mime().c_str());
+ 		socket->write("Content-Type: " + mime + "\r\n");
+ 		socket->write("Accept-Ranges: bytes\r\n");
+ 		socket->write("Cache-Control: no-store\r\n");
+diff --git a/Telegram/lib_webview/webview/platform/linux/webview_linux_webkitgtk_library.cpp b/Telegram/lib_webview/webview/platform/linux/webview_linux_webkitgtk_library.cpp
+index a252dfd2..52512c8b 100644
+--- a/Telegram/lib_webview/webview/platform/linux/webview_linux_webkitgtk_library.cpp
++++ b/Telegram/lib_webview/webview/platform/linux/webview_linux_webkitgtk_library.cpp
+@@ -8,9 +8,16 @@
+ 
+ #include "base/platform/linux/base_linux_library.h"
+ 
++#ifdef __HAIKU__
++#define RTLD_NODELETE 0
++#endif
++
+ namespace Webview::WebKitGTK::Library {
+ 
+ ResolveResult Resolve(Platform platform, WindowMode mode) {
++#ifdef __HAIKU__
++	return ResolveResult::NoLibrary;
++#else
+ 	const auto gtkPlug = (platform == Platform::X11)
+ 		&& (mode == WindowMode::Embedded);
+ 	const auto lib = (!gtkPlug
+@@ -193,6 +200,7 @@ ResolveResult Resolve(Platform platform, WindowMode mode) {
+ 	return gtk_init_check(0, 0)
+ 		? ResolveResult::Success
+ 		: ResolveResult::CantInit;
++#endif
+ }
+ 
+ } // namespace Webview::WebKitGTK::Library
+diff --git a/cmake/external/CMakeLists.txt b/cmake/external/CMakeLists.txt
+index ce7e67d4..85bfcb35 100644
+--- a/cmake/external/CMakeLists.txt
++++ b/cmake/external/CMakeLists.txt
+@@ -11,7 +11,7 @@ macro(add_checked_subdirectory name)
+     endif()
+ endmacro()
+ 
+-add_checked_subdirectory(ada)
++#add_checked_subdirectory(ada)
+ add_checked_subdirectory(angle)
+ add_checked_subdirectory(auto_updates)
+ add_checked_subdirectory(boost)
+@@ -20,7 +20,7 @@ if (add_cld3_library)
+ endif()
+ add_checked_subdirectory(cmark_gfm)
+ add_checked_subdirectory(crash_reports)
+-if (LINUX)
++if (LINUX AND NOT HAIKU)
+     add_checked_subdirectory(dispatch)
+ endif()
+ add_checked_subdirectory(expected)
+diff --git a/cmake/external/qt/qt_static_plugins/hime/hime_im_client/hime_im_client_helper.cpp b/cmake/external/qt/qt_static_plugins/hime/hime_im_client/hime_im_client_helper.cpp
+index 54edca6c..f554833d 100644
+--- a/cmake/external/qt/qt_static_plugins/hime/hime_im_client/hime_im_client_helper.cpp
++++ b/cmake/external/qt/qt_static_plugins/hime/hime_im_client/hime_im_client_helper.cpp
+@@ -6,6 +6,10 @@
+ //
+ #include "base/platform/linux/base_linux_library.h"
+ 
++#ifdef __HAIKU__
++#define RTLD_NODELETE RTLD_NOLOAD
++#endif
++
+ typedef unsigned long KeySym;
+ typedef struct _XDisplay Display;
+ typedef unsigned long Window;
+-- 
+2.54.0
+
+
+From 235b30a975a557863c95c3a282cbd98a55426e5a Mon Sep 17 00:00:00 2001
+From: Gerasim Troeglazov <3dEyes@gmail.com>
+Date: Mon, 24 Aug 2026 11:32:45 +1000
+Subject: Fix fido2 build
+
+
+diff --git a/Telegram/ThirdParty/libfido2/CMakeLists.txt b/Telegram/ThirdParty/libfido2/CMakeLists.txt
+index 1c97a09d..bbb5dda2 100644
+--- a/Telegram/ThirdParty/libfido2/CMakeLists.txt
++++ b/Telegram/ThirdParty/libfido2/CMakeLists.txt
+@@ -25,7 +25,7 @@ if(CHECK_PIE_SUPPORTED)
+ 	check_pie_supported(LANGUAGES C)
+ endif()
+ 
+-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
++#set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+ set(CMAKE_COLOR_MAKEFILE OFF)
+ set(CMAKE_VERBOSE_MAKEFILE ON)
+ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+@@ -221,6 +221,8 @@ if(MSVC)
+ 		add_definitions(-DUSE_WINHELLO)
+ 	endif()
+ 	set(NFC_LINUX OFF)
++elseif (HAIKU)
++    set(NFC_LINUX OFF)
+ else()
+ 	include(FindPkgConfig)
+ 	pkg_search_module(CBOR libcbor)
+@@ -244,7 +246,7 @@ else()
+ 		set(CRYPTO_LIBRARIES "crypto")
+ 	endif()
+ 
+-	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
++	if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT HAIKU)
+ 		pkg_search_module(UDEV libudev REQUIRED)
+ 		set(UDEV_NAME "udev")
+ 		# If using hidapi, use hidapi-hidraw.
+diff --git a/Telegram/ThirdParty/libfido2/openbsd-compat/explicit_bzero.c b/Telegram/ThirdParty/libfido2/openbsd-compat/explicit_bzero.c
+index ac64e69b..8b4c7865 100644
+--- a/Telegram/ThirdParty/libfido2/openbsd-compat/explicit_bzero.c
++++ b/Telegram/ThirdParty/libfido2/openbsd-compat/explicit_bzero.c
+@@ -7,7 +7,19 @@
+ 
+ #include "openbsd-compat.h"
+ 
+-#if !defined(HAVE_EXPLICIT_BZERO) && !defined(_WIN32)
++#if defined(__HAIKU__)
++
++#include <string.h>
++
++void
++explicit_bzero(void *p, size_t n)
++{
++	if (n == 0)
++		return;
++	bzero(p, n);
++}
++
++#elif !defined(HAVE_EXPLICIT_BZERO) && !defined(_WIN32)
+ 
+ #include <string.h>
+ 
+diff --git a/Telegram/ThirdParty/libfido2/src/hid_hidapi.c b/Telegram/ThirdParty/libfido2/src/hid_hidapi.c
+index fed6f69a..a9acaba5 100644
+--- a/Telegram/ThirdParty/libfido2/src/hid_hidapi.c
++++ b/Telegram/ThirdParty/libfido2/src/hid_hidapi.c
+@@ -13,7 +13,11 @@
+ #endif
+ 
+ #include <errno.h>
++#ifdef __HAIKU__
++#include <hidapi/hidapi.h>
++#else
+ #include <hidapi.h>
++#endif
+ #include <wchar.h>
+ 
+ #include "fido.h"
+diff --git a/Telegram/cmake/lib_fido2.cmake b/Telegram/cmake/lib_fido2.cmake
+index def0b22e..35bb5251 100644
+--- a/Telegram/cmake/lib_fido2.cmake
++++ b/Telegram/cmake/lib_fido2.cmake
+@@ -9,7 +9,7 @@
+ # On Windows it serves only systems without webauthn.dll (Win7/8/8.1,
+ # Win10 < 1903); winhello.c is left out.
+ 
+-if (DESKTOP_APP_USE_PACKAGED)
++if (DESKTOP_APP_USE_PACKAGED AND NOT HAIKU)
+     find_package(PkgConfig)
+     if (PkgConfig_FOUND)
+         pkg_check_modules(TDESKTOP_FIDO2 IMPORTED_TARGET libfido2)
+@@ -111,6 +111,9 @@ if (WIN32)
+ elseif (APPLE)
+     list(APPEND fido2_sources
+         ${fido2_src}/hid_osx.c)
++elseif (HAIKU)
++    list(APPEND fido2_sources
++        ${fido2_src}/hid_hidapi.c)
+ else()
+     list(APPEND fido2_sources
+         ${fido2_src}/hid_linux.c
+@@ -234,6 +237,12 @@ elseif (APPLE)
+     PRIVATE
+         CoreFoundation
+         IOKit)
++elseif (HAIKU)
++    target_link_libraries(lib_fido2
++    PRIVATE
++        device
++        hidapi
++        )
+ else()
+     find_package(PkgConfig REQUIRED)
+     pkg_check_modules(TDESKTOP_UDEV REQUIRED IMPORTED_TARGET libudev)
+-- 
+2.54.0
+
+
+From 2ea26c2dff58f41820a80c6923824a12b66d1566 Mon Sep 17 00:00:00 2001
+From: Gerasim Troeglazov <3dEyes@gmail.com>
+Date: Wed, 26 Aug 2026 13:20:17 +1000
+Subject: Workaround QPainterPath crash in RadialAnimation
+
+
+diff --git a/Telegram/lib_ui/ui/effects/radial_animation.cpp b/Telegram/lib_ui/ui/effects/radial_animation.cpp
+index 007b68e3..75194938 100644
+--- a/Telegram/lib_ui/ui/effects/radial_animation.cpp
++++ b/Telegram/lib_ui/ui/effects/radial_animation.cpp
+@@ -10,11 +10,35 @@
+ #include "ui/painter.h"
+ #include "styles/style_widgets.h"
+ 
++#include <QtCore/QVarLengthArray>
++#include <cmath>
++
+ namespace Ui {
+ namespace {
+ 
+ constexpr auto kFullArcLength = arc::kFullLength;
+ 
++void DrawArc(QPainter &p, const QRectF &rect, int from, int len) {
++	if (len == 0 || rect.isEmpty()) {
++		return;
++	}
++	constexpr auto kRad = 3.14159265358979323846 / 2880.0;
++	const auto steps = std::clamp(int(std::abs(len) / 64), 2, 90);
++	const auto cx = rect.center().x();
++	const auto cy = rect.center().y();
++	const auto rx = rect.width() / 2.0;
++	const auto ry = rect.height() / 2.0;
++	const auto fromRad = from * kRad;
++	const auto lenRad = len * kRad;
++
++	QVarLengthArray<QPointF, 96> points(steps + 1);
++	for (auto i = 0; i <= steps; ++i) {
++		const auto angle = fromRad + (lenRad * i) / steps;
++		points[i] = QPointF(cx + rx * std::cos(angle), cy - ry * std::sin(angle));
++	}
++	p.drawPolyline(points.data(), points.size());
++}
++
+ } // namespace
+ 
+ const int RadialState::kFull = kFullArcLength;
+@@ -78,6 +102,10 @@ void RadialAnimation::draw(
+ 		const QRectF &inner,
+ 		float64 thickness,
+ 		style::color color) const {
++	if (inner.isEmpty()) {
++		return;
++	}
++
+ 	const auto state = computeState();
+ 
+ 	auto o = p.opacity();
+@@ -91,7 +119,7 @@ void RadialAnimation::draw(
+ 
+ 	{
+ 		PainterHighQualityEnabler hq(p);
+-		p.drawArc(inner, state.arcFrom, state.arcLength);
++		DrawArc(p, inner, state.arcFrom, state.arcLength);
+ 	}
+ 
+ 	p.setPen(was);
+@@ -224,7 +252,8 @@ void InfiniteRadialAnimation::Draw(
+ 
+ 		{
+ 			PainterHighQualityEnabler hq(p);
+-			p.drawArc(
++			DrawArc(
++				p,
+ 				rect,
+ 				state.arcFrom,
+ 				state.arcLength);
+-- 
+2.54.0
+

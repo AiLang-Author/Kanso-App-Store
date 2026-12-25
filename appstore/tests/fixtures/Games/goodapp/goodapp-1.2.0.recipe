@@ -1,0 +1,7 @@
+SUMMARY="One window with one button"
+LICENSE="MIT"
+SOURCE_URI="https://example.org/goodapp-$portVersion.tar.gz"
+CHECKSUM_SHA256="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+PROVIDES="
+	goodapp = $portVersion
+	"

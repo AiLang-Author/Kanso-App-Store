@@ -1,0 +1,11 @@
+store_category=Command-Line-Tools
+net=yes
+wave=wave1
+kanso_build() {
+	./bootstrap.sh
+	./configure --host="$TRIPLE" --prefix=/usr --without-gtk
+	make -j"$JOBS"
+}
+kanso_install() {
+	make DESTDIR="$STAGE" install
+}

@@ -1,0 +1,35 @@
+# BackupQueue.cpp is a second program. SBWindow launches it by signature.
+kanso_port_program(SimpleBackup
+    PACKAGE_SECTION system
+    PACKAGE_CATEGORY Files-Backup
+    RDEFS SimpleBackup.rdef
+    EXCLUDE BackupQueue.cpp
+)
+target_include_directories(kanso_port_SimpleBackup PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/BackupQueue)
+if(TARGET SimpleBackup)
+    target_include_directories(SimpleBackup PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/BackupQueue)
+endif()
+
+kanso_port_program(SimpleBackupQueue
+    PACKAGE_SECTION system
+    PACKAGE_CATEGORY Files-Backup
+    OUTPUT_NAME SimpleBackupQueue
+    RDEFS BackupQueue/SBQueue.rdef
+    EXCLUDE
+        BarberPole.cpp
+        SBApp.cpp
+        SBControls.cpp
+        SBDateControl.cpp
+        SBListItem.cpp
+        SBSettings.cpp
+        SBWindow.cpp
+        SWDOpenFilePanel.cpp
+        SettingsFilePanel.cpp
+        utilities.cpp
+)
+# Deskbar package link: kits this port calls.
+if(TARGET SimpleBackup)
+	target_link_libraries(SimpleBackup PRIVATE kanso_tracker_so)
+endif()

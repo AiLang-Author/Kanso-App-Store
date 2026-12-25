@@ -1,0 +1,5 @@
+/packages
+/*/*/download
+/*/*/work-*
+/sources
+__pycache__/

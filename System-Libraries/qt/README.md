@@ -1,0 +1,46 @@
+# Qt
+
+The Qt 6 libraries every Qt app shares, and Kanso's window, style and icon plug-ins for Qt.
+
+- Upstream: https://www.qt.io, version 6.10.3
+- Licence: LGPL v3 or GPL v2/v3 (Qt), BSD, MIT and CC0 for the small libraries; Qt's texts come with its source
+- Store category: System-Libraries
+- Status: works with gaps
+
+## Build
+
+```sh
+KPAC=/path/to/kpac ./build.sh              # every package below
+KPAC=/path/to/kpac ./build.sh qt6-base     # one of them
+```
+
+`packages.json` lists the packages, their versions and where each file comes from. The packages install under `/usr/lib/kanso/lib/<package>/`, and apps name them in `requires`.
+
+| Package | Version | What it is |
+|---|---|---|
+| `qt6-base` | 6.10.3 | Qt 6 base libraries |
+| `qt6-svg` | 6.10.3 | Qt 6 SVG libraries |
+| `qt6-imageformats` | 6.10.3 | Qt 6 image format plug-ins |
+| `bglstub` | 1.0.0 | BGLView preload stub |
+| `pcre2-16` | 10.42 | PCRE2 16-bit library |
+| `double-conversion` | 3.3.0 | Binary to decimal conversion |
+| `md4c` | 0.4.8 | Markdown parser |
+| `libb2` | 0.98.1 | BLAKE2 hash library |
+
+## Dependencies
+
+`kanso_base >= 2026.4`. From the other groups: `brotli` (system), `dbus` (system), `harfbuzz` (text), `icu74` (text), `libglvnd` (x11), `libgomp` (system), `libwebp` (media), `libx11-6` (x11).
+
+## Test
+
+KMyMoney or any other Qt app: it should open its window and draw text and icons.
+
+## What does not work
+
+**Not built from source yet:** `pcre2-16`, `double-conversion`, `md4c`, `libb2`. The packer copies them from the machine it runs on (Ubuntu 24.04), so they were not built with the SDK compiler. Each needs a recipe here before it can be signed for R4.
+
+**Taken out of the Telegram package:** `qt6-imageformats`, `bglstub`. They need a build of their own here.
+
+## Notes
+
+`qt6/` is Kanso's own part: the platform plug-in `libqhaiku.so`, the style, the icon loader and `build-qtbase.sh`, which builds stock Qt 6.10.3. The other libraries here are what Qt needs.

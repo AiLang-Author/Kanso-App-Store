@@ -1,0 +1,52 @@
+[
+	{
+		"name": "icu74",
+		"version": "74.2",
+		"summary": "ICU 74 Unicode libraries",
+		"depends": [],
+		"licences": [
+			"/usr/share/doc/libicu74/copyright"
+		],
+		"files": [
+			{
+				"host": "libicui18n.so.74"
+			},
+			{
+				"host": "libicuuc.so.74"
+			},
+			{
+				"host": "libicudata.so.74"
+			}
+		]
+	},
+	{
+		"name": "graphite2",
+		"version": "1.3.14",
+		"summary": "Graphite2 font rendering",
+		"depends": [],
+		"licences": [
+			"/usr/share/doc/libgraphite2-3/copyright"
+		],
+		"files": [
+			{
+				"host": "libgraphite2.so.3"
+			}
+		]
+	},
+	{
+		"name": "harfbuzz",
+		"version": "8.3.0",
+		"summary": "HarfBuzz text shaping",
+		"depends": [
+			"graphite2"
+		],
+		"licences": [
+			"/usr/share/doc/libharfbuzz0b/copyright"
+		],
+		"files": [
+			{
+				"host": "libharfbuzz.so.0"
+			}
+		]
+	}
+]

@@ -1,0 +1,100 @@
+[
+	{
+		"name": "ffmpeg6",
+		"version": "6.1.2",
+		"summary": "FFmpeg 6 libraries",
+		"depends": [
+			"opus",
+			"openh264-7"
+		],
+		"licences": [
+			"/usr/share/common-licenses/LGPL-2.1"
+		],
+		"files": [
+			{
+				"library": "libavcodec.so.60",
+				"from": "kpac:usr/lib/kanso/telegram/lib/libavcodec.so.60"
+			},
+			{
+				"library": "libavformat.so.60",
+				"from": "kpac:usr/lib/kanso/telegram/lib/libavformat.so.60"
+			},
+			{
+				"library": "libavutil.so.58",
+				"from": "kpac:usr/lib/kanso/telegram/lib/libavutil.so.58"
+			},
+			{
+				"library": "libswscale.so.7",
+				"from": "kpac:usr/lib/kanso/telegram/lib/libswscale.so.7"
+			},
+			{
+				"library": "libswresample.so.4",
+				"from": "kpac:usr/lib/kanso/telegram/lib/libswresample.so.4"
+			},
+			{
+				"library": "libavfilter.so.9",
+				"from": "kpac:usr/lib/kanso/telegram/lib/libavfilter.so.9"
+			}
+		]
+	},
+	{
+		"name": "opus",
+		"version": "1.4",
+		"summary": "Opus audio codec",
+		"depends": [],
+		"licences": [
+			"/usr/share/doc/libopus0/copyright"
+		],
+		"files": [
+			{
+				"host": "libopus.so.0"
+			}
+		]
+	},
+	{
+		"name": "openh264-7",
+		"version": "2.4.1",
+		"summary": "OpenH264 video codec",
+		"depends": [],
+		"licences": [
+			"/usr/share/doc/libopenh264-7/copyright"
+		],
+		"files": [
+			{
+				"host": "libopenh264.so.7"
+			}
+		]
+	},
+	{
+		"name": "libsamplerate",
+		"version": "0.2.2",
+		"summary": "Sample rate conversion",
+		"depends": [],
+		"licences": [
+			"/usr/share/doc/libsamplerate0/copyright"
+		],
+		"files": [
+			{
+				"host": "libsamplerate.so.0"
+			}
+		]
+	},
+	{
+		"name": "libwebp",
+		"version": "1.3.2",
+		"summary": "WebP mux and demux",
+		"depends": [],
+		"licences": [
+			"/usr/share/doc/libwebpdemux2/copyright",
+			"/usr/share/doc/libwebpmux3/copyright"
+		],
+		"files": [
+			{
+				"host": "libwebpdemux.so.2"
+			},
+			{
+				"host": "libwebpmux.so.3"
+			}
+		]
+	}
+]

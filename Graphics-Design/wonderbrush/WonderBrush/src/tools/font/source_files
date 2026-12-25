@@ -1,0 +1,5 @@
+SOURCE_FILES +=
+	AGGTextRenderer.cpp
+	FontManager.cpp
+	TextRenderer.cpp
+;

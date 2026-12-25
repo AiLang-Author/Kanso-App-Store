@@ -1,0 +1,44 @@
+SUMMARY="A replicant showing the network status"
+DESCRIPTION="NetPulse is a status replicant that gives an indication of data \
+being sent or received over the network."
+HOMEPAGE="https://github.com/HaikuArchives/NetPulse"
+COPYRIGHT="2001 Carlos Hasan"
+LICENSE="MIT"
+REVISION="9"
+srcGitRev="1dc0222c4073b8bdbd3c4cc61d024c2aaaf8e6eb"
+SOURCE_URI="https://github.com/HaikuArchives/NetPulse/archive/$srcGitRev.tar.gz"
+CHECKSUM_SHA256="9e64617674f5c62d6c1903f39d73b92f08374ae9ace6536faafd344ffaa7af50"
+SOURCE_DIR="NetPulse-$srcGitRev"
+
+ARCHITECTURES="all"
+
+PROVIDES="
+	netpulse = $portVersion
+	app:NetPulse = $portVersion
+	"
+REQUIRES="
+	"
+
+BUILD_REQUIRES="
+	"
+BUILD_PREREQUIRES="
+	makefile_engine
+	cmd:g++
+	cmd:make
+	"
+
+BUILD()
+{
+	make $jobArgs OBJ_DIR=objects
+}
+
+INSTALL()
+{
+	mkdir -p $appsDir
+	cp objects/NetPulse $appsDir/NetPulse
+
+	# Add a symlink to the Desktop applets directory in Deskbar
+	desktopAppletsDir="$dataDir/deskbar/menu/Desktop applets"
+	mkdir -p "$desktopAppletsDir"
+	ln -s $appsDir/NetPulse "$desktopAppletsDir"
+}

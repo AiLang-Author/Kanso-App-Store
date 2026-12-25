@@ -1,0 +1,10 @@
+store_category=Command-Line-Tools
+net=no
+wave=wave1
+kanso_build() {
+	mkdir -p "$STAGE/usr/bin"
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$STAGE/usr/bin/fzf" .
+}
+kanso_install() {
+	:
+}

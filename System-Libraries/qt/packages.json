@@ -1,0 +1,211 @@
+[
+	{
+		"name": "qt6-base",
+		"version": "6.10.3",
+		"summary": "Qt 6 base libraries",
+		"depends": [
+			"icu74",
+			"pcre2-16",
+			"libx11-6",
+			"libglvnd",
+			"harfbuzz",
+			"brotli",
+			"dbus"
+		],
+		"licence_folder": "$KANSO_QT_WORK/qtbase-everywhere-src-6.10.3/LICENSES",
+		"files": [
+			{
+				"library": "libQt6Core.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6Core.so.6"
+			},
+			{
+				"library": "libQt6Gui.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6Gui.so.6"
+			},
+			{
+				"library": "libQt6Widgets.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6Widgets.so.6"
+			},
+			{
+				"library": "libQt6Network.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6Network.so.6"
+			},
+			{
+				"library": "libQt6DBus.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6DBus.so.6"
+			},
+			{
+				"library": "libQt6Concurrent.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6Concurrent.so.6"
+			},
+			{
+				"library": "libQt6PrintSupport.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6PrintSupport.so.6"
+			},
+			{
+				"library": "libQt6Sql.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6Sql.so.6"
+			},
+			{
+				"library": "libQt6Xml.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6Xml.so.6"
+			},
+			{
+				"library": "libQt6OpenGL.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6OpenGL.so.6"
+			},
+			{
+				"library": "libQt6OpenGLWidgets.so.6",
+				"from": "$KANSO_QT_PREFIX/lib/libQt6OpenGLWidgets.so.6"
+			},
+			{
+				"plugin": "platforms/libqhaiku.so",
+				"from": "$KANSO_QT_PREFIX/plugins/platforms/libqhaiku.so"
+			},
+			{
+				"plugin": "styles/libqhaikustyle.so",
+				"from": "$KANSO_QT_PREFIX/plugins/styles/libqhaikustyle.so"
+			},
+			{
+				"plugin": "imageformats/libqgif.so",
+				"from": "$KANSO_QT_PREFIX/plugins/imageformats/libqgif.so"
+			},
+			{
+				"plugin": "imageformats/libqico.so",
+				"from": "$KANSO_QT_PREFIX/plugins/imageformats/libqico.so"
+			},
+			{
+				"plugin": "imageformats/libqjpeg.so",
+				"from": "$KANSO_QT_PREFIX/plugins/imageformats/libqjpeg.so"
+			},
+			{
+				"plugin": "sqldrivers/libqsqlite.so",
+				"from": "$KANSO_QT_PREFIX/plugins/sqldrivers/libqsqlite.so"
+			},
+			{
+				"plugin": "tls/libqopensslbackend.so",
+				"from": "$KANSO_QT_PREFIX/plugins/tls/libqopensslbackend.so"
+			},
+			{
+				"plugin": "tls/libqcertonlybackend.so",
+				"from": "$KANSO_QT_PREFIX/plugins/tls/libqcertonlybackend.so"
+			}
+		]
+	},
+	{
+		"name": "qt6-svg",
+		"version": "6.10.3",
+		"summary": "Qt 6 SVG libraries",
+		"depends": [
+			"qt6-base"
+		],
+		"licence_folder": "$KANSO_TELEGRAM_WORK/src/qtsvg-everywhere-src-6.10.3/LICENSES",
+		"files": [
+			{
+				"library": "libQt6Svg.so.6",
+				"from": "$KANSO_QT_EXTRA/lib/libQt6Svg.so.6"
+			},
+			{
+				"library": "libQt6SvgWidgets.so.6",
+				"from": "$KANSO_QT_EXTRA/lib/libQt6SvgWidgets.so.6"
+			},
+			{
+				"plugin": "imageformats/libqsvg.so",
+				"from": "$KANSO_QT_EXTRA/plugins/imageformats/libqsvg.so"
+			},
+			{
+				"plugin": "iconengines/libqsvgicon.so",
+				"from": "$KANSO_QT_EXTRA/plugins/iconengines/libqsvgicon.so"
+			}
+		]
+	},
+	{
+		"name": "qt6-imageformats",
+		"version": "6.10.3",
+		"summary": "Qt 6 image format plug-ins",
+		"depends": [
+			"qt6-base",
+			"libwebp"
+		],
+		"licence_folder": "$KANSO_QT_WORK/qtbase-everywhere-src-6.10.3/LICENSES",
+		"files": [
+			{
+				"plugin": "imageformats/libqwebp.so",
+				"from": "kpac:usr/lib/kanso/telegram/plugins/imageformats/libqwebp.so"
+			}
+		]
+	},
+	{
+		"name": "bglstub",
+		"version": "1.0.0",
+		"summary": "BGLView preload stub",
+		"depends": [],
+		"licences": [
+			"$KANSO_OS_DIR/LICENSE"
+		],
+		"files": [
+			{
+				"library": "libbglstub.so",
+				"from": "kpac:usr/lib/kanso/telegram/qt6/lib/libbglstub.so"
+			}
+		]
+	},
+	{
+		"name": "pcre2-16",
+		"version": "10.42",
+		"summary": "PCRE2 16-bit library",
+		"depends": [],
+		"licences": [
+			"/usr/share/doc/libpcre2-16-0/copyright"
+		],
+		"files": [
+			{
+				"host": "libpcre2-16.so.0"
+			}
+		]
+	},
+	{
+		"name": "double-conversion",
+		"version": "3.3.0",
+		"summary": "Binary to decimal conversion",
+		"depends": [],
+		"licences": [
+			"/usr/share/doc/libdouble-conversion3/copyright"
+		],
+		"files": [
+			{
+				"host": "libdouble-conversion.so.3"
+			}
+		]
+	},
+	{
+		"name": "md4c",
+		"version": "0.4.8",
+		"summary": "Markdown parser",
+		"depends": [],
+		"licences": [
+			"/usr/share/doc/libmd4c0/copyright"
+		],
+		"files": [
+			{
+				"host": "libmd4c.so.0"
+			}
+		]
+	},
+	{
+		"name": "libb2",
+		"version": "0.98.1",
+		"summary": "BLAKE2 hash library",
+		"depends": [
+			"libgomp"
+		],
+		"licences": [
+			"/usr/share/doc/libb2-1/copyright"
+		],
+		"files": [
+			{
+				"host": "libb2.so.1"
+			}
+		]
+	}
+]

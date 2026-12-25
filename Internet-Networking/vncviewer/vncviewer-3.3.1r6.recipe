@@ -1,0 +1,45 @@
+SUMMARY="VNC Viewer for BeOS and Haiku"
+DESCRIPTION="Connect to remote machines and view their desktop. Interact with \
+them using your keyboard and mouse.
+
+The VNC protocol is cross-platform with client and servers available on many \
+operating systems. Several encoding schemes are supported to limit network \
+bandwidth needs, making VNC useable even over a relatively slow network \
+connection."
+HOMEPAGE="https://github.com/HaikuArchives/VNCViewer"
+COPYRIGHT="1998 Abstrakt Design, Andreas F. Bobak."
+LICENSE="GNU GPL v2"
+REVISION="1"
+SOURCE_URI="https://github.com/HaikuArchives/VNCViewer/archive/$portVersion.tar.gz"
+CHECKSUM_SHA256="e131737811f34903ea928cccc4e75bb9942f3fd484c38ebdf9db0f866ced4e67"
+SOURCE_DIR="VNCViewer-$portVersion"
+
+ARCHITECTURES="x86_gcc2"
+
+PROVIDES="
+	vncviewer = $portVersion
+	app:vncviewer
+"
+
+BUILD_REQUIRES="
+	devel:libz
+"
+BUILD_PREREQUIRES="
+	makefile_engine
+	cmd:gcc
+	cmd:make
+"
+
+BUILD()
+{
+	cd source
+	make $jobArgs
+}
+
+INSTALL()
+{
+	cd source
+	make install INSTALL_DIR=$appsDir
+
+	addAppDeskbarSymlink $appsDir/VNCViewer "VNC Viewer"
+}

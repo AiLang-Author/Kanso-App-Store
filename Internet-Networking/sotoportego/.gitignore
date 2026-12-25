@@ -1,0 +1,34 @@
+# Haiku makefile-engine build output
+objects.*/
+obj-*/
+*.o
+*.d
+
+# Built binaries
+/src/server/sotoportego_server
+/src/cli/sotoportego_cli
+/src/gui/Sotoportego
+
+# Host-side test runners
+/tests/test_runner
+/tests/test_runner_management
+/tests/test_runner_config
+# Tailscale backend host-side test runners (rebuild with `make` in that dir)
+/src/backend/tailscale/tests/ts_selftest
+/src/backend/tailscale/tests/ts_rekey_bench
+/src/server/tests/vpngate_config_test
+
+# Compiled resources
+*.rsrc
+
+# Editor / OS cruft
+*~
+.DS_Store
+
+# Local-only directories: docs/ and tests/ are kept on disk for the
+# author's workflow but are intentionally not tracked in the repo.
+/docs/
+/tests/
+
+# Release archives produced by the manual packaging step.
+/dist/

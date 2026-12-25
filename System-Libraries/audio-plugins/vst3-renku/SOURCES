@@ -1,0 +1,2 @@
+git VST3-renku https://github.com/rations/VST3-renku.git 320c8ae93cac96ccc226e2ee1c7d1c00b51b3632
+patch VST3-renku patches/mediakit-thread-priority.patch

@@ -1,0 +1,7 @@
+# Set the window title.
+# Upstream leaves it empty, and the Deskbar shows an empty entry.
+--- a/title.txt
++++ b/title.txt
+@@ -1 +1 @@
+-
++Good App

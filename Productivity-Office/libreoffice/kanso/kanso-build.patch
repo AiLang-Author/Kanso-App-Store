@@ -1,0 +1,152 @@
+--- a/configure.ac
++++ b/configure.ac
+@@ -5613,6 +5613,10 @@
+         AC_DEFINE(USING_X11)
+     else
+         disable_x11_tests
++        # Kanso has no X server. --enable-qt6 still builds the Qt VCL plugin.
++        if test "$enable_qt6" = yes; then
++            test_qt6=yes
++        fi
+         if test "$DISABLE_DYNLOADING" = TRUE; then
+             test_qt5=yes
+             test_qt6=yes
+--- a/vcl/qt5/QtFrame.cxx
++++ b/vcl/qt5/QtFrame.cxx
+@@ -203,6 +203,9 @@
+         rData.platform = SystemEnvData::Platform::Xcb;
+     else if (QGuiApplication::platformName() == "wasm")
+         rData.platform = SystemEnvData::Platform::WASM;
++    else if (QGuiApplication::platformName() == "haiku")
++        // libqhaiku has no X11 window id. Follow the WASM path, which does not force one.
++        rData.platform = SystemEnvData::Platform::WASM;
+     else
+     {
+         // maybe add a SystemEnvData::Platform::Unsupported to avoid special cases and not abort?
+--- a/xmlsecurity/Library_xmlsecurity.mk
++++ b/xmlsecurity/Library_xmlsecurity.mk
+@@ -70,14 +70,20 @@
+     xmlsecurity/source/helper/UriBindingHelper \
+ 	xmlsecurity/source/helper/xsecctl \
+ 	xmlsecurity/source/helper/xsecparser \
++	xmlsecurity/source/helper/xmlsignaturehelper \
+ 	xmlsecurity/source/helper/xsecsign \
++	xmlsecurity/source/helper/xsecverify \
+ ))
+ 
++ifeq (,$(or $(ENABLE_NSS),$(filter WNT,$(OS))))
++$(eval $(call gb_Library_add_exception_objects,xmlsecurity,\
++    xmlsecurity/source/helper/x509certificate_nonss \
++))
++endif
++
+ ifneq (,$(or $(ENABLE_NSS),$(filter WNT,$(OS))))
+ $(eval $(call gb_Library_add_exception_objects,xmlsecurity,\
+     xmlsecurity/source/component/documentdigitalsignatures \
+-    xmlsecurity/source/helper/xmlsignaturehelper \
+-    xmlsecurity/source/helper/xsecverify \
+ ))
+ 
+ $(eval $(call gb_Library_add_componentimpl,xmlsecurity,dds))
+--- a/writerperfect/Library_wpftdraw.mk
++++ b/writerperfect/Library_wpftdraw.mk
+@@ -53,6 +53,7 @@
+ 	odfgen \
+ 	zmf \
+ 	libpng \
++	zlib \
+ 	pagemaker \
+ 	qxp \
+ 	revenge \
+--- a/desktop/Module_desktop.mk
++++ b/desktop/Module_desktop.mk
+@@ -59,6 +59,11 @@
+     Package_swriter_sh \
+     Package_soffice_sh \
+ ))
++else ifeq ($(ENABLE_QT6),TRUE)
++# Kanso has no X server. The soffice shell launcher is still how the Qt build starts.
++$(eval $(call gb_Module_add_targets,desktop,\
++    Package_soffice_sh \
++))
+ endif
+ endif # DESKTOP
+ 
+--- a/desktop/Executable_oosplash.mk
++++ b/desktop/Executable_oosplash.mk
+@@ -19,24 +19,19 @@
+     desktop/unx/source/args \
+     desktop/unx/source/file_image_unx \
+     $(if $(ENABLE_PAGEIN),desktop/unx/source/pagein) \
+-    desktop/unx/source/splashx \
++    $(if $(USING_X11),desktop/unx/source/splashx,desktop/unx/source/splash_none) \
+     desktop/unx/source/start \
+ ))
+ 
+ ifneq ($(USING_X11),)
+ $(eval $(call gb_Executable_add_libs,oosplash,\
+     -lXinerama \
++    -lX11 \
+ ))
+ endif
+ 
+ ifneq ($(DISABLE_GUI),TRUE)
+ 
+-ifneq ($(OS),WNT)
+-$(eval $(call gb_Executable_add_libs,oosplash,\
+-    -lX11 \
+-))
+-endif
+-
+ $(eval $(call gb_Executable_add_defs,oosplash,\
+     -DENABLE_QUICKSTART_LIBPNG \
+ ))
+--- a/desktop/unx/source/splash_none.c
++++ b/desktop/unx/source/splash_none.c
+@@ -0,0 +1,21 @@
++/* Splash is an X11 window. Kanso has no X server, so skip it. */
++#include "splashx.h"
++
++struct splash* splash_create(rtl_uString* pAppPath, int argc, char** argv)
++{
++	(void)pAppPath;
++	(void)argc;
++	(void)argv;
++	return NULL;
++}
++
++void splash_destroy(struct splash* splash)
++{
++	(void)splash;
++}
++
++void splash_draw_progress(struct splash* splash, int progress)
++{
++	(void)splash;
++	(void)progress;
++}
+--- a/xmlsecurity/source/helper/x509certificate_nonss.cxx
++++ b/xmlsecurity/source/helper/x509certificate_nonss.cxx
+@@ -0,0 +1,22 @@
++/* -*- Mode: C++; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
++/*
++ * This file is part of the LibreOffice project.
++ *
++ * This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/.
++ */
++
++#include <biginteger.hxx>
++
++namespace xmlsecurity
++{
++// NSS is not part of this build, so certificate names are compared as text.
++bool EqualDistinguishedNames(std::u16string_view const rName1, std::u16string_view const rName2,
++                             EqualMode const)
++{
++    return !rName1.empty() && rName1 == rName2;
++}
++}
++
++/* vim:set shiftwidth=4 softtabstop=4 expandtab: */

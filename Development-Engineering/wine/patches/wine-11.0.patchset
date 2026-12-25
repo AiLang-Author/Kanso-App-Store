@@ -1,0 +1,1480 @@
+diff --git a/configure.ac b/configure.ac
+--- a/configure.ac
++++ b/configure.ac
+@@ -1072,6 +1072,7 @@
+ enable_winecoreaudio_drv=${enable_winecoreaudio_drv:-no}
+ enable_wineandroid_drv=${enable_wineandroid_drv:-no}
+ enable_winemac_drv=${enable_winemac_drv:-no}
++enable_winekanso_drv=${enable_winekanso_drv:-yes}
+ 
+ dnl **** External libraries ****
+ 
+@@ -1437,7 +1438,7 @@
+                  [Wayland ${notice_platform}development files not found, the Wayland driver won't be supported.],
+                  [enable_winewayland_drv])
+ 
+-if test "$enable_wineandroid_drv$enable_winemac_drv$enable_winewayland_drv" = "nonono"
++if test "$enable_wineandroid_drv$enable_winemac_drv$enable_winewayland_drv$enable_winekanso_drv" = "nononono"
+ then
+     WINE_ERROR_WITH(x,[test "x$X_LIBS" = "x"],
+ [X ${notice_platform}development files not found. Wine will be built
+@@ -3372,6 +3373,7 @@
+ WINE_CONFIG_MAKEFILE(dlls/wineusb.sys)
+ WINE_CONFIG_MAKEFILE(dlls/winevulkan)
+ WINE_CONFIG_MAKEFILE(dlls/winewayland.drv)
++WINE_CONFIG_MAKEFILE(dlls/winekanso.drv)
+ WINE_CONFIG_MAKEFILE(dlls/winex11.drv)
+ WINE_CONFIG_MAKEFILE(dlls/winexinput.sys)
+ WINE_CONFIG_MAKEFILE(dlls/wing.dll16)
+
+diff --git a/programs/explorer/desktop.c b/programs/explorer/desktop.c
+--- a/programs/explorer/desktop.c
++++ b/programs/explorer/desktop.c
+@@ -40,7 +40,7 @@
+ #define DESKTOP_CLASS_ATOM ((LPCWSTR)MAKEINTATOM(32769))
+ #define DESKTOP_ALL_ACCESS 0x01ff
+ 
+-static const WCHAR default_driver[] = L"mac,x11,wayland";
++static const WCHAR default_driver[] = L"kanso,mac,x11,wayland";
+ 
+ static BOOL using_root = TRUE;
+ 
+
+diff --git a/dlls/winekanso.drv/Makefile.in b/dlls/winekanso.drv/Makefile.in
+new file mode 100644
+--- /dev/null
++++ b/dlls/winekanso.drv/Makefile.in
+@@ -0,0 +1,8 @@
++MODULE    = winekanso.drv
++UNIXLIB   = winekanso.so
++UNIX_LIBS = libkanso_view.a -lwin32u -lbe -lstdc++ $(PTHREAD_LIBS)
++
++SOURCES = \
++	dllmain.c \
++	driver.c \
++	kanso_view.h
+
+diff --git a/dlls/winekanso.drv/dllmain.c b/dlls/winekanso.drv/dllmain.c
+new file mode 100644
+--- /dev/null
++++ b/dlls/winekanso.drv/dllmain.c
+@@ -0,0 +1,17 @@
++/*
++ * Kanso window driver for Wine. Process attach loads the unix side.
++ * LGPL-2.1-or-later, the same license as Wine.
++ */
++#include "windef.h"
++#include "winbase.h"
++#include "wine/unixlib.h"
++
++BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, void *reserved)
++{
++    if (reason != DLL_PROCESS_ATTACH)
++        return TRUE;
++    DisableThreadLibraryCalls(instance);
++    if (__wine_init_unix_call())
++        return FALSE;
++    return !WINE_UNIX_CALL(0, NULL);
++}
+
+diff --git a/dlls/winekanso.drv/driver.c b/dlls/winekanso.drv/driver.c
+new file mode 100644
+--- /dev/null
++++ b/dlls/winekanso.drv/driver.c
+@@ -0,0 +1,704 @@
++/*
++ * Kanso window driver for Wine. Unix hooks only: a window surface,
++ * show, move, title, and input drained on the Wine thread.
++ * LGPL-2.1-or-later, the same license as Wine.
++ */
++#if 0
++#pragma makedep unix
++#endif
++
++#include "config.h"
++
++#include <pthread.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "ntstatus.h"
++#define WIN32_NO_STATUS
++#include "windef.h"
++#include "winbase.h"
++#include "wingdi.h"
++#include "winuser.h"
++#include "wine/unixlib.h"
++#include "wine/server.h"
++#include "wine/debug.h"
++#include "wine/gdi_driver.h"
++
++#include "kanso_view.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(kanso);
++
++struct kanso_win
++{
++    struct kanso_win *next;
++    HWND hwnd;
++    void *view;
++};
++
++struct kanso_surface
++{
++    struct window_surface header;
++    HWND hwnd;
++};
++
++static struct kanso_win *windows;
++static pthread_mutex_t win_lock = PTHREAD_MUTEX_INITIALIZER;
++static int screen_x;
++static int screen_y;
++static int screen_w = 1920;
++static int screen_h = 1080;
++
++static void register_event_fd(void)
++{
++    static __thread int done;
++    HANDLE handle;
++    int fd;
++
++    if (done)
++        return;
++    fd = kanso_view_event_fd();
++    if (fd < 0)
++        return;
++    done = 1;
++    if (wine_server_fd_to_handle(fd, GENERIC_READ | SYNCHRONIZE, 0, &handle))
++        return;
++    SERVER_START_REQ(set_queue_fd)
++    {
++        req->handle = wine_server_obj_handle(handle);
++        wine_server_call(req);
++    }
++    SERVER_END_REQ;
++}
++
++static void *view_for(HWND hwnd)
++{
++    struct kanso_win *win;
++    void *view = NULL;
++
++    pthread_mutex_lock(&win_lock);
++    for (win = windows; win; win = win->next) {
++        if (win->hwnd == hwnd) {
++            view = win->view;
++            break;
++        }
++    }
++    pthread_mutex_unlock(&win_lock);
++    return view;
++}
++
++static BOOL ensure_window(HWND hwnd, const RECT *rect)
++{
++    struct kanso_win *win;
++    void *view;
++    int width;
++    int height;
++
++    pthread_mutex_lock(&win_lock);
++    for (win = windows; win; win = win->next) {
++        if (win->hwnd == hwnd) {
++            pthread_mutex_unlock(&win_lock);
++            return TRUE;
++        }
++    }
++    pthread_mutex_unlock(&win_lock);
++
++    width = rect->right - rect->left;
++    height = rect->bottom - rect->top;
++    view = kanso_view_create((uint64_t)(uintptr_t)hwnd, rect->left, rect->top, width, height);
++    if (!view)
++        return FALSE;
++
++    win = calloc(1, sizeof(*win));
++    if (!win) {
++        kanso_view_destroy(view);
++        return FALSE;
++    }
++    win->hwnd = hwnd;
++    win->view = view;
++
++    pthread_mutex_lock(&win_lock);
++    {
++        struct kanso_win *old;
++        for (old = windows; old; old = old->next) {
++            if (old->hwnd == hwnd) {
++                pthread_mutex_unlock(&win_lock);
++                kanso_view_destroy(view);
++                free(win);
++                return TRUE;
++            }
++        }
++    }
++    win->next = windows;
++    windows = win;
++    pthread_mutex_unlock(&win_lock);
++    return TRUE;
++}
++
++static void surface_set_clip(struct window_surface *surface, const RECT *rects, UINT count)
++{
++    (void)surface;
++    (void)rects;
++    (void)count;
++}
++
++static BOOL surface_flush(struct window_surface *window_surface, const RECT *rect, const RECT *dirty,
++                          const BITMAPINFO *color_info, const void *color_bits, BOOL shape_changed,
++                          const BITMAPINFO *shape_info, const void *shape_bits)
++{
++    struct kanso_surface *surface = (struct kanso_surface *)window_surface;
++    void *view;
++    int width;
++    int height;
++    int top_down;
++    int pitch;
++
++    (void)shape_changed;
++    (void)shape_info;
++    (void)shape_bits;
++    view = view_for(surface->hwnd);
++    if (!view || !color_info || !color_bits || !dirty || !rect)
++        return TRUE;
++
++    width = color_info->bmiHeader.biWidth;
++    if (width < 0)
++        width = -width;
++    height = color_info->bmiHeader.biHeight;
++    top_down = height < 0;
++    if (height < 0)
++        height = -height;
++    pitch = width * 4;
++    /* dirty is in the same space as rect. The bitmap origin is rect's top left. */
++    kanso_view_flush(view, width, height, color_bits, pitch,
++                     dirty->left - rect->left, dirty->top - rect->top,
++                     dirty->right - rect->left, dirty->bottom - rect->top,
++                     top_down, window_surface->alpha_mask == 0);
++    return TRUE;
++}
++
++static void surface_destroy(struct window_surface *window_surface)
++{
++    (void)window_surface;
++}
++
++static const struct window_surface_funcs surface_funcs =
++{
++    surface_set_clip,
++    surface_flush,
++    surface_destroy
++};
++
++static struct window_surface *create_surface(HWND hwnd, const RECT *rect)
++{
++    struct kanso_surface *surface;
++    char buffer[sizeof(BITMAPINFOHEADER) + sizeof(RGBQUAD)];
++    BITMAPINFO *info = (BITMAPINFO *)buffer;
++    struct window_surface *window_surface;
++    int width = rect->right - rect->left;
++    int height = rect->bottom - rect->top;
++
++    if (width < 1)
++        width = 1;
++    if (height < 1)
++        height = 1;
++    memset(info, 0, sizeof(buffer));
++    info->bmiHeader.biSize = sizeof(info->bmiHeader);
++    info->bmiHeader.biWidth = width;
++    info->bmiHeader.biHeight = -height;
++    info->bmiHeader.biPlanes = 1;
++    info->bmiHeader.biBitCount = 32;
++    info->bmiHeader.biCompression = BI_RGB;
++    info->bmiHeader.biSizeImage = width * height * 4;
++
++    window_surface = window_surface_create(sizeof(*surface), &surface_funcs, hwnd, rect, info, 0);
++    if (!window_surface)
++        return NULL;
++    surface = (struct kanso_surface *)window_surface;
++    surface->hwnd = hwnd;
++    return window_surface;
++}
++
++static UINT KANSO_UpdateDisplayDevices(const struct gdi_device_manager *device_manager, void *param)
++{
++    static const DWORD source_flags = DISPLAY_DEVICE_ATTACHED_TO_DESKTOP | DISPLAY_DEVICE_PRIMARY_DEVICE;
++    struct pci_id pci_id;
++    struct gdi_monitor monitor;
++    DEVMODEW mode;
++    DEVMODEW current;
++    UINT dpi = 96;
++
++    kanso_view_screen(&screen_x, &screen_y, &screen_w, &screen_h);
++    if (screen_w < 1)
++        screen_w = 1920;
++    if (screen_h < 1)
++        screen_h = 1080;
++
++    memset(&pci_id, 0, sizeof(pci_id));
++    memset(&monitor, 0, sizeof(monitor));
++    monitor.rc_monitor.left = screen_x;
++    monitor.rc_monitor.top = screen_y;
++    monitor.rc_monitor.right = screen_x + screen_w;
++    monitor.rc_monitor.bottom = screen_y + screen_h;
++    monitor.rc_work = monitor.rc_monitor;
++
++    memset(&mode, 0, sizeof(mode));
++    mode.dmSize = sizeof(mode);
++    mode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_BITSPERPEL | DM_DISPLAYFREQUENCY | DM_POSITION;
++    mode.dmPelsWidth = screen_w;
++    mode.dmPelsHeight = screen_h;
++    mode.dmBitsPerPel = 32;
++    mode.dmDisplayFrequency = 60;
++    current = mode;
++
++    device_manager->add_gpu("Kanso", &pci_id, NULL, param);
++    device_manager->add_source("Default", source_flags, dpi, param);
++    device_manager->add_monitor(&monitor, param);
++    device_manager->add_modes(&current, 1, &mode, param);
++    return STATUS_SUCCESS;
++}
++
++static BOOL KANSO_CreateWindow(HWND hwnd)
++{
++    (void)hwnd;
++    return TRUE;
++}
++
++static void KANSO_DestroyWindow(HWND hwnd)
++{
++    struct kanso_win **link;
++    void *view = NULL;
++
++    pthread_mutex_lock(&win_lock);
++    for (link = &windows; *link; link = &(*link)->next) {
++        if ((*link)->hwnd == hwnd) {
++            struct kanso_win *win = *link;
++            view = win->view;
++            *link = win->next;
++            free(win);
++            break;
++        }
++    }
++    pthread_mutex_unlock(&win_lock);
++    if (view)
++        kanso_view_destroy(view);
++}
++
++static BOOL KANSO_WindowPosChanging(HWND hwnd, UINT swp_flags, BOOL shaped, const struct window_rects *rects)
++{
++    LONG style;
++
++    (void)swp_flags;
++    (void)shaped;
++    if (hwnd == NtUserGetDesktopWindow())
++        return FALSE;
++    style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
++    if (style & WS_CHILD)
++        return FALSE;
++    if (!ensure_window(hwnd, &rects->window))
++        return FALSE;
++    return TRUE;
++}
++
++static BOOL KANSO_CreateWindowSurface(HWND hwnd, BOOL layered, const RECT *surface_rect, struct window_surface **surface)
++{
++    struct window_surface *previous;
++
++    (void)layered;
++    TRACE("hwnd %p rect %s\n", hwnd, wine_dbgstr_rect(surface_rect));
++    previous = *surface;
++    if (previous && previous->funcs == &surface_funcs)
++        return TRUE;
++    if (!view_for(hwnd))
++        return TRUE;
++    if (previous)
++        window_surface_release(previous);
++    *surface = create_surface(hwnd, surface_rect);
++    return TRUE;
++}
++
++static void KANSO_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT swp_flags,
++                                   const struct window_rects *rects, struct window_surface *surface)
++{
++    void *view = view_for(hwnd);
++    int width;
++    int height;
++
++    (void)insert_after;
++    (void)owner_hint;
++    (void)surface;
++    if (!view)
++        return;
++    width = rects->window.right - rects->window.left;
++    height = rects->window.bottom - rects->window.top;
++    kanso_view_move(view, rects->window.left, rects->window.top, width, height);
++    if (swp_flags & SWP_SHOWWINDOW)
++        kanso_view_show(view, 1);
++    else if (swp_flags & SWP_HIDEWINDOW)
++        kanso_view_show(view, 0);
++}
++
++static UINT KANSO_ShowWindow(HWND hwnd, INT cmd, RECT *rect, UINT swp)
++{
++    (void)hwnd;
++    (void)cmd;
++    (void)rect;
++    return swp;
++}
++
++static void KANSO_SetWindowText(HWND hwnd, LPCWSTR text)
++{
++    char title[512];
++    size_t used = 0;
++    void *view = view_for(hwnd);
++
++    if (!view)
++        return;
++    if (text) {
++        while (*text && used + 4 < sizeof(title)) {
++            unsigned int ch = *text++;
++
++            if (ch < 0x80)
++                title[used++] = (char)ch;
++            else if (ch < 0x800) {
++                title[used++] = (char)(0xc0 | (ch >> 6));
++                title[used++] = (char)(0x80 | (ch & 0x3f));
++            } else {
++                title[used++] = (char)(0xe0 | (ch >> 12));
++                title[used++] = (char)(0x80 | ((ch >> 6) & 0x3f));
++                title[used++] = (char)(0x80 | (ch & 0x3f));
++            }
++        }
++    }
++    title[used] = 0;
++    kanso_view_title(view, title);
++}
++
++static const struct kanso_key
++{
++    unsigned char vk;
++    unsigned char scan;
++    unsigned char extended;
++} kanso_keys[128] = {
++    [0x01] = { VK_ESCAPE, 0x01, 0 },
++    [0x02] = { VK_F1, 0x3b, 0 },
++    [0x03] = { VK_F2, 0x3c, 0 },
++    [0x04] = { VK_F3, 0x3d, 0 },
++    [0x05] = { VK_F4, 0x3e, 0 },
++    [0x06] = { VK_F5, 0x3f, 0 },
++    [0x07] = { VK_F6, 0x40, 0 },
++    [0x08] = { VK_F7, 0x41, 0 },
++    [0x09] = { VK_F8, 0x42, 0 },
++    [0x0a] = { VK_F9, 0x43, 0 },
++    [0x0b] = { VK_F10, 0x44, 0 },
++    [0x0c] = { VK_F11, 0x57, 0 },
++    [0x0d] = { VK_F12, 0x58, 0 },
++    [0x0e] = { VK_SNAPSHOT, 0x37, 1 },
++    [0x0f] = { VK_SCROLL, 0x46, 0 },
++    [0x10] = { VK_PAUSE, 0x45, 0 },
++    [0x11] = { VK_OEM_3, 0x29, 0 },
++    [0x12] = { '1', 0x02, 0 },
++    [0x13] = { '2', 0x03, 0 },
++    [0x14] = { '3', 0x04, 0 },
++    [0x15] = { '4', 0x05, 0 },
++    [0x16] = { '5', 0x06, 0 },
++    [0x17] = { '6', 0x07, 0 },
++    [0x18] = { '7', 0x08, 0 },
++    [0x19] = { '8', 0x09, 0 },
++    [0x1a] = { '9', 0x0a, 0 },
++    [0x1b] = { '0', 0x0b, 0 },
++    [0x1c] = { VK_OEM_MINUS, 0x0c, 0 },
++    [0x1d] = { VK_OEM_PLUS, 0x0d, 0 },
++    [0x1e] = { VK_BACK, 0x0e, 0 },
++    [0x1f] = { VK_INSERT, 0x52, 1 },
++    [0x20] = { VK_HOME, 0x47, 1 },
++    [0x21] = { VK_PRIOR, 0x49, 1 },
++    [0x22] = { VK_NUMLOCK, 0x45, 1 },
++    [0x23] = { VK_DIVIDE, 0x35, 1 },
++    [0x24] = { VK_MULTIPLY, 0x37, 0 },
++    [0x25] = { VK_SUBTRACT, 0x4a, 0 },
++    [0x26] = { VK_TAB, 0x0f, 0 },
++    [0x27] = { 'Q', 0x10, 0 },
++    [0x28] = { 'W', 0x11, 0 },
++    [0x29] = { 'E', 0x12, 0 },
++    [0x2a] = { 'R', 0x13, 0 },
++    [0x2b] = { 'T', 0x14, 0 },
++    [0x2c] = { 'Y', 0x15, 0 },
++    [0x2d] = { 'U', 0x16, 0 },
++    [0x2e] = { 'I', 0x17, 0 },
++    [0x2f] = { 'O', 0x18, 0 },
++    [0x30] = { 'P', 0x19, 0 },
++    [0x31] = { VK_OEM_4, 0x1a, 0 },
++    [0x32] = { VK_OEM_6, 0x1b, 0 },
++    [0x33] = { VK_OEM_5, 0x2b, 0 },
++    [0x34] = { VK_DELETE, 0x53, 1 },
++    [0x35] = { VK_END, 0x4f, 1 },
++    [0x36] = { VK_NEXT, 0x51, 1 },
++    [0x37] = { VK_NUMPAD7, 0x47, 0 },
++    [0x38] = { VK_NUMPAD8, 0x48, 0 },
++    [0x39] = { VK_NUMPAD9, 0x49, 0 },
++    [0x3a] = { VK_ADD, 0x4e, 0 },
++    [0x3b] = { VK_CAPITAL, 0x3a, 0 },
++    [0x3c] = { 'A', 0x1e, 0 },
++    [0x3d] = { 'S', 0x1f, 0 },
++    [0x3e] = { 'D', 0x20, 0 },
++    [0x3f] = { 'F', 0x21, 0 },
++    [0x40] = { 'G', 0x22, 0 },
++    [0x41] = { 'H', 0x23, 0 },
++    [0x42] = { 'J', 0x24, 0 },
++    [0x43] = { 'K', 0x25, 0 },
++    [0x44] = { 'L', 0x26, 0 },
++    [0x45] = { VK_OEM_1, 0x27, 0 },
++    [0x46] = { VK_OEM_7, 0x28, 0 },
++    [0x47] = { VK_RETURN, 0x1c, 0 },
++    [0x48] = { VK_NUMPAD4, 0x4b, 0 },
++    [0x49] = { VK_NUMPAD5, 0x4c, 0 },
++    [0x4a] = { VK_NUMPAD6, 0x4d, 0 },
++    [0x4b] = { VK_LSHIFT, 0x2a, 0 },
++    [0x4c] = { 'Z', 0x2c, 0 },
++    [0x4d] = { 'X', 0x2d, 0 },
++    [0x4e] = { 'C', 0x2e, 0 },
++    [0x4f] = { 'V', 0x2f, 0 },
++    [0x50] = { 'B', 0x30, 0 },
++    [0x51] = { 'N', 0x31, 0 },
++    [0x52] = { 'M', 0x32, 0 },
++    [0x53] = { VK_OEM_COMMA, 0x33, 0 },
++    [0x54] = { VK_OEM_PERIOD, 0x34, 0 },
++    [0x55] = { VK_OEM_2, 0x35, 0 },
++    [0x56] = { VK_RSHIFT, 0x36, 0 },
++    [0x57] = { VK_UP, 0x48, 1 },
++    [0x58] = { VK_NUMPAD1, 0x4f, 0 },
++    [0x59] = { VK_NUMPAD2, 0x50, 0 },
++    [0x5a] = { VK_NUMPAD3, 0x51, 0 },
++    [0x5b] = { VK_RETURN, 0x1c, 1 },
++    [0x5c] = { VK_LCONTROL, 0x1d, 0 },
++    [0x5d] = { VK_LMENU, 0x38, 0 },
++    [0x5e] = { VK_SPACE, 0x39, 0 },
++    [0x5f] = { VK_RMENU, 0x38, 1 },
++    [0x60] = { VK_RCONTROL, 0x1d, 1 },
++    [0x61] = { VK_LEFT, 0x4b, 1 },
++    [0x62] = { VK_DOWN, 0x50, 1 },
++    [0x63] = { VK_RIGHT, 0x4d, 1 },
++    [0x64] = { VK_NUMPAD0, 0x52, 0 },
++    [0x65] = { VK_DECIMAL, 0x53, 0 },
++    [0x66] = { VK_LWIN, 0x5b, 1 },
++    [0x67] = { VK_RWIN, 0x5c, 1 },
++    [0x68] = { VK_APPS, 0x5d, 1 },
++    [0x69] = { VK_OEM_102, 0x56, 0 },
++    [0x7e] = { VK_SNAPSHOT, 0x54, 0 },
++    [0x7f] = { VK_CANCEL, 0x46, 1 },
++};
++
++/* Haiku key codes are kAt1 and kEvdev84 in src/kanso/libs/hw/KeyMap.cpp.
++ * Linux KEY 1..83 are the PC set-1 scan codes. The extended keys use the
++ * E0 scan. 0x7e and 0x7f are the Alt rewrites of Print and Pause.
++ * A letter stays a letter. Wine's layout applies Shift.
++ */
++static uint32_t modifier_bit(int code)
++{
++    switch (code) {
++    case 0x4b: return 0x00000100; /* left shift */
++    case 0x56: return 0x00000200; /* right shift */
++    case 0x5d: return 0x00000400; /* left alt, the command key */
++    case 0x5f: return 0x00000800; /* right alt */
++    case 0x5c: return 0x00001000; /* left control */
++    case 0x60: return 0x00002000; /* right control */
++    case 0x66: return 0x00004000; /* left window, the option key */
++    case 0x67: return 0x00008000; /* right window */
++    case 0x68: return 0x00000080; /* menu */
++    default: return 0;
++    }
++}
++
++static uint32_t side_bits(uint32_t mods)
++{
++    /* A message that only carries the combined bit still means a key. */
++    if ((mods & 0x00000001) && !(mods & 0x00000300))
++        mods |= 0x00000100;
++    if ((mods & 0x00000002) && !(mods & 0x00000c00))
++        mods |= 0x00000400;
++    if ((mods & 0x00000004) && !(mods & 0x00003000))
++        mods |= 0x00001000;
++    if ((mods & 0x00000040) && !(mods & 0x0000c000))
++        mods |= 0x00004000;
++    return mods & 0x0000ff80;
++}
++
++static uint32_t g_held_mods;
++
++static void send_mapped(int code, int down)
++{
++    const struct kanso_key *key;
++    INPUT input;
++    DWORD flags = 0;
++
++    if (code < 0 || code >= 128)
++        return;
++    key = &kanso_keys[code];
++    if (!key->vk)
++        return;
++    memset(&input, 0, sizeof(input));
++    input.type = INPUT_KEYBOARD;
++    input.ki.wVk = key->vk;
++    input.ki.wScan = key->scan;
++    /* Wine looks the scan up in the layout when KEYEVENTF_SCANCODE is set.
++     * Its queue then forces a shift to the left unless EXTENDED is set,
++     * and that flag is folded into the scan before the lookup, which misses
++     * right shift at 0x36. Right shift is sent as a VK.
++     */
++    if (key->vk == VK_LSHIFT || key->vk == VK_RSHIFT) {
++        if (key->vk == VK_RSHIFT)
++            flags |= KEYEVENTF_EXTENDEDKEY;
++    } else {
++        flags |= KEYEVENTF_SCANCODE;
++        if (key->extended)
++            flags |= KEYEVENTF_EXTENDEDKEY;
++    }
++    if (!down)
++        flags |= KEYEVENTF_KEYUP;
++    input.ki.dwFlags = flags;
++    NtUserSendHardwareInput(0, 0, &input, 0);
++}
++
++static void sync_modifiers(uint32_t mods, int except_code)
++{
++    static const int codes[] = {
++        0x4b, 0x56, 0x5d, 0x5f, 0x5c, 0x60, 0x66, 0x67, 0x68
++    };
++    uint32_t except = modifier_bit(except_code);
++    uint32_t want = side_bits(mods);
++    uint32_t have = g_held_mods;
++    int pass;
++    int i;
++
++    for (pass = 0; pass < 2; pass++) {
++        for (i = 0; i < (int)(sizeof(codes) / sizeof(codes[0])); i++) {
++            uint32_t bit = modifier_bit(codes[i]);
++            int want_down = (want & bit) != 0;
++            int have_down = (have & bit) != 0;
++
++            if (bit & except)
++                continue;
++            if (want_down == have_down)
++                continue;
++            if (pass == 0 && want_down)
++                continue;
++            if (pass == 1 && !want_down)
++                continue;
++            send_mapped(codes[i], want_down);
++        }
++    }
++    g_held_mods = (have & except) | (want & ~except);
++}
++
++static void handle_key(int code, int down, uint32_t mods)
++{
++    uint32_t bit;
++
++    sync_modifiers(mods, code);
++    send_mapped(code, down);
++    bit = modifier_bit(code);
++    if (!bit)
++        return;
++    if (down)
++        g_held_mods |= bit;
++    else
++        g_held_mods &= ~bit;
++}
++
++static int scale_coord(int value, int origin, int span)
++{
++    int local;
++
++    if (span < 1)
++        return 0;
++    local = value - origin;
++    if (local < 0)
++        local = 0;
++    if (local >= span)
++        local = span - 1;
++    return (local << 16) / span;
++}
++
++static void send_mouse(HWND hwnd, int x, int y, DWORD flags, DWORD data)
++{
++    INPUT input;
++
++    memset(&input, 0, sizeof(input));
++    input.type = INPUT_MOUSE;
++    input.mi.dx = scale_coord(x, screen_x, screen_w);
++    input.mi.dy = scale_coord(y, screen_y, screen_h);
++    input.mi.mouseData = data;
++    input.mi.dwFlags = flags | MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
++    NtUserSendHardwareInput(hwnd, 0, &input, 0);
++}
++
++static DWORD button_flag(int mask, int down)
++{
++    /* Be button masks: primary 1, secondary 2, tertiary 4. */
++    if (mask == 1)
++        return down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;
++    if (mask == 2)
++        return down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP;
++    if (mask == 4)
++        return down ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP;
++    return 0;
++}
++
++static BOOL KANSO_ProcessEvents(DWORD mask)
++{
++    struct kanso_event event;
++
++    (void)mask;
++    register_event_fd();
++    while (kanso_view_poll(&event)) {
++        HWND hwnd = (HWND)(uintptr_t)event.hwnd;
++        DWORD flag;
++
++        switch (event.kind) {
++        case KANSO_EV_MOUSE:
++            send_mouse(hwnd, event.x, event.y, 0, 0);
++            break;
++        case KANSO_EV_BUTTON:
++            flag = button_flag(event.code, event.down);
++            if (flag)
++                send_mouse(hwnd, event.x, event.y, flag, 0);
++            break;
++        case KANSO_EV_WHEEL:
++            send_mouse(hwnd, event.x, event.y, MOUSEEVENTF_WHEEL, (DWORD)(event.code * 120));
++            break;
++        case KANSO_EV_KEY:
++            handle_key(event.code, event.down, event.pad);
++            break;
++        case KANSO_EV_CLOSE:
++            NtUserPostMessage(hwnd, WM_CLOSE, 0, 0);
++            break;
++        }
++    }
++    return TRUE;
++}
++
++static const struct user_driver_funcs kanso_drv_funcs =
++{
++    .pUpdateDisplayDevices = KANSO_UpdateDisplayDevices,
++    .pCreateWindow = KANSO_CreateWindow,
++    .pDestroyWindow = KANSO_DestroyWindow,
++    .pProcessEvents = KANSO_ProcessEvents,
++    .pShowWindow = KANSO_ShowWindow,
++    .pSetWindowText = KANSO_SetWindowText,
++    .pWindowPosChanging = KANSO_WindowPosChanging,
++    .pCreateWindowSurface = KANSO_CreateWindowSurface,
++    .pWindowPosChanged = KANSO_WindowPosChanged,
++};
++
++static NTSTATUS kanso_unix_init(void *arg)
++{
++    (void)arg;
++    kanso_view_init();
++    register_event_fd();
++    __wine_set_user_driver(&kanso_drv_funcs, WINE_GDI_DRIVER_VERSION);
++    return STATUS_SUCCESS;
++}
++
++const unixlib_entry_t __wine_unix_call_funcs[] =
++{
++    kanso_unix_init,
++};
+diff --git a/dlls/winekanso.drv/kanso_view.h b/dlls/winekanso.drv/kanso_view.h
+new file mode 100644
+--- /dev/null
++++ b/dlls/winekanso.drv/kanso_view.h
+@@ -0,0 +1,58 @@
++/*
++ * Kanso window driver for Wine. The view side talks to the kit.
++ * The Wine side is driver.c. Events cross in one pipe write.
++ * LGPL-2.1-or-later, the same license as Wine.
++ */
++#ifndef KANSO_VIEW_H
++#define KANSO_VIEW_H
++
++#include <stdint.h>
++
++enum
++{
++    KANSO_EV_MOUSE = 1,
++    KANSO_EV_BUTTON,
++    KANSO_EV_WHEEL,
++    KANSO_EV_KEY,
++    KANSO_EV_CLOSE
++};
++
++/* 32 bytes, under PIPE_BUF, so one write is atomic.
++ * code is a button mask, a wheel notch count, or a Haiku key code.
++ * pad is the modifier mask for a key and zero for the other events.
++ */
++struct kanso_event
++{
++    uint32_t kind;
++    int32_t x;
++    int32_t y;
++    int32_t code;
++    int32_t down;
++    uint32_t pad;
++    uint64_t hwnd;
++};
++
++#ifdef __cplusplus
++static_assert(sizeof(struct kanso_event) == 32, "kanso_event pipe size");
++extern "C" {
++#else
++_Static_assert(sizeof(struct kanso_event) == 32, "kanso_event pipe size");
++#endif
++
++void kanso_view_init(void);
++void kanso_view_screen(int *x, int *y, int *width, int *height);
++int kanso_view_event_fd(void);
++void *kanso_view_create(uint64_t hwnd, int x, int y, int width, int height);
++void kanso_view_destroy(void *win);
++void kanso_view_show(void *win, int show);
++void kanso_view_title(void *win, const char *title);
++void kanso_view_move(void *win, int x, int y, int width, int height);
++void kanso_view_flush(void *win, int width, int height, const void *bits, int pitch,
++                      int left, int top, int right, int bottom, int top_down, int force_alpha);
++int kanso_view_poll(struct kanso_event *event);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif
+diff --git a/dlls/winekanso.drv/window.cpp b/dlls/winekanso.drv/window.cpp
+new file mode 100644
+--- /dev/null
++++ b/dlls/winekanso.drv/window.cpp
+@@ -0,0 +1,488 @@
++/*
++ * Kanso window driver for Wine. One borderless BWindow and one BView
++ * per top-level window. The view copies Wine's bitmap and posts input
++ * through a pipe. This file does not call into Wine.
++ * LGPL-2.1-or-later, the same license as Wine.
++ */
++#ifndef _GNU_SOURCE
++#define _GNU_SOURCE
++#endif
++
++#include "kanso_view.h"
++
++#include <Application.h>
++#include <Bitmap.h>
++#include <Screen.h>
++#include <View.h>
++#include <Window.h>
++
++#include <errno.h>
++#include <fcntl.h>
++#include <new>
++#include <pthread.h>
++#include <string.h>
++#include <unistd.h>
++
++static int g_pipe[2] = {-1, -1};
++static pthread_mutex_t g_ready_lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t g_ready_cond = PTHREAD_COND_INITIALIZER;
++static int g_ready;
++
++static int g_screen_x;
++static int g_screen_y;
++static int g_screen_w = 1920;
++static int g_screen_h = 1080;
++
++static void post_event(const struct kanso_event *event)
++{
++    if (g_pipe[1] < 0)
++        return;
++    /* One struct, smaller than PIPE_BUF. A short write is a full pipe. */
++    if (write(g_pipe[1], event, sizeof(*event)) != (ssize_t)sizeof(*event))
++        return;
++}
++
++static int wait_ready(void)
++{
++    int ready;
++
++    pthread_mutex_lock(&g_ready_lock);
++    while (g_ready == 0)
++        pthread_cond_wait(&g_ready_cond, &g_ready_lock);
++    ready = g_ready;
++    pthread_mutex_unlock(&g_ready_lock);
++    return ready > 0;
++}
++
++class KansoView : public BView
++{
++public:
++    KansoView(BRect frame, uint64_t hwnd)
++        : BView(frame, "wine", B_FOLLOW_ALL, B_WILL_DRAW),
++          fBitmap(NULL),
++          fHwnd(hwnd),
++          fButtons(0),
++          fX(0),
++          fY(0)
++    {
++    }
++
++    ~KansoView()
++    {
++        delete fBitmap;
++    }
++
++    void AttachedToWindow()
++    {
++        BView::AttachedToWindow();
++        MakeFocus(true);
++    }
++
++    void Draw(BRect updateRect)
++    {
++        if (fBitmap)
++            DrawBitmap(fBitmap, Bounds());
++        else {
++            SetHighColor(255, 255, 255);
++            FillRect(updateRect);
++        }
++    }
++
++    void MouseDown(BPoint where)
++    {
++        note_pointer(where, 1);
++    }
++
++    void MouseUp(BPoint where)
++    {
++        note_pointer(where, 1);
++    }
++
++    void MouseMoved(BPoint where, uint32 code, const BMessage *drag)
++    {
++        (void)code;
++        (void)drag;
++        note_pointer(where, 0);
++    }
++
++    void TakeKey(const BMessage *message, int down)
++    {
++        struct kanso_event event;
++        int32 key = 0;
++        int32 mods = 0;
++
++        if (!message || message->FindInt32("key", &key) != B_OK)
++            return;
++        if (key < 1 || key > 127)
++            return;
++        message->FindInt32("modifiers", &mods);
++        memset(&event, 0, sizeof(event));
++        event.kind = KANSO_EV_KEY;
++        event.code = key;
++        event.down = down ? 1 : 0;
++        event.pad = (uint32_t)mods;
++        event.x = fX;
++        event.y = fY;
++        event.hwnd = fHwnd;
++        post_event(&event);
++    }
++
++    void MessageReceived(BMessage *message)
++    {
++        float delta;
++
++        if (message->what == B_MOUSE_WHEEL_CHANGED) {
++            if (message->FindFloat("be:wheel_delta_y", &delta) == B_OK && delta != 0)
++                post_wheel(delta);
++            return;
++        }
++        BView::MessageReceived(message);
++    }
++
++    void Flush(int width, int height, const void *bits, int pitch,
++               int left, int top, int right, int bottom, int top_down, int force_alpha)
++    {
++        BRect bounds;
++        uint8_t *dest;
++        const uint8_t *src;
++        int32 dest_pitch;
++        int y;
++
++        if (!bits || width < 1 || height < 1 || pitch < 1)
++            return;
++        if (!LockLooper())
++            return;
++
++        bounds.Set(0, 0, width - 1, height - 1);
++        if (!fBitmap || fBitmap->Bounds() != bounds) {
++            delete fBitmap;
++            fBitmap = new (std::nothrow) BBitmap(bounds, B_RGB32);
++        }
++        if (!fBitmap || fBitmap->LockBits() != B_OK) {
++            UnlockLooper();
++            return;
++        }
++
++        if (left < 0)
++            left = 0;
++        if (top < 0)
++            top = 0;
++        if (right > width)
++            right = width;
++        if (bottom > height)
++            bottom = height;
++
++        dest = (uint8_t *)fBitmap->Bits();
++        dest_pitch = fBitmap->BytesPerRow();
++        src = (const uint8_t *)bits;
++        for (y = top; y < bottom; y++) {
++            const uint8_t *row;
++            uint32_t *out;
++            const uint32_t *in;
++            int x;
++            int src_y = top_down ? y : (height - 1 - y);
++
++            row = src + (size_t)src_y * (size_t)pitch;
++            out = (uint32_t *)(dest + (size_t)y * (size_t)dest_pitch);
++            in = (const uint32_t *)row;
++            if (!force_alpha) {
++                memcpy(out + left, in + left, (size_t)(right - left) * 4);
++                continue;
++            }
++            for (x = left; x < right; x++)
++                out[x] = in[x] | 0xff000000;
++        }
++        fBitmap->UnlockBits();
++        Invalidate();
++        UnlockLooper();
++    }
++
++private:
++    void screen_point(BPoint where, int *x, int *y)
++    {
++        BPoint screen = ConvertToScreen(where);
++        *x = (int)screen.x;
++        *y = (int)screen.y;
++        fX = *x;
++        fY = *y;
++    }
++
++    void note_pointer(BPoint where, int buttons_matter)
++    {
++        struct kanso_event event;
++        int32 buttons = fButtons;
++        int x;
++        int y;
++        int changed;
++        int mask;
++
++        screen_point(where, &x, &y);
++        if (Window() && Window()->CurrentMessage())
++            Window()->CurrentMessage()->FindInt32("buttons", &buttons);
++
++        memset(&event, 0, sizeof(event));
++        event.kind = KANSO_EV_MOUSE;
++        event.x = x;
++        event.y = y;
++        event.hwnd = fHwnd;
++        post_event(&event);
++
++        if (!buttons_matter && buttons == fButtons)
++            return;
++        changed = buttons ^ fButtons;
++        for (mask = B_PRIMARY_MOUSE_BUTTON; mask <= B_TERTIARY_MOUSE_BUTTON; mask <<= 1) {
++            if (!(changed & mask))
++                continue;
++            event.kind = KANSO_EV_BUTTON;
++            event.code = mask;
++            event.down = (buttons & mask) ? 1 : 0;
++            post_event(&event);
++        }
++        fButtons = buttons;
++    }
++
++    void post_wheel(float delta)
++    {
++        struct kanso_event event;
++        int notches = (int)delta;
++
++        if (notches == 0)
++            notches = delta > 0 ? 1 : -1;
++        memset(&event, 0, sizeof(event));
++        event.kind = KANSO_EV_WHEEL;
++        event.code = notches;
++        event.x = fX;
++        event.y = fY;
++        event.hwnd = fHwnd;
++        post_event(&event);
++    }
++
++    BBitmap *fBitmap;
++    uint64_t fHwnd;
++    int32 fButtons;
++    int fX;
++    int fY;
++};
++
++class KansoWindow : public BWindow
++{
++public:
++    KansoWindow(BRect frame, uint64_t hwnd)
++        : BWindow(frame, "Wine", B_NO_BORDER_WINDOW_LOOK, B_NORMAL_WINDOW_FEEL,
++                  B_NOT_RESIZABLE | B_NOT_ZOOMABLE | B_NOT_MINIMIZABLE |
++                  B_NOT_CLOSABLE | B_WILL_ACCEPT_FIRST_CLICK),
++          fView(NULL),
++          fHwnd(hwnd)
++    {
++        fView = new (std::nothrow) KansoView(Bounds(), hwnd);
++        if (fView) {
++            AddChild(fView);
++            fView->MakeFocus(true);
++        }
++    }
++
++    bool QuitRequested()
++    {
++        struct kanso_event event;
++
++        memset(&event, 0, sizeof(event));
++        event.kind = KANSO_EV_CLOSE;
++        event.hwnd = fHwnd;
++        post_event(&event);
++        return false;
++    }
++
++    void DispatchMessage(BMessage *message, BHandler *handler)
++    {
++        uint32 what;
++
++        if (!message) {
++            BWindow::DispatchMessage(message, handler);
++            return;
++        }
++        what = message->what;
++        /* Alt is the command key. The kit consumes those shortcuts,
++         * including Alt+Q, before the focus view sees the key.
++         * Shift and the arrows also arrive as unmapped keys, with the
++         * Haiku key code on the message rather than in the byte string.
++         */
++        if (what == B_KEY_DOWN || what == B_KEY_UP
++            || what == B_UNMAPPED_KEY_DOWN || what == B_UNMAPPED_KEY_UP) {
++            if (fView)
++                fView->TakeKey(message, what == B_KEY_DOWN || what == B_UNMAPPED_KEY_DOWN);
++            return;
++        }
++        BWindow::DispatchMessage(message, handler);
++    }
++
++    KansoView *View()
++    {
++        return fView;
++    }
++
++private:
++    KansoView *fView;
++    uint64_t fHwnd;
++};
++
++/* Run() spawns a kit thread and returns. Loop() is the application on this pthread. */
++static void *app_thread(void *unused)
++{
++    (void)unused;
++    be_app->Lock();
++    pthread_mutex_lock(&g_ready_lock);
++    g_ready = 1;
++    pthread_cond_broadcast(&g_ready_cond);
++    pthread_mutex_unlock(&g_ready_lock);
++    be_app->Loop();
++    return NULL;
++}
++
++extern "C" void kanso_view_init(void)
++{
++    pthread_t thread;
++
++    if (g_ready != 0 || be_app)
++        return;
++    if (pipe2(g_pipe, O_CLOEXEC | O_NONBLOCK) != 0) {
++        g_pipe[0] = -1;
++        g_pipe[1] = -1;
++    }
++    new (std::nothrow) BApplication("application/x-vnd.Kanso-Wine");
++    if (!be_app) {
++        pthread_mutex_lock(&g_ready_lock);
++        g_ready = -1;
++        pthread_cond_broadcast(&g_ready_cond);
++        pthread_mutex_unlock(&g_ready_lock);
++        return;
++    }
++    /* The constructor holds the lock. The application thread takes it. */
++    be_app->Unlock();
++    if (pthread_create(&thread, NULL, app_thread, NULL) != 0) {
++        pthread_mutex_lock(&g_ready_lock);
++        g_ready = -1;
++        pthread_cond_broadcast(&g_ready_cond);
++        pthread_mutex_unlock(&g_ready_lock);
++        return;
++    }
++    pthread_detach(thread);
++}
++
++extern "C" void kanso_view_screen(int *x, int *y, int *width, int *height)
++{
++    if (wait_ready()) {
++        BScreen screen;
++
++        if (screen.IsValid()) {
++            BRect frame = screen.Frame();
++            int w = (int)frame.Width() + 1;
++            int h = (int)frame.Height() + 1;
++
++            if (w > 1 && h > 1) {
++                g_screen_x = (int)frame.left;
++                g_screen_y = (int)frame.top;
++                g_screen_w = w;
++                g_screen_h = h;
++            }
++        }
++    }
++    if (x)
++        *x = g_screen_x;
++    if (y)
++        *y = g_screen_y;
++    if (width)
++        *width = g_screen_w;
++    if (height)
++        *height = g_screen_h;
++}
++
++extern "C" int kanso_view_event_fd(void)
++{
++    return g_pipe[0];
++}
++
++extern "C" void *kanso_view_create(uint64_t hwnd, int x, int y, int width, int height)
++{
++    BRect frame;
++
++    if (!wait_ready())
++        return NULL;
++    if (width < 1)
++        width = 1;
++    if (height < 1)
++        height = 1;
++    /* BRect is inclusive, so the pixel count is width, not width + 1. */
++    frame.Set(x, y, x + width - 1, y + height - 1);
++    return new (std::nothrow) KansoWindow(frame, hwnd);
++}
++
++extern "C" void kanso_view_destroy(void *handle)
++{
++    KansoWindow *win = (KansoWindow *)handle;
++
++    if (!win)
++        return;
++    if (!win->Lock())
++        return;
++    win->Quit();
++}
++
++extern "C" void kanso_view_show(void *handle, int show)
++{
++    KansoWindow *win = (KansoWindow *)handle;
++
++    if (!win)
++        return;
++    if (show) {
++        if (win->IsHidden())
++            win->Show();
++    } else if (!win->IsHidden()) {
++        win->Hide();
++    }
++}
++
++extern "C" void kanso_view_title(void *handle, const char *title)
++{
++    KansoWindow *win = (KansoWindow *)handle;
++
++    if (!win)
++        return;
++    if (!title || !title[0])
++        title = "Wine";
++    win->SetTitle(title);
++}
++
++extern "C" void kanso_view_move(void *handle, int x, int y, int width, int height)
++{
++    KansoWindow *win = (KansoWindow *)handle;
++
++    if (!win)
++        return;
++    if (width < 1)
++        width = 1;
++    if (height < 1)
++        height = 1;
++    win->MoveTo((float)x, (float)y);
++    /* ResizeTo sets right = left + argument. Pass the inclusive span. */
++    win->ResizeTo((float)(width - 1), (float)(height - 1));
++}
++
++extern "C" void kanso_view_flush(void *handle, int width, int height, const void *bits, int pitch,
++                                 int left, int top, int right, int bottom, int top_down, int force_alpha)
++{
++    KansoWindow *win = (KansoWindow *)handle;
++
++    if (!win || !win->View())
++        return;
++    win->View()->Flush(width, height, bits, pitch, left, top, right, bottom, top_down, force_alpha);
++}
++
++extern "C" int kanso_view_poll(struct kanso_event *event)
++{
++    ssize_t got;
++
++    if (!event || g_pipe[0] < 0)
++        return 0;
++    got = read(g_pipe[0], event, sizeof(*event));
++    return got == (ssize_t)sizeof(*event);
++}
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -440,9 +440,8 @@
+     }
+     else
+     {
+-        if (!home_dir) fatal_error( "could not determine your home directory\n" );
+-        if (home_dir[0] != '/') fatal_error( "the home directory %s is not an absolute path\n", home_dir );
+-        config_dir = build_path( home_dir, ".wine" );
++        /* Jail prefix. An absolute WINEPREFIX still wins. */
++        config_dir = strdup( "/root/prefix" );
+     }
+ }
+ 
+@@ -579,6 +578,8 @@
+     if (build_dir)
+         return build_path_and_exec( pid, build_dir, "server/wineserver", argv );
+ 
++    /* /usr/bin is noexec in the jail. The server is installed next to ntdll. */
++    if (dll_dir && !build_path_and_exec( pid, dll_dir, "wineserver", argv )) return 0;
+     if (!build_path_and_exec( pid, bin_dir, "wineserver", argv )) return 0;
+     if ((path = getenv( "WINESERVER" )) && !build_path_and_exec( pid, "", path, argv )) return 0;
+ 
+diff --git a/dlls/ntdll/unix/server.c b/dlls/ntdll/unix/server.c
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -1350,8 +1350,13 @@
+     if (!mkdir( "dosdevices", 0777 ))
+     {
+         mkdir( "drive_c", 0777 );
++        /* C: is drive_c inside /root/prefix. The registry sits beside it.
++           D: Documents, E: Desktop, F: Downloads, S: shared. No Z: drive. */
+         symlink( "../drive_c", "dosdevices/c:" );
+-        symlink( "/", "dosdevices/z:" );
++        symlink( "/root/Documents", "dosdevices/d:" );
++        symlink( "/root/Desktop", "dosdevices/e:" );
++        symlink( "/root/Downloads", "dosdevices/f:" );
++        symlink( "/root/Shared", "dosdevices/s:" );
+     }
+     else if (errno != EEXIST) fatal_perror( "cannot create %s/dosdevices", config_dir );
+ 
+diff --git a/dlls/mountmgr.sys/unixlib.c b/dlls/mountmgr.sys/unixlib.c
+--- a/dlls/mountmgr.sys/unixlib.c
++++ b/dlls/mountmgr.sys/unixlib.c
+@@ -95,7 +95,7 @@
+     if (prefix)
+         asprintf( &path, "%s/dosdevices/%s", prefix, dev );
+     else
+-        asprintf( &path, "%s/.wine/dosdevices/%s", getenv( "HOME" ), dev );
++        asprintf( &path, "/root/prefix/dosdevices/%s", dev );
+ 
+     return path;
+ }
+diff --git a/dlls/shell32/shellpath.c b/dlls/shell32/shellpath.c
+--- a/dlls/shell32/shellpath.c
++++ b/dlls/shell32/shellpath.c
+@@ -2223,6 +2223,21 @@
+     if (!pszPath)
+         return E_INVALIDARG;
+ 
++    /* Documents, Desktop, and Downloads are drives, not prefix folders. */
++    switch (folder)
++    {
++    case CSIDL_PERSONAL:
++        lstrcpyW( pszPath, L"D:\\" );
++        return S_OK;
++    case CSIDL_DESKTOP:
++    case CSIDL_DESKTOPDIRECTORY:
++        lstrcpyW( pszPath, L"E:\\" );
++        return S_OK;
++    case CSIDL_DOWNLOADS:
++        lstrcpyW( pszPath, L"F:\\" );
++        return S_OK;
++    }
++
+     if (!is_win64)
+     {
+         BOOL is_wow64;
+@@ -2815,12 +2830,6 @@
+     DWORD folder = nFolder & CSIDL_FOLDER_MASK;
+ 
+     switch (folder) {
+-        case CSIDL_PERSONAL:
+-            create_link( path, "XDG_DOCUMENTS_DIR", "$HOME/Documents" );
+-            break;
+-        case CSIDL_DESKTOPDIRECTORY:
+-            create_link( path, "XDG_DESKTOP_DIR", "$HOME/Desktop" );
+-            break;
+         case CSIDL_MYPICTURES:
+             create_link( path, "XDG_PICTURES_DIR", "$HOME/Pictures" );
+             break;
+@@ -2830,9 +2839,6 @@
+         case CSIDL_MYMUSIC:
+             create_link( path, "XDG_MUSIC_DIR", "$HOME/Music" );
+             break;
+-        case CSIDL_DOWNLOADS:
+-            create_link( path, "XDG_DOWNLOAD_DIR", "$HOME/Downloads" );
+-            break;
+         case CSIDL_TEMPLATES:
+             create_link( path, "XDG_TEMPLATES_DIR", "$HOME/Templates" );
+             break;
+diff --git a/server/request.c b/server/request.c
+--- a/server/request.c
++++ b/server/request.c
+@@ -23,9 +23,6 @@
+ #include <assert.h>
+ #include <errno.h>
+ #include <fcntl.h>
+-#ifdef HAVE_PWD_H
+-#include <pwd.h>
+-#endif
+ #include <signal.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -612,18 +609,8 @@
+     }
+     else
+     {
+-        const char *home = getenv( "HOME" );
+-        if (!home)
+-        {
+-            struct passwd *pwd = getpwuid( getuid() );
+-            if (pwd) home = pwd->pw_dir;
+-        }
+-        if (!home) fatal_error( "could not determine your home directory\n" );
+-        if (home[0] != '/') fatal_error( "your home directory %s is not an absolute path\n", home );
+-        if (!(config_dir = malloc( strlen(home) + sizeof("/.wine") ))) fatal_error( "out of memory\n" );
+-        strcpy( config_dir, home );
+-        for (p = config_dir + strlen(config_dir); p > config_dir; p--) if (p[-1] != '/') break;
+-        strcpy( p, "/.wine" );
++        /* Same default as ntdll. ntdll does not publish WINEPREFIX. */
++        if (!(config_dir = strdup( "/root/prefix" ))) fatal_error( "out of memory\n" );
+     }
+ 
+     if (chdir( config_dir ) == -1)
