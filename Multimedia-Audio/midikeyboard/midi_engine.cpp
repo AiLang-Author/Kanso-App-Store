@@ -70,8 +70,7 @@ engine::~engine()
 	m_input->Release();
 
 	send_data(m_inv_thread, 0, 0, 0);
-	suspend_thread(m_inv_thread);
-	resume_thread(m_inv_thread);
+	release_sem(m_inv_sem);
 	wait_for_thread(m_inv_thread, 0);
 
 	delete_sem(m_inv_sem);

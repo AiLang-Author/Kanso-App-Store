@@ -4,7 +4,7 @@
 
 resource app_signature "application/x-vnd.haikuinsider-attrify";
 
-resource app_flags B_SINGLE_LAUNCH | B_ARGV_ONLY;
+resource app_flags B_SINGLE_LAUNCH;
 
 resource app_version {
 	major  = 1,
