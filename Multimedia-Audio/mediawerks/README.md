@@ -37,7 +37,7 @@ Ardour 9.11.0 without its GTK GUI: no `gtk2_ardour`, bundled GTK (`libs/tk`), ca
 
 Ardour is GNU GPL v2; the text is `engine/COPYING`.
 
-This folder was the separate MediaWerks repository until it moved here. The code equals that repository's `main` at `af7a9ba`.
+This folder is the home of MediaWerks. It has everything from the former MediaWerks repository up to its `main` at `9945914`.
 
 ## Build
 
