@@ -112,14 +112,14 @@ void myLogfile::Open(void) {
 // Die Funktion lädt das Logfile komplett in den Speicher
 STAT_WERTE *	myLogfile::LoadToRam(void) {
 
-	off_t size;
+	off_t size = 0;
 	
 	Open();
 	logfile.GetSize(&size);
 	if (size > 0) {
 		mem = (STAT_WERTE *) malloc(size);
 		anzahl = size / sizeof(STAT_WERTE);
-		if (mem != NULL) logfile.Read(mem, size);
+		if (mem != NULL) logfile.Read(mem, size); else anzahl = -1;
 	} else anzahl = -1;
 	logfile.Unset();				// Datei wieder schließen
 	return(mem);
