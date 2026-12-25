@@ -526,41 +526,10 @@ NiueWindow::LoadDir(entry_ref dirref)
 entry_ref
 NiueWindow::SaveProject(const char *dest, const char *name)
 {
-	// first get the resource from our binary
+	// Kanso: the skeleton project is a folder of the package, not a zip resource.
 	entry_ref exitref;
-	app_info myinfo;
-	size_t length;
-	const void *data;
-	FILE *output_file;
-	BString temppath;
-	temppath << dest << "/niue_temp.zip";
-	
-	be_app->GetAppInfo(&myinfo);
-	BFile fill(&myinfo.ref,B_READ_ONLY);
-	BResources *bres = new BResources(&fill);
-	
-	if (!(bres->HasResource('SKEL', 9)))
-	{
-		(new BAlert("Niue", "Can't find the resource", "Ok", 0, 0, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
-		return exitref;
-	}	
-	
-	data = bres->LoadResource('SKEL', 9, &length);
-	if (data)
-	{
-		output_file = fopen(temppath.String(), "wb");
-		if (fwrite(data, 1, length, output_file) != length)
-		{
-			(new BAlert("Niue", "There were errors while trying to fetch the skeleton project.", "Ok", 0, 0, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
-			return exitref;
-		}
-		fclose(output_file);
-	}
-	
-	//now unzip and rename it
-	//unzip -n niue_temp; mv Skeleton name; rm niue_temp.zip 
 	BString sysstring;
-	sysstring << "cd " << dest << "; unzip -n niue_temp; mv Skeleton " << name << "; rm niue_temp.zip";
+	sysstring << "cp -r /usr/share/kanso/Niue/Skeleton '" << dest << "/" << name << "'";
 	
 	if (system(sysstring.String()) != 0)
 	{

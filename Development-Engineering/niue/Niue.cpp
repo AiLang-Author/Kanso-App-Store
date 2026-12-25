@@ -393,42 +393,12 @@ NiueApplication::CheckPrefs()
 	BEntry docs(prefspath.Path(), false);
 	if(!docs.Exists() || latest == false)
 	{
-		//create dir
-		BDirectory dir;
-		dir.CreateDirectory(prefspath.Path(), &dir);
-		
-		//fill
-		app_info myinfo;
-		size_t length;
-		const void *data;
-		FILE *output_file;
-		BString temppath;
-		temppath << prefspath.Path() << "/niue_docs_temp.zip";
-		
-		be_app->GetAppInfo(&myinfo);
-		BFile fill(&myinfo.ref, B_READ_ONLY);
-		BResources *bres = new BResources(&fill);
-		if(!(bres->HasResource('DOCS', 8)))
-		{
-			(new BAlert("Niue", "Can't find the documentation resources", "Ok", 0, 0, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
-		}	
-		
-		data = bres->LoadResource('DOCS', 8, &length);
-		if(data)
-		{
-			output_file = fopen(temppath.String(), "wb");
-			if(fwrite(data, 1, length, output_file) != length)
-			{
-				(new BAlert("Niue", "There were errors while trying to fetch the documentation.", "Ok", 0, 0, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
-			}
-			fclose(output_file);
-		}
-		
+		// Kanso: the documentation is a folder of the package, not a zip resource.
 		BString sysstring;
-		sysstring << "cd " << prefspath.Path() << "; unzip -o niue_docs_temp; rm niue_docs_temp.zip";
+		sysstring << "mkdir -p '" << prefspath.Path() << "' && cp -r /usr/share/kanso/Niue/Documentation/. '" << prefspath.Path() << "'";
 		if (system(sysstring.String()) != 0)
 		{
-			(new BAlert("Niue", "There were errors while trying to unfold the documentation", "Ok", 0, 0, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
+			(new BAlert("Niue", "Can't copy the documentation", "Ok", 0, 0, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
 		}
 		
 	}	

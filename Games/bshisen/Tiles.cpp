@@ -1,6 +1,7 @@
 //
 // Last edited on 22/04/2014 by Pistooli
 //
+#include <stdio.h>
 #include "Tiles.h"
 #include <TranslationUtils.h>
 #include <TranslatorFormats.h> // Pistooli: inserted for PNG formats
@@ -73,7 +74,10 @@ register int i;
 //		tiles_std[i] = BTranslationUtils::GetBitmap(B_RAW_TYPE, i+1);
 
 //		Pistooli: Now code (it reads PNGs from the resource file)
-		tiles_std[i] = BTranslationUtils::GetBitmap(B_PNG_FORMAT, i+1);
+		// Kanso: the pictures are files of the package, not resources.
+		char path[64];
+		snprintf(path, sizeof(path), "/usr/share/kanso/BShisen/tiles/pic%d.png", (int)i + 1);
+		tiles_std[i] = BTranslationUtils::GetBitmap(path);
 
 		
 	}

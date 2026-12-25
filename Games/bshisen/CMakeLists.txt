@@ -1,7 +1,8 @@
 kanso_port_program(BShisen
-	PACKAGE_SECTION demos
+	PACKAGE_SECTION games
 	PACKAGE_CATEGORY Games
 	OUTPUT_NAME BShisen
+	PACKAGE_DATA tiles
 )
 # Deskbar package link: kits this port calls.
 if(TARGET BShisen)

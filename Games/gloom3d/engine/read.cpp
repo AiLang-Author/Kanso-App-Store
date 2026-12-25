@@ -58,7 +58,7 @@ void rdbuf( void *buf, unsigned size )
 // reads a 4 byte integer
 long rdlong( void )
 {
-  long buf;
+  int32 buf;	// 4 bytes in the file; long is 8 here
   fd->Read( &buf, sizeof(buf) );
   return buf;
 }

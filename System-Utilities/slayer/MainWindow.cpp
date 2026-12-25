@@ -547,7 +547,7 @@ BBitmap*
 MainWindow::ResourceVectorToBitmap(const char* resName, float iconSize)
 {
 	BResources res;
-	size_t size;
+	size_t size = 0;
 	app_info appInfo;
 
 	be_app->GetAppInfo(&appInfo);
@@ -556,7 +556,7 @@ MainWindow::ResourceVectorToBitmap(const char* resName, float iconSize)
 	BBitmap* aBmp = NULL;
 	const uint8* iconData = (const uint8*)res.LoadResource('VICN', resName, &size);
 
-	if (size > 0) {
+	if (iconData != NULL && size > 0) {
 		aBmp = new BBitmap(BRect(0, 0, iconSize, iconSize), 0, B_RGBA32);
 		status_t result = BIconUtils::GetVectorIcon(iconData, size, aBmp);
 		if (result != B_OK) {
