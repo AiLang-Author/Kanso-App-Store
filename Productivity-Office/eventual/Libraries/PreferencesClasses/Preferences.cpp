@@ -82,8 +82,14 @@ status_t		pref_PopulateAllPreferences( void )
 		utl_Deb = new DebuggerPrintout( sb.String() );
 	}
 	
-	toReturn = ReadFileWithPreferences( &preferencesFile );
-	if ( toReturn != B_OK ) {
+	/* A new file is empty. That is the first start, not an error. */
+	off_t size = 0;
+	bool isNew = ( toReturn == B_OK && preferencesFile.GetSize( &size ) == B_OK && size == 0 );
+	if ( isNew ) {
+		delete global_PreferencesMessage;
+		global_PreferencesMessage = NULL;
+	}
+	else if ( ( toReturn = ReadFileWithPreferences( &preferencesFile ) ) != B_OK ) {
 		sb.SetTo( "Did not succeed to read the preferences from the file! Error = " );
 		sb << toReturn;
 		utl_Deb = new DebuggerPrintout( sb.String() );
