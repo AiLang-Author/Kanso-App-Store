@@ -2,7 +2,7 @@
 
 MediaWerks is a native audio workstation frontend for [Ardour 9.11](https://ardour.org/) on [Kanso OS](https://github.com/AiLang-Author/Kanso-Operating-System).
 
-The binary is `ardour-ui`, and the application signature is `application/x-vnd.kanso-mediawerks`.
+The binary is `ardour-ui` (`/usr/bin/MediaWerks` once installed), and the application signature is `application/x-vnd.kanso-mediawerks`.
 
 ## What it is
 
@@ -27,6 +27,7 @@ engine-build/build-deps.sh          # build the libraries
 engine-build/build-x11.sh           # the X11 stand-in plug-in windows use
 engine-build/build-engine.sh        # build Ardour's engine
 make ENGINE_OUT=$OUT                # build MediaWerks
+./pack-kpac.sh                      # write the unsigned store package
 ```
 
 It needs the Kanso GCC 13 toolchain (`~/kanso-br`) and a Kanso OS checkout (`KANSO_OS_DIR`).
@@ -38,24 +39,6 @@ Ardour 9.11.0 without its GTK GUI: no `gtk2_ardour`, bundled GTK (`libs/tk`), ca
 Ardour is GNU GPL v2; the text is `engine/COPYING`.
 
 This folder is the home of MediaWerks. It has everything from the former MediaWerks repository up to its `main` at `9945914`.
-
-## Build
-
-On the sandbox, the Makefile defaults match the existing prefix:
-
-```
-sh build.sh
-```
-
-On another machine, point the build at an installed engine and the Kanso headers:
-
-- `PREFIX` — Ardour install prefix (`lib/ardour9`, headers, pkg-config)
-- `SRCROOT` — unpacked Ardour 9.11 source
-- `KANSO_FLAT` — Kanso flat BeAPI headers
-- `KASEN_HOST` — kasen host headers
-- `X11INC` — kanso_x11 headers
-
-`OUT` defaults to `$PREFIX/bin/ardour-ui`.
 
 Video monitoring is not wired. Stock Ardour plays a picture in time with the transport through harvid. Cutting picture in a preview window is a later editor, not this package.
 
