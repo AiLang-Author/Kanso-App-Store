@@ -1,6 +1,6 @@
 kanso_port_program(FlyingTroll
 	PACKAGE_DATA images
-    PACKAGE_SECTION demos
+    PACKAGE_SECTION development
     PACKAGE_CATEGORY Development-Engineering
 )
 # Deskbar package link: kits this port calls.

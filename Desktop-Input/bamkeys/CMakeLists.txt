@@ -1,7 +1,7 @@
 # Preflet sources include headers from shared/ by quoted name.
 # The filter is a separate input_server add-on.
 kanso_port_program(BamKeys
-    PACKAGE_SECTION system
+    PACKAGE_SECTION utilities
     PACKAGE_CATEGORY Desktop-Input
     RDEFS preflet/BamKeys.rdef
     EXCLUDE input_filter/BKFilterState.cpp

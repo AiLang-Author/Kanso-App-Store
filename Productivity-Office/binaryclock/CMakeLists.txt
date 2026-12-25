@@ -1,7 +1,7 @@
 # The screensaver is a separate add-on. The application Makefile
 # lists the four sources in Application/.
 kanso_port_program(BinaryClock
-    PACKAGE_SECTION productivity
+    PACKAGE_SECTION applets
     PACKAGE_CATEGORY Productivity-Office
 )
 # Deskbar package link: kits this port calls.

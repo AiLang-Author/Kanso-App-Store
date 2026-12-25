@@ -1,5 +1,5 @@
 kanso_port_program(GoingDown
-	PACKAGE_SECTION demos
+	PACKAGE_SECTION internet
 	PACKAGE_CATEGORY Internet-Networking
 	PACKAGE_NET yes
 	OUTPUT_NAME GoingDown

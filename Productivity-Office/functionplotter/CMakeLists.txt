@@ -1,5 +1,5 @@
 kanso_port_program(FunctionPlotter
-    PACKAGE_SECTION system
+    PACKAGE_SECTION productivity
     PACKAGE_CATEGORY Productivity-Office
 )
 # Deskbar package link: kits this port calls.

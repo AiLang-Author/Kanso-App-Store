@@ -1,5 +1,5 @@
 kanso_port_program(TrackRunner
-	PACKAGE_SECTION system
+	PACKAGE_SECTION utilities
 	PACKAGE_CATEGORY Files-Backup
 	OUTPUT_NAME TrackRunner
 )

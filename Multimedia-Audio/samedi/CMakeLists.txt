@@ -1,5 +1,5 @@
 kanso_port_program(Samedi
-	PACKAGE_SECTION productivity
+	PACKAGE_SECTION media
 	PACKAGE_CATEGORY Multimedia-Audio
 	OUTPUT_NAME Samedi
 )

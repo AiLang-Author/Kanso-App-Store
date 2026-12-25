@@ -1,6 +1,6 @@
 kanso_port_program(BeMines
 	PACKAGE_DATA themes
-	PACKAGE_SECTION demos
+	PACKAGE_SECTION games
 	PACKAGE_CATEGORY Games
 	OUTPUT_NAME BeMines
 )

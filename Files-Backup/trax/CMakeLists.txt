@@ -12,7 +12,7 @@ set(_trax_shared
 )
 
 kanso_port_program(FastTraX
-	PACKAGE_SECTION media
+	PACKAGE_SECTION utilities
 	PACKAGE_CATEGORY Files-Backup
 	OUTPUT_NAME FastTraX
 	DEFINES _GNU_SOURCE
@@ -43,7 +43,7 @@ if(TARGET FastTraX)
 endif()
 
 kanso_port_program(TraX
-	PACKAGE_SECTION media
+	PACKAGE_SECTION utilities
 	PACKAGE_CATEGORY Files-Backup
 	OUTPUT_NAME TraX
 	DEFINES _GNU_SOURCE

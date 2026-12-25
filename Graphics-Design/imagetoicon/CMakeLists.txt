@@ -1,5 +1,5 @@
 kanso_port_program(ImageToIcon
-	PACKAGE_SECTION media
+	PACKAGE_SECTION none
 	PACKAGE_CATEGORY Graphics-Design
 	OUTPUT_NAME ImageToIcon
 )

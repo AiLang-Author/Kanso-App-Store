@@ -1,5 +1,5 @@
 kanso_port_program(TAResizer
-    PACKAGE_SECTION system
+    PACKAGE_SECTION media
     PACKAGE_CATEGORY Graphics-Design
 )
 # Deskbar package link: kits this port calls.

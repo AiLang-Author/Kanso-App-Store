@@ -1,5 +1,5 @@
 kanso_port_program(JamMin
-    PACKAGE_SECTION media
+    PACKAGE_SECTION development
     PACKAGE_CATEGORY Development-Engineering
 )
 # Deskbar package link: kits this port calls.

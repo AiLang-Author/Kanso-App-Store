@@ -1,6 +1,6 @@
 # BackupQueue.cpp is a second program. SBWindow launches it by signature.
 kanso_port_program(SimpleBackup
-    PACKAGE_SECTION system
+    PACKAGE_SECTION utilities
     PACKAGE_CATEGORY Files-Backup
     RDEFS SimpleBackup.rdef
     EXCLUDE BackupQueue.cpp
@@ -13,7 +13,7 @@ if(TARGET SimpleBackup)
 endif()
 
 kanso_port_program(SimpleBackupQueue
-    PACKAGE_SECTION system
+    PACKAGE_SECTION utilities
     PACKAGE_CATEGORY Files-Backup
     OUTPUT_NAME SimpleBackupQueue
     RDEFS BackupQueue/SBQueue.rdef

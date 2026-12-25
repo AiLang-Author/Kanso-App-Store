@@ -1,5 +1,5 @@
 kanso_port_program(Microbe
-	PACKAGE_SECTION system
+	PACKAGE_SECTION development
 	PACKAGE_CATEGORY Development-Engineering
 	OUTPUT_NAME Microbe
 )

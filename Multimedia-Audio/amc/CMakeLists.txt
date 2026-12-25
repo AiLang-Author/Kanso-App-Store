@@ -1,5 +1,5 @@
 kanso_port_program(AMC
-	PACKAGE_SECTION system
+	PACKAGE_SECTION media
 	PACKAGE_CATEGORY Multimedia-Audio
 	OUTPUT_NAME AMC
 	EXCLUDE set_attr.cpp

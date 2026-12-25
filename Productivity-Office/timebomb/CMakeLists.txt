@@ -1,6 +1,6 @@
 kanso_port_program(TimeBomb
 	PACKAGE_DATA sounds
-	PACKAGE_SECTION demos
+	PACKAGE_SECTION productivity
 	PACKAGE_CATEGORY Productivity-Office
 	OUTPUT_NAME TimeBomb
 )

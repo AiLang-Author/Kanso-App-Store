@@ -1,7 +1,7 @@
 # The editor. The Pootle client (PootleGUI, shared/PootleAPI) is a second
 # program and is not built.
 kanso_port_program(CatKeysEditor
-    PACKAGE_SECTION system
+    PACKAGE_SECTION development
     PACKAGE_CATEGORY Development-Engineering
     LIBS kanso_tracker_so
     PACKAGE_MENU "CatKeys Editor"

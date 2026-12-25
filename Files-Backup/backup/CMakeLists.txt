@@ -1,5 +1,5 @@
 kanso_port_program(Backup
-    PACKAGE_SECTION system
+    PACKAGE_SECTION utilities
     PACKAGE_CATEGORY Files-Backup
 )
 # Deskbar package link: kits this port calls.

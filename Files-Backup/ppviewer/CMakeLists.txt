@@ -1,7 +1,7 @@
 # ppcrack.c is a separate program. The upstream Makefile lists
 # AboutWindow.cpp, MainWindow.cpp, and app.cpp.
 kanso_port_program(PPViewer
-    PACKAGE_SECTION media
+    PACKAGE_SECTION utilities
     PACKAGE_CATEGORY Files-Backup
     OUTPUT_NAME ppviewer
 )

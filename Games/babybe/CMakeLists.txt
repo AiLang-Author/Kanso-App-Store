@@ -1,5 +1,5 @@
 kanso_port_program(BabyBe
-	PACKAGE_SECTION system
+	PACKAGE_SECTION games
 	PACKAGE_CATEGORY Games
 	OUTPUT_NAME BabyBe
 )

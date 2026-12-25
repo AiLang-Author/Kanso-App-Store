@@ -1,6 +1,6 @@
 kanso_port_program(BeNetTris
 	PACKAGE_DATA Data
-	PACKAGE_SECTION demos
+	PACKAGE_SECTION games
 	PACKAGE_CATEGORY Games
 	PACKAGE_NET yes
 	OUTPUT_NAME BeNetTris

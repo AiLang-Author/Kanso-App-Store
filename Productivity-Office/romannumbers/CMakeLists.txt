@@ -1,5 +1,5 @@
 kanso_port_program(RomanNumbers
-	PACKAGE_SECTION demos
+	PACKAGE_SECTION productivity
 	PACKAGE_CATEGORY Productivity-Office
 	OUTPUT_NAME RomanNumbers
 )

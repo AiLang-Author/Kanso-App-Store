@@ -1,6 +1,6 @@
 kanso_port_program(BeBattle
     PACKAGE_DATA bmp
-    PACKAGE_SECTION demos
+    PACKAGE_SECTION games
     PACKAGE_CATEGORY Games
 )
 # Deskbar package link: kits this port calls.

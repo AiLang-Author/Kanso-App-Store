@@ -1,5 +1,5 @@
 kanso_port_program(BeFAR
-	PACKAGE_SECTION internet
+	PACKAGE_SECTION utilities
 	PACKAGE_CATEGORY Files-Backup
 	PACKAGE_NET yes
 	OUTPUT_NAME BeFAR

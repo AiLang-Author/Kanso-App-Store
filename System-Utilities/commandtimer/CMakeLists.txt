@@ -1,5 +1,5 @@
 kanso_port_program(CommandTimer
-    PACKAGE_SECTION system
+    PACKAGE_SECTION utilities
     PACKAGE_CATEGORY System-Utilities
 )
 # Deskbar package link: kits this port calls.

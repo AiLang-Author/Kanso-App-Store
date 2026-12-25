@@ -1,6 +1,6 @@
 kanso_port_program(FilWip
     PACKAGE_DATA Plugins
-    PACKAGE_SECTION system
+    PACKAGE_SECTION utilities
     PACKAGE_CATEGORY Files-Backup
 )
 # Deskbar package link: kits this port calls.

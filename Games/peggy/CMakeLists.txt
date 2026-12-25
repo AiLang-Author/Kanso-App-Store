@@ -1,5 +1,5 @@
 kanso_port_program(Peggy
-	PACKAGE_SECTION demos
+	PACKAGE_SECTION games
 	PACKAGE_CATEGORY Games
 	OUTPUT_NAME Peggy
 )

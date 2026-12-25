@@ -2,7 +2,7 @@
 # The older editor and the add-on tree are not the recipe build.
 kanso_port_program(BeBuilder
 	RDEFS bebuilder.rdef
-	PACKAGE_SECTION system
+	PACKAGE_SECTION development
 	PACKAGE_CATEGORY Development-Engineering
 	OUTPUT_NAME BeBuilder
 )

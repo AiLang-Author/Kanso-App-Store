@@ -1,5 +1,5 @@
 kanso_port_program(Bong
-    PACKAGE_SECTION demos
+    PACKAGE_SECTION games
     PACKAGE_CATEGORY Games
 )
 # Deskbar package link: kits this port calls.

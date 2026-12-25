@@ -1,6 +1,6 @@
 kanso_port_program(HexVexed
     PACKAGE_DATA backgrounds
-    PACKAGE_SECTION demos
+    PACKAGE_SECTION games
     PACKAGE_CATEGORY Games
 )
 # Deskbar package link: kits this port calls.

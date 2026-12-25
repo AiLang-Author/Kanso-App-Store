@@ -1,5 +1,5 @@
 kanso_port_program(BSAP
-	PACKAGE_SECTION system
+	PACKAGE_SECTION productivity
 	PACKAGE_CATEGORY Productivity-Office
 	OUTPUT_NAME BSAP
 	EXCLUDE bydpdict.cpp engine_sq2.cpp main.cpp
