@@ -106,10 +106,12 @@ that a recipe downloads is not scanned.
 
 ## Where it runs
 
-- `appstore/kpac-port.sh` runs it on the folder before building, and stops on
+A failure is a warning, not a stop (the owner, 2026-12-25).
+
+- `appstore/kpac-port.sh` runs it on the folder before building, and warns on
   a failure.
-- `appstore/kpac-sign.sh` refuses the whole batch if any package's folder
-  fails. Each package records its App Store folder and commit at pack time
+- `appstore/kpac-sign.sh` runs it on each package's folder and warns on a
+  failure. Each package records its App Store folder and commit at pack time
   (new metadata fields `origin_folder` and `origin_commit`), so signing can
   check the exact folder that was built. The Kanso OS native pack targets
   (`kpac-<name>`) write the same fields.

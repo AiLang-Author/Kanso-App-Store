@@ -6,9 +6,10 @@
 # major version (13, buildroot's and the SDK's), finds its own libraries, and needs
 # no symbol version the base system lacks. One failing package stops the
 # run, and nothing is signed. The App Store folder it was built from, at the
-# commit recorded in the package, must also pass app-folder-check.py. A
-# package that records no folder, or was built with uncommitted changes in
-# it, is refused. A package that already has a signature is
+# commit recorded in the package, is checked with app-folder-check.py too:
+# its findings are printed as a warning and do not stop the run. A package
+# that records no folder, or was built with uncommitted changes in it, is
+# refused. A package that already has a signature is
 # verified only.
 # The private key is read by kpac and is not copied.
 # KANSO_APP_STORE_DIR is the checkout that has those commits (default: the
@@ -87,8 +88,7 @@ check_folder() {
 		folder_status=1
 	elif ! KANSO_APP_STORE_DIR=$tree/store \
 			python3 -I "$tools/app-folder-check.py" "$folder"; then
-		echo "kpac-sign: $1: $folder fails the app folder check above" >&2
-		folder_status=1
+		echo "kpac-sign: warning: $1: $folder fails the app folder check above" >&2
 	fi
 	rm -rf "$tree"
 	return $folder_status

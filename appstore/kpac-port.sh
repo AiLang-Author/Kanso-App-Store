@@ -11,9 +11,10 @@
 # license, summary) and a kanso.build file. kanso.build is a shell fragment
 # that defines kanso_build and kanso_install. This script does not sign.
 #
-# The folder has to pass app-folder-check.py before anything is built. A new
-# version cannot have a test record until it has been built once:
-# KANSO_BEFORE_TEST=1 leaves out that one rule. kpac-sign.sh never does.
+# The folder is checked with app-folder-check.py first. Findings are printed as
+# a warning and the build goes on. A new version cannot have a test record
+# until it has been built once: KANSO_BEFORE_TEST=1 leaves out that one rule.
+# kpac-sign.sh never does.
 set -eu
 
 if [ "${1:-}" = "" ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
@@ -47,8 +48,7 @@ portdir=$STORE/$category/$port
 set -- "$category/$port"
 [ "${KANSO_BEFORE_TEST:-0}" != 1 ] || set -- --before-test "$@"
 KANSO_APP_STORE_DIR=$STORE python3 -I "$TOOLS/app-folder-check.py" "$@" || {
-	echo "kpac-port: $category/$port fails the app folder check above; nothing built" >&2
-	exit 1
+	echo "kpac-port: warning: $category/$port fails the app folder check above" >&2
 }
 [ -x "$KPAC" ] || { echo "kpac-port: kpac is not built at $KPAC" >&2; exit 1; }
 [ -x "$TOOL/$TRIPLE-gcc" ] || { echo "kpac-port: no toolchain $TOOL/$TRIPLE-gcc" >&2; exit 1; }

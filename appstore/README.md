@@ -16,7 +16,7 @@ python3 -I appstore/app-folder-check.py Command-Line-Tools/ncdu
 python3 -I appstore/app-folder-check.py --all --report docs/plan/APP_FOLDER_REPORT.md
 ```
 
-It enforces [APP_POLICY.md](../APP_POLICY.md): the folder is complete, tied to no one machine, holds no build output or secrets, is not a stub, and was seen working. Each problem is one line with its file and line. It finds stubs by pattern matching, so read the line before you change the code. `kpac-port.sh` builds nothing from a folder that fails.
+It checks the folder against [APP_POLICY.md](../APP_POLICY.md): the folder is complete, tied to no one machine, holds no build output or secrets, is not a stub, and was seen working. Each problem is one line with its file and line. It finds stubs by pattern matching, so read the line before you change the code. A folder that fails is a warning in `kpac-port.sh` and `kpac-sign.sh`: the findings are printed and the run goes on.
 
 The test record is `docs/test-record.txt` in the app's folder:
 
@@ -53,7 +53,7 @@ appstore/kpac-needed-check.sh BASE_PROVIDES DIR
 
 ## 3. Sign and publish
 
-Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package. A package that records none, or was packed with uncommitted changes in that folder, is refused.
+Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package, and prints any findings as a warning. A package that records none, or was packed with uncommitted changes in that folder, is refused.
 
 ```sh
 appstore/kpac-sign.sh PACKAGE.kpac --key KEY.pem --pub KEY.pub
