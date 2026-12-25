@@ -22,7 +22,7 @@ for a in xorgproto-2024.1 libX11-1.8.10 libXext-1.3.6 libXrender-0.9.11 libXfixe
 	mkdir "$B/src/$a"; tar xf "$OUT/dl/$a.tar.xz" -C "$B/src/$a" --strip-components=1
 	cp -a "$B/src/$a/include/." "$P/include/"
 done
-find "$P/include" \( -name 'Makefile*' -o -name '*.in' -o -name meson.build \) -delete
+find "$P/include" -type f \( -name 'Makefile*' -o -name '*.in' -o -name meson.build \) -delete
 # Classic Xlib, no xcb.
 printf '#ifndef _XLIBCONF_H_\n#define _XLIBCONF_H_\n#define X_HAVE_UTF8_STRING 1\n#endif\n' > "$P/include/X11/XlibConf.h"
 
