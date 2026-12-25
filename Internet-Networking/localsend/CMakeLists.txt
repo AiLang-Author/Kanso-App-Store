@@ -1,4 +1,5 @@
 kanso_port_program(LocalSend
+	PACKAGE_VERSION 1.6.0
 	PACKAGE_SECTION internet
 	PACKAGE_CATEGORY Internet-Networking
 	PACKAGE_NET yes
