@@ -53,14 +53,14 @@ endif()
 
 execute_process(
 	COMMAND ${CMAKE_COMMAND} -E env
-		"PKG_CONFIG_PATH=${KASEN_LV2_STAGE}/lib/pkgconfig"
+		"PKG_CONFIG_LIBDIR=${KASEN_LV2_STAGE}/lib/pkgconfig" PKG_CONFIG_SYSROOT_DIR=/
 		pkg-config --cflags lilv-0 zix-0 lv2
 	OUTPUT_VARIABLE KASEN_LV2_CFLAGS
 	OUTPUT_STRIP_TRAILING_WHITESPACE
 	RESULT_VARIABLE KASEN_LV2_CFLAGS_RC)
 execute_process(
 	COMMAND ${CMAKE_COMMAND} -E env
-		"PKG_CONFIG_PATH=${KASEN_LV2_STAGE}/lib/pkgconfig"
+		"PKG_CONFIG_LIBDIR=${KASEN_LV2_STAGE}/lib/pkgconfig" PKG_CONFIG_SYSROOT_DIR=/
 		pkg-config --static --libs lilv-0 zix-0
 	OUTPUT_VARIABLE KASEN_LV2_LIBS
 	OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -82,39 +82,42 @@ foreach(flag IN LISTS KASEN_LV2_CFLAGS)
 	endif()
 endforeach()
 
+# glib, samplerate and sndfile, built with the Kanso GCC 13. The build PC's
+# own copies must not be used: they are for another system.
+if(NOT KASEN_LIBS_PREFIX)
+	set(KASEN_LIBS_PREFIX "$ENV{HOME}/kanso-mediawerks-out/prefix")
+endif()
+set(KASEN_LIBS_PREFIX "${KASEN_LIBS_PREFIX}" CACHE PATH
+	"Folder ../mediawerks/engine-build/build-deps.sh installs into.")
+if(NOT EXISTS "${KASEN_LIBS_PREFIX}/lib/libsndfile.so")
+	message(STATUS "kasen skipped: run ../mediawerks/engine-build/build-deps.sh (see README.md)")
+	return()
+endif()
 find_package(PkgConfig REQUIRED)
+# Buildroot's pkg-config puts its sysroot in front of every path, unless told not to.
+foreach(v IN ITEMS LIBDIR SYSROOT_DIR)
+	set(kasen_saved_${v} "$ENV{PKG_CONFIG_${v}}")
+endforeach()
+set(ENV{PKG_CONFIG_LIBDIR} "${KASEN_LIBS_PREFIX}/lib/pkgconfig")
+set(ENV{PKG_CONFIG_SYSROOT_DIR} "/")
 pkg_check_modules(KASEN_GLIB glib-2.0 gobject-2.0 gio-2.0)
 pkg_check_modules(KASEN_SAMPLERATE samplerate)
-if(NOT KASEN_GLIB_FOUND OR NOT KASEN_SAMPLERATE_FOUND)
-	message(STATUS "kasen skipped: glib or samplerate is not in the target sysroot")
-	return()
-endif()
-
-if(NOT KASEN_DEP_PREFIX)
-	set(KASEN_DEP_PREFIX "${KANSO_SOURCES_DIR}/host-prefix")
-endif()
-set(KASEN_DEP_PREFIX "${KASEN_DEP_PREFIX}" CACHE PATH
-	"Optional prefix with sndfile.h when the system header is absent.")
-find_path(KASEN_SNDFILE_INCLUDE sndfile.h
-	PATHS "${KASEN_DEP_PREFIX}/usr/include" /usr/include
-	REQUIRED)
-# The system has the runtime soname. The unversioned libsndfile.so from the
-# extracted dev package is a dangling relative symlink, so name it directly.
-set(KASEN_SNDFILE_LIB "")
-foreach(cand
-		/usr/lib/x86_64-linux-gnu/libsndfile.so
-		/lib/x86_64-linux-gnu/libsndfile.so
-		/usr/lib/x86_64-linux-gnu/libsndfile.so.1
-		/lib/x86_64-linux-gnu/libsndfile.so.1)
-	if(EXISTS "${cand}")
-		set(KASEN_SNDFILE_LIB "${cand}")
-		break()
+foreach(v IN ITEMS LIBDIR SYSROOT_DIR)
+	if(kasen_saved_${v})
+		set(ENV{PKG_CONFIG_${v}} "${kasen_saved_${v}}")
+	else()
+		unset(ENV{PKG_CONFIG_${v}})
 	endif()
 endforeach()
-if(KASEN_SNDFILE_LIB STREQUAL "")
-	message(STATUS "kasen skipped: Kasen needs libsndfile.so.1")
+if(NOT KASEN_GLIB_FOUND OR NOT KASEN_SAMPLERATE_FOUND)
+	message(STATUS "kasen skipped: glib or samplerate is not in ${KASEN_LIBS_PREFIX}")
 	return()
 endif()
+set(KASEN_SNDFILE_INCLUDE "${KASEN_LIBS_PREFIX}/include")
+set(KASEN_SHARED_LIBS)
+foreach(l IN ITEMS gio-2.0 gobject-2.0 glib-2.0 samplerate sndfile)
+	list(APPEND KASEN_SHARED_LIBS "${KASEN_LIBS_PREFIX}/lib/lib${l}.so")
+endforeach()
 
 # SDK objects the upstream Makefile compiles itself. They are not inside
 # sdk_hosting. module_haiku.cpp is added to Kasen so it sees the kit headers.
@@ -215,9 +218,7 @@ kanso_port_program(Kasen
 		kanso_midi
 		kanso_tracker
 		kasen_vst3_host
-		${KASEN_GLIB_LINK_LIBRARIES}
-		${KASEN_SAMPLERATE_LINK_LIBRARIES}
-		${KASEN_SNDFILE_LIB}
+		${KASEN_SHARED_LIBS}
 		${KASEN_LV2_LIBS}
 		pthread
 		dl
@@ -237,10 +238,8 @@ foreach(kasen_target IN ITEMS Kasen kanso_port_Kasen)
 	endif()
 endforeach()
 
-# Private copies of glib, sndfile, samplerate, and libstdc++. The guest
-# image has none of the first three, and its libstdc++ stops at
-# GLIBCXX_3.4.30. These host libraries need only glibc 2.38. $ORIGIN/../kasen
-# is searched before /usr/lib. libbe and libkanso stay the guest copies.
+# Private copies of glib, sndfile and samplerate, which Kanso OS does not have.
+# $ORIGIN/../kasen is searched before /usr/lib.
 if(TARGET Kasen)
 	# Install rewrites the rpath. $ORIGIN/../.. is /usr/lib from the module,
 	# so libbe and libkanso stay the guest copies. The bundle is first.
@@ -248,18 +247,19 @@ if(TARGET Kasen)
 		INSTALL_RPATH "\$ORIGIN/../kasen;\$ORIGIN/../..")
 	set_property(TARGET Kasen APPEND PROPERTY BUILD_RPATH "\$ORIGIN/../kasen")
 	if(TARGET kanso_bin_Kasen)
+		target_link_options(kanso_bin_Kasen PRIVATE
+			"LINKER:-rpath-link,${KASEN_LIBS_PREFIX}/lib")
 		set_target_properties(kanso_bin_Kasen PROPERTIES
 			INSTALL_RPATH "\$ORIGIN/../lib/kanso/apps")
 	endif()
 	set(KASEN_BUNDLE_DIR "${CMAKE_CURRENT_BINARY_DIR}/bundle")
 	execute_process(
-		COMMAND /usr/bin/python3
-			"${CMAKE_CURRENT_SOURCE_DIR}/pack-hostlibs.py"
-			"${KASEN_BUNDLE_DIR}"
+		COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/pack-libs.py"
+			"${KASEN_LIBS_PREFIX}" "${KASEN_BUNDLE_DIR}" "${CMAKE_READELF}"
 		RESULT_VARIABLE KASEN_BUNDLE_RC
 		ERROR_VARIABLE KASEN_BUNDLE_ERR)
 	if(NOT KASEN_BUNDLE_RC EQUAL 0)
-		message(FATAL_ERROR "Kasen host library bundle failed: ${KASEN_BUNDLE_ERR}")
+		message(FATAL_ERROR "Kasen library bundle failed: ${KASEN_BUNDLE_ERR}")
 	endif()
 	file(GLOB KASEN_BUNDLE_LIBS "${KASEN_BUNDLE_DIR}/*")
 	install(FILES ${KASEN_BUNDLE_LIBS}

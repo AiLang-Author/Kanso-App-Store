@@ -42,6 +42,12 @@ it from source (below).
   64-bit Windows plug-ins. 32-bit Windows programs and iLok-protected plug-ins need kernel
   support that RenkuOS does not have.
 
+## Building for Kanso OS
+
+`appstore/fetch-sources.sh Multimedia-Audio/kasen` fetches the VST3 and LV2 sources; run `make stack` in
+the fetched LV2-renku. glib, samplerate and sndfile come from `../mediawerks/engine-build/build-deps.sh`
+(`KASEN_LIBS_PREFIX`), built with the Kanso GCC 13, and are packed with Kasen.
+
 ## Building
 
 Native on RenkuOS (x86_64), after jack-port-renku, VST3-renku and LV2-renku (see
