@@ -26,7 +26,15 @@ Open FreeCAD, make a sketch, pad it. The sketch and the solid should both draw.
 
 ## What does not work
 
-See `kanso/HOLES.md`. The GCC 13 rebuild was still running on the PC on 2026-12-25, and there is no packing script yet.
+See `kanso/HOLES.md`. There is no packing script yet.
+
+The GCC 13 build finished on 2026-12-25, with FEM, BIM, CAM and MeshPart. Checked with `FreeCADCmd` on the build PC, not on Kanso:
+
+- Part, Sketcher, PartDesign, Mesh, TechDraw, Fem, MeshPart, Arch, Draft and Path load. A cut solid has the right volume, before and after a STEP export and import.
+- `Path.Main.Job` (CAM jobs) needs the Python module `yaml`, which is not built yet.
+- FreeCAD ignores `PYTHONPATH`: add `pyside-prefix/lib/python3.11/site-packages` to `sys.path`.
+- The program crashed at exit. The cause was in libkanso, and is fixed on the Kanso OS branch `fix-exit-image-list`.
+- The window of this build has not been tested.
 
 ## Notes
 
