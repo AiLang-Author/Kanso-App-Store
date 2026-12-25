@@ -33,7 +33,7 @@ It needs the Kanso GCC 13 toolchain (`~/kanso-br`) and a Kanso OS checkout (`KAN
 
 ## What is in `engine/`
 
-Ardour 9.11.0 without its GTK GUI: no `gtk2_ardour`, bundled GTK (`libs/tk`), canvas, widgets or control-surface plug-ins, all of which link GTK. The first commit of the folder has the upstream files unchanged, so `git log -- engine` shows every Kanso edit. Two of those are ALSA fixes made on the PC. `engine-build/pc-gcc12` records how the PC's engine was built.
+Ardour 9.11.0 without its GTK GUI: no `gtk2_ardour`, bundled GTK (`libs/tk`), canvas, widgets or control-surface plug-ins, all of which link GTK. The first commit of the folder has the upstream files unchanged, so `git log -- engine` shows every Kanso edit. Two of those are ALSA fixes made on the PC.
 
 Ardour is GNU GPL v2; the text is `engine/COPYING`.
 

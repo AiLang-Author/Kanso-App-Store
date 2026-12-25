@@ -1,6 +1,5 @@
 #!/bin/bash
 # Rebuild the FreeCAD runtime with Kanso GCC 13.2.0. SSE2 only.
-# The GCC 12 prefix, build, and stamps are renamed, not deleted.
 : "${KANSO_PORT_WORK:?a work folder; each port and qt6 is a folder in it}"
 : "${KANSO_GCC:?the folder of the Kanso GCC 13}"
 set -u
@@ -45,19 +44,8 @@ check_flags() {
 if [ ! -x "$CXX" ]; then
   die "missing $CXX"
 fi
-if [ -d "$ROOT/prefix-gcc12" ]; then
-  die "prefix-gcc12 already exists; not moving the tree again"
-fi
-
-echo "archive gcc12 tree $(date -Is)"
-mv "$ROOT/prefix" "$ROOT/prefix-gcc12"
-mv "$ROOT/build" "$ROOT/build-gcc12"
-mv "$ROOT/stamps" "$ROOT/stamps-gcc12"
 mkdir -p "$PREFIX/bin" "$PREFIX/include/GL" "$PREFIX/share" "$ROOT/build" "$ROOT/stamps"
-cp -a "$ROOT/prefix-gcc12/bin/swig" "$PREFIX/bin/swig"
-if [ -d "$ROOT/prefix-gcc12/share/swig" ]; then
-  cp -a "$ROOT/prefix-gcc12/share/swig" "$PREFIX/share/swig"
-fi
+command -v swig >/dev/null || [ -x "$PREFIX/bin/swig" ] || die "swig is missing: build-deps.sh builds it"
 for h in gl.h glext.h glcorearb.h; do
   ln -sfn "$GLINC/$h" "$PREFIX/include/GL/$h"
 done

@@ -14,6 +14,12 @@
 ################################################################################
 
 KANSO_GCC_VERSION = $(call qstrip,$(BR2_GCC_VERSION))
+# One compiler for all of Kanso: GCC 13. Refuse any other.
+ifeq ($(BR2_PACKAGE_KANSO_GCC),y)
+ifeq ($(filter 13.%,$(KANSO_GCC_VERSION)),)
+$(error kanso-gcc: buildroot is set to GCC $(KANSO_GCC_VERSION). Kanso builds with GCC 13 only)
+endif
+endif
 KANSO_GCC_SITE = $(BR2_GNU_MIRROR:/=)/gcc/gcc-$(KANSO_GCC_VERSION)
 KANSO_GCC_SOURCE = gcc-$(KANSO_GCC_VERSION).tar.xz
 KANSO_GCC_DL_SUBDIR = gcc

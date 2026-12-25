@@ -6,7 +6,6 @@ The compiler and build tools that run on a Kanso machine and make programs for K
 |---|---|
 | `buildroot/` | The recipes: gcc, clang 21, autotools, bison, flex, m4, ninja, Rust, and `kanso-sdk` (headers, the CMake package, wrappers). A buildroot add-on folder, loaded beside the Kanso OS one |
 | `pc-gcc13/` | The script that built the stopgap GCC 13.2 on the test PC, in `/opt/kanso-gcc-13`. Retired once the full SDK is installed there |
-| `RELEASE-2026.4.md` | Notes of the last full release. It has GCC 12.3 and is out of date |
 
 ## Build
 
@@ -25,4 +24,4 @@ KANSO_APP_STORE_DIR=/path/to/this/checkout scripts/kanso-buildroot-dev.sh
 ## Still to do for R4
 
 - Build the full SDK with these recipes and release it as one download.
-- The host tools (Rust 1.90, Node 22, cbindgen, perl, and a clang that is LLVM's own download) are only a download, the Kanso OS release `Kanso-SDK-2026-12-23`, built on a GCC 12 base. Their build scripts are not in git. Bring them here and rebuild on R4.
+- The host tools (Rust 1.90, Node 22, cbindgen, perl, and a clang that is LLVM's own download) are only a download, the Kanso OS release `Kanso-SDK-2026-12-23`, built on an older base. Their build scripts are not in git. Bring them here and rebuild on R4.
