@@ -143,7 +143,7 @@ int myLogfile::GetShutdown(long entry) {
 tm *myLogfile::GetTm(long entry, long *dauer) {
 	
 	entry *= 2;	// Entry verdoppeln, damit es dem Index entspricht!
-	if (entry > anzahl) {
+	if (entry >= anzahl) {
 		printf("return(NULL)\n");
 		return(NULL);	// zu hoch gegriffen?
 	}
@@ -163,7 +163,7 @@ tm *myLogfile::GetTm(long entry, long *dauer) {
 time_t myLogfile::GetTimestamp(long entry, long *dauer) {
 	
 	entry *= 2;	// Entry verdoppeln, damit es dem Index entspricht!
-	if (entry > anzahl) return(0);			// zu hoch gegriffen?
+	if (entry >= anzahl) return(0);			// zu hoch gegriffen?
 	if (entry == anzahl-1) {				// letzter Eintrag?
 		*dauer = (long ) difftime(time(NULL), mem[entry].timestamp);
 	} else {
@@ -189,7 +189,7 @@ char *myLogfile::GetString(long entry, char *zeile, size_t max_len) {
 	
 	unsigned long dauer;
 	entry *= 2;	// Entry verdoppeln, damit es dem Index entspricht!
-	if (entry > anzahl || max_len < 50) return(NULL);	// zu hoch gegriffen?
+	if (entry >= anzahl || max_len < 50) return(NULL);	// zu hoch gegriffen?
 
 	strftime(zeile, max_len, "%d.%m.%Y %H:%M:%S - ", localtime(&(mem[entry].timestamp)));
 
