@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stage KMyMoney 5.2.2 and write an unsigned .kpac.
+# Stage KMyMoney 5.2.2.1 and write an unsigned .kpac.
 # Does not sign and does not publish.
 #
 #   KMM_TREE=/path/to/app QT_TREE=/path/to/qt6 ./pack-kpac.sh
@@ -19,8 +19,11 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 KMM_TREE=${KMM_TREE:?set KMM_TREE to the KMyMoney runtime}
 QT_TREE=${QT_TREE:?set QT_TREE to the Qt 6 runtime}
 STAGE=${STAGE:-$KPAC_OUT/work/kmymoney-stage}
-OUT=${OUT:-$KPAC_OUT/kmymoney-5.2.2-x86_64.kpac}
+OUT=${OUT:-$KPAC_OUT/r4/kmymoney-5.2.2.1-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
+if [ -z "${CC:-}" ] && [ -x "$HOME/kanso-br/host/bin/x86_64-buildroot-linux-gnu-gcc" ]; then
+	CC=$HOME/kanso-br/host/bin/x86_64-buildroot-linux-gnu-gcc
+fi
 CC=${CC:-gcc}
 PATCHELF=${PATCHELF:-}
 if [ -z "$PATCHELF" ]; then
@@ -55,17 +58,68 @@ mkdir -p "$STAGE/usr/lib/kanso/kmymoney/bin" \
 	"$STAGE/usr/bin" "$STAGE/usr/share/kanso/apps"
 
 cp -a "$KMM_TREE/bin/kmymoney" "$STAGE/usr/lib/kanso/kmymoney/bin/kmymoney"
-cp -a "$KMM_TREE/lib/libkf6qt.so.6.1.0" "$STAGE/usr/lib/kanso/kmymoney/lib/"
-ln -s libkf6qt.so.6.1.0 "$STAGE/usr/lib/kanso/kmymoney/lib/libkf6qt.so.6"
-# CSV and QIF abort during load. See HOLES.md.
+# Shared kmm_* libraries hold the one pluginInterfaces() object.
+find "$KMM_TREE/lib" -maxdepth 1 -name '*.so*' ! -type d -exec cp -a {} "$STAGE/usr/lib/kanso/kmymoney/lib/" \;
 mkdir -p "$STAGE/usr/lib/kanso/kmymoney/lib/plugins/kmymoney_plugins"
 tar -C "$KMM_TREE/lib/plugins/kmymoney_plugins" \
-	--exclude=csvexporter.so --exclude=csvimporter.so \
-	--exclude=qifexporter.so --exclude=qifimporter.so \
 	--exclude=held \
 	-cf - . | tar -C "$STAGE/usr/lib/kanso/kmymoney/lib/plugins/kmymoney_plugins" -xf -
 tar -C "$QT_TREE/lib" -cf - . | tar -C "$STAGE/usr/lib/kanso/kmymoney/lib" -xf -
 tar -C "$QT_TREE/plugins" -cf - . | tar -C "$STAGE/usr/lib/kanso/kmymoney/plugins" -xf -
+
+# The haiku platform is what the launcher selects. Wayland, EGLFS and
+# linuxfb need sonames this base image does not provide.
+rm -f "$STAGE/usr/lib/kanso/kmymoney/lib"/libQt6Wayland* \
+	"$STAGE/usr/lib/kanso/kmymoney/lib"/libQt6Wl* \
+	"$STAGE/usr/lib/kanso/kmymoney/lib"/libQt6Egl*
+rm -rf "$STAGE/usr/lib/kanso/kmymoney/plugins/wayland-decoration-client" \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/wayland-graphics-integration-client" \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/wayland-shell-integration" \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/egldeviceintegrations"
+rm -f "$STAGE/usr/lib/kanso/kmymoney/plugins/platforms"/libqwayland.so \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/platforms"/libqeglfs.so \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/platforms"/libqlinuxfb.so \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/platforms"/libqminimalegl.so
+# No GTK in this package. Evdev input plugins need libudev, which the
+# base image does not provide.
+rm -f "$STAGE/usr/lib/kanso/kmymoney/plugins/platformthemes"/libqgtk3.so \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/generic"/libqevdevkeyboardplugin.so \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/generic"/libqevdevmouseplugin.so \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/generic"/libqevdevtabletplugin.so \
+	"$STAGE/usr/lib/kanso/kmymoney/plugins/generic"/libqevdevtouchplugin.so
+
+# Qt needs sonames the base image does not provide (GLVND, ICU, PCRE2,
+# HarfBuzz, D-Bus). A jailed program resolves them from this RUNPATH.
+vendor_kpac() {
+	src=$1
+	[ -f "$src" ] || { echo "pack-kpac: missing $src" >&2; exit 1; }
+	dest=$(mktemp -d)
+	"$KPAC" extract --dest "$dest" "$src"
+	find "$dest" -type f -name '*.so*' -exec cp -a {} \
+		"$STAGE/usr/lib/kanso/kmymoney/lib/" \;
+	find "$dest" -type l -name '*.so*' | while read -r link; do
+		ln -sfn "$(basename "$(readlink "$link")")" \
+			"$STAGE/usr/lib/kanso/kmymoney/lib/$(basename "$link")"
+	done
+	rm -rf "$dest"
+}
+for name in \
+	libglvnd-1.7.0 \
+	icu74-74.2 \
+	pcre2-16-10.42 \
+	harfbuzz-8.3.0 \
+	graphite2-1.3.14 \
+	brotli-1.1.0 \
+	dbus-1.14.10 \
+	libsystemd-255.4 \
+	libcap-2.66 \
+	libgcrypt20-1.10.3 \
+	libgpg-error-1.47 \
+	liblz4-1.9.4 \
+	liblzma-5.4.5
+do
+	vendor_kpac "$KPAC_OUT/r4/${name}-x86_64.kpac"
+done
 
 find "$STAGE" -perm /7000 -exec chmod a-s,a-t {} +
 
@@ -81,9 +135,14 @@ for dirpath, dirnames, filenames in os.walk(root):
             continue
         try:
             with open(path, "rb") as fh:
-                if fh.read(4) != b"\x7fELF":
-                    continue
+                hdr = fh.read(18)
         except OSError:
+            continue
+        # Relocatable objects (.o) are ELF too. patchelf only accepts
+        # executables and shared objects.
+        if len(hdr) < 18 or hdr[:4] != b"\x7fELF":
+            continue
+        if int.from_bytes(hdr[16:18], "little") not in (2, 3):
             continue
         subprocess.check_call([patchelf, "--set-rpath", lib, path])
 PY
@@ -97,12 +156,12 @@ meta=$(mktemp)
 trap 'rm -f "$meta"' EXIT
 cat > "$meta" << 'EOF'
 name kmymoney
-version 5.2.2
+version 5.2.2.1
 architecture x86_64
 summary Personal finance manager (unknown quality)
 kind app
 net yes
-provides kmymoney = 5.2.2
+provides kmymoney = 5.2.2.1
 requires kanso_base >= 2026.4
 applet	Productivity	KMyMoney	/usr/bin/KMyMoney
 EOF
