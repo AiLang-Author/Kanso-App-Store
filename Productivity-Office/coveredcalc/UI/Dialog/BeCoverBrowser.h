@@ -50,6 +50,8 @@ public:
 	virtual							~BeCoverBrowser();
 
 	virtual void					Quit();
+	// Let the next QuitRequested() close the window instead of hiding it.
+	void							AllowQuit();
 	
 	virtual void					GetUIRect(Rect32& rect) const;
 
@@ -72,6 +74,7 @@ private:
 
 private:
 	BColumnListView*				coverList;			///< cover list
+	bool							fAllowQuit;
 
 	// adapters
 	UICMultiColumnListImpl			uicCoverList;

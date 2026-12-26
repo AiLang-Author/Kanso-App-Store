@@ -622,14 +622,14 @@ void BeCoveredCalcApp::ReadyToRun()
 // ---------------------------------------------------------------------
 bool BeCoveredCalcApp::QuitRequested()
 {
-	// カバーブラウザは常に終了しないで～と返すので
-	// こいつは強制的に終了してやる
-	if (NULL != coverBrowser)
-	{
-		coverBrowser->Lock();
-		coverBrowser->Quit();
+	// The cover browser refuses a normal close (it hides). Asking it with
+	// Quit() from here deadlocks: this thread still holds the application
+	// lock while it waits for the browser thread, which needs that lock.
+	if (coverBrowser != NULL && coverBrowser->Lock()) {
+		coverBrowser->AllowQuit();
+		coverBrowser->Unlock();
 	}
-	
+
 	return BApplication::QuitRequested();
 }
 

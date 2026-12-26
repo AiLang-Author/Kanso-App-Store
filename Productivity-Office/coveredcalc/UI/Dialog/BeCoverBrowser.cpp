@@ -66,9 +66,17 @@ static const char COVER_BROWSER_VIEW_COVER_LIST_LABEL[]	= "CoverListLabel";
 BeCoverBrowser::BeCoverBrowser()
 	: BeDialog(IDD_COVER_BROWSER,
 				B_TITLED_WINDOW,
-				B_NOT_ZOOMABLE | B_NOT_RESIZABLE)
+				B_NOT_ZOOMABLE | B_NOT_RESIZABLE),
+	fAllowQuit(false)
 {
 	coverList = NULL;
+}
+
+
+void
+BeCoverBrowser::AllowQuit()
+{
+	fAllowQuit = true;
 }
 
 // ---------------------------------------------------------------------
@@ -292,6 +300,9 @@ void BeCoverBrowser::MessageReceived(
 // ---------------------------------------------------------------------
 bool BeCoverBrowser::QuitRequested()
 {
+	if (fAllowQuit)
+		return true;
+
 	// hide it and don't quit.
 	if (!IsHidden())
 	{
