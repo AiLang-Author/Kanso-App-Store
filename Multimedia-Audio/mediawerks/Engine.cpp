@@ -8138,6 +8138,528 @@ engine_tempo_from_bar(double start_beat, double end_beat)
 	return true;
 }
 
+// ---- what undo needs besides the song ----
+
+struct EngineHeld {
+	struct Note {
+		double	at;
+		double	length;
+		int		pitch;
+		int		velocity;
+		int		off;
+		int		channel;
+
+		bool Same(const Note& other) const
+		{
+			return pitch == other.pitch && velocity == other.velocity
+				&& off == other.off && channel == other.channel
+				&& fabs(at - other.at) < 0.0006
+				&& fabs(length - other.length) < 0.0006;
+		}
+	};
+	struct Patch {
+		double	at;
+		int		channel;
+		int		program;
+		int		bank;
+
+		bool Same(const Patch& other) const
+		{
+			return channel == other.channel && program == other.program
+				&& bank == other.bank && fabs(at - other.at) < 0.0006;
+		}
+	};
+	struct Region {
+		std::string				name;
+		bool					locked;
+		bool					opaque;
+		bool					sync;
+		double					syncAt;
+		uint64_t				group;
+		int						layer;
+		int64_t					fadeIn;
+		int64_t					fadeOut;
+		std::shared_ptr<ARDOUR::AutomationList>	envelope;
+		std::vector<Note>		notes;
+		std::vector<Patch>		patches;
+	};
+	// A clip that did not change is shared by all the steps that have it.
+	std::map<std::string, std::shared_ptr<const Region> >	regions;
+};
+
+static double
+to_beats(const Temporal::Beats& beats)
+{
+	return Temporal::DoubleableBeats(beats).to_double();
+}
+
+static EngineHeld::Note
+held_note(const Evoral::Sequence<Temporal::Beats>::NotePtr& note)
+{
+	EngineHeld::Note held;
+	held.at = to_beats(note->time());
+	held.length = to_beats(note->length());
+	held.pitch = note->note();
+	held.velocity = note->velocity();
+	held.off = note->off_velocity();
+	held.channel = note->channel();
+	return held;
+}
+
+static EngineHeld::Patch
+held_patch(const Evoral::Sequence<Temporal::Beats>::PatchChangePtr& patch)
+{
+	EngineHeld::Patch held;
+	held.at = to_beats(patch->time());
+	held.channel = patch->channel();
+	held.program = patch->program();
+	held.bank = patch->bank();
+	return held;
+}
+
+// Lowest first, the way they are stacked.
+static std::vector<std::shared_ptr<ARDOUR::Region> >
+stacked_regions(const std::shared_ptr<ARDOUR::Playlist>& playlist)
+{
+	std::vector<std::shared_ptr<ARDOUR::Region> > found;
+	std::shared_ptr<ARDOUR::RegionList> listed = playlist->region_list();
+	if (listed) {
+		for (auto const& region : *listed) {
+			if (region)
+				found.push_back(region);
+		}
+	}
+	std::stable_sort(found.begin(), found.end(),
+		[](const std::shared_ptr<ARDOUR::Region>& a,
+			const std::shared_ptr<ARDOUR::Region>& b) {
+			return a->layering_index() < b->layering_index();
+		});
+	return found;
+}
+
+static EngineHeld::Region
+held_region(const std::shared_ptr<ARDOUR::Region>& region, int layer)
+{
+	EngineHeld::Region held;
+	held.name = region->name();
+	held.locked = region->locked();
+	held.opaque = region->opaque();
+	held.sync = region->sync_marked();
+	held.syncAt = 0;
+	if (held.sync) {
+		int way = 0;
+		Temporal::timecnt_t offset = region->sync_offset(way);
+		held.syncAt = (double)offset.samples() * way;
+	}
+	held.group = region->region_group();
+	held.layer = layer;
+	held.fadeIn = 0;
+	held.fadeOut = 0;
+	std::shared_ptr<ARDOUR::AudioRegion> audio
+		= std::dynamic_pointer_cast<ARDOUR::AudioRegion>(region);
+	if (audio) {
+		held.fadeIn = audio->fade_in_length().samples();
+		held.fadeOut = audio->fade_out_length().samples();
+		if (audio->envelope())
+			held.envelope.reset(
+				new ARDOUR::AutomationList(*audio->envelope()));
+	}
+	std::shared_ptr<ARDOUR::MidiRegion> midi
+		= std::dynamic_pointer_cast<ARDOUR::MidiRegion>(region);
+	if (midi && midi->model()) {
+		for (auto const& note : midi->model()->notes()) {
+			if (note)
+				held.notes.push_back(held_note(note));
+		}
+		for (auto const& patch : midi->model()->patch_changes()) {
+			if (patch)
+				held.patches.push_back(held_patch(patch));
+		}
+	}
+	return held;
+}
+
+template<typename Item>
+static bool
+all_same(const std::vector<Item>& a, const std::vector<Item>& b)
+{
+	if (a.size() != b.size())
+		return false;
+	for (size_t i = 0; i < a.size(); i++) {
+		if (!a[i].Same(b[i]))
+			return false;
+	}
+	return true;
+}
+
+static bool
+envelope_same(const std::shared_ptr<ARDOUR::AutomationList>& a,
+	const std::shared_ptr<ARDOUR::AutomationList>& b)
+{
+	if (!a || !b)
+		return !a && !b;
+	return !(static_cast<const Evoral::ControlList&>(*a)
+		!= static_cast<const Evoral::ControlList&>(*b));
+}
+
+static bool
+region_same(const EngineHeld::Region& one, const EngineHeld::Region& two)
+{
+	return &one == &two || (one.name == two.name
+		&& one.locked == two.locked && one.opaque == two.opaque
+		&& one.sync == two.sync && fabs(one.syncAt - two.syncAt) <= 1
+		&& one.group == two.group && one.layer == two.layer
+		&& one.fadeIn == two.fadeIn && one.fadeOut == two.fadeOut
+		&& envelope_same(one.envelope, two.envelope)
+		&& all_same(one.notes, two.notes)
+		&& all_same(one.patches, two.patches));
+}
+
+std::shared_ptr<const EngineHeld>
+engine_hold()
+{
+	static std::weak_ptr<const EngineHeld> sLast;
+	std::shared_ptr<const EngineHeld> last = sLast.lock();
+	std::shared_ptr<EngineHeld> held(new EngineHeld);
+	ARDOUR::Session* session = engine_ok() ? borrow_session() : NULL;
+	if (session == NULL)
+		return held;
+	ensure_pool();
+	Temporal::TempoMap::fetch();
+	std::shared_ptr<ARDOUR::RouteList const> tracks = session->get_tracks();
+	for (auto const& route : *tracks) {
+		std::shared_ptr<ARDOUR::Track> track
+			= std::dynamic_pointer_cast<ARDOUR::Track>(route);
+		if (!track || !track->playlist())
+			continue;
+		std::vector<std::shared_ptr<ARDOUR::Region> > regions
+			= stacked_regions(track->playlist());
+		for (size_t i = 0; i < regions.size(); i++) {
+			std::string id = regions[i]->id().to_s();
+			std::shared_ptr<const EngineHeld::Region> now(
+				new EngineHeld::Region(held_region(regions[i], (int)i)));
+			if (last) {
+				auto was = last->regions.find(id);
+				if (was != last->regions.end()
+					&& region_same(*was->second, *now))
+					now = was->second;
+			}
+			held->regions[id] = now;
+		}
+	}
+	sLast = held;
+	return held;
+}
+
+bool
+engine_held_same(const std::shared_ptr<const EngineHeld>& a,
+	const std::shared_ptr<const EngineHeld>& b)
+{
+	if (a == b)
+		return true;
+	if (!a || !b || a->regions.size() != b->regions.size())
+		return false;
+	for (auto i = a->regions.begin(), j = b->regions.begin();
+		i != a->regions.end(); ++i, ++j) {
+		if (i->first != j->first || !region_same(*i->second, *j->second))
+			return false;
+	}
+	return true;
+}
+
+// Makes the model hold these notes and program changes. Those that are
+// right already are left alone.
+static bool
+put_back_notes(const std::shared_ptr<ARDOUR::MidiModel>& model,
+	const EngineHeld::Region& held)
+{
+	typedef Evoral::Sequence<Temporal::Beats>::NotePtr NotePtr;
+	typedef Evoral::Sequence<Temporal::Beats>::PatchChangePtr PatchPtr;
+	bool changed = false;
+	std::vector<EngineHeld::Note> notes = held.notes;
+	std::vector<NotePtr> extra;
+	for (auto const& note : model->notes()) {
+		if (!note)
+			continue;
+		EngineHeld::Note now = held_note(note);
+		size_t i = 0;
+		while (i < notes.size() && !notes[i].Same(now))
+			i++;
+		if (i < notes.size())
+			notes.erase(notes.begin() + i);
+		else
+			extra.push_back(note);
+	}
+	if (!extra.empty() || !notes.empty()) {
+		ARDOUR::MidiModel::NoteDiffCommand* cmd
+			= model->new_note_diff_command("undo");
+		for (size_t i = 0; i < extra.size(); i++)
+			cmd->remove(extra[i]);
+		for (size_t i = 0; i < notes.size(); i++) {
+			NotePtr note(new Evoral::Note<Temporal::Beats>(
+				(uint8_t)notes[i].channel,
+				Temporal::Beats::from_double(notes[i].at),
+				Temporal::Beats::from_double(notes[i].length),
+				(uint8_t)notes[i].pitch, (uint8_t)notes[i].velocity));
+			note->set_off_velocity((uint8_t)notes[i].off);
+			cmd->add(note);
+		}
+		model->apply_diff_command_only(cmd);
+		delete cmd;
+		changed = true;
+	}
+	std::vector<EngineHeld::Patch> patches = held.patches;
+	std::vector<PatchPtr> spare;
+	for (auto const& patch : model->patch_changes()) {
+		if (!patch)
+			continue;
+		EngineHeld::Patch now = held_patch(patch);
+		size_t i = 0;
+		while (i < patches.size() && !patches[i].Same(now))
+			i++;
+		if (i < patches.size())
+			patches.erase(patches.begin() + i);
+		else
+			spare.push_back(patch);
+	}
+	if (!spare.empty() || !patches.empty()) {
+		ARDOUR::MidiModel::PatchChangeDiffCommand* cmd
+			= model->new_patch_change_diff_command("undo");
+		for (size_t i = 0; i < spare.size(); i++)
+			cmd->remove(spare[i]);
+		for (size_t i = 0; i < patches.size(); i++) {
+			cmd->add(PatchPtr(new Evoral::PatchChange<Temporal::Beats>(
+				Temporal::Beats::from_double(patches[i].at),
+				(uint8_t)patches[i].channel, (uint8_t)patches[i].program,
+				patches[i].bank)));
+		}
+		model->apply_diff_command_only(cmd);
+		delete cmd;
+		changed = true;
+	}
+	return changed;
+}
+
+static void
+put_back_layers(ARDOUR::Session* session, const EngineHeld& held)
+{
+	std::shared_ptr<ARDOUR::RouteList const> tracks = session->get_tracks();
+	for (auto const& route : *tracks) {
+		std::shared_ptr<ARDOUR::Track> track
+			= std::dynamic_pointer_cast<ARDOUR::Track>(route);
+		if (!track || !track->playlist())
+			continue;
+		std::vector<std::shared_ptr<ARDOUR::Region> > regions
+			= stacked_regions(track->playlist());
+		auto layer = [&held](const std::shared_ptr<ARDOUR::Region>& region) {
+			auto found = held.regions.find(region->id().to_s());
+			return found == held.regions.end() ? INT_MAX
+				: found->second->layer;
+		};
+		auto below = [&layer](const std::shared_ptr<ARDOUR::Region>& a,
+			const std::shared_ptr<ARDOUR::Region>& b) {
+			return layer(a) < layer(b);
+		};
+		if (std::is_sorted(regions.begin(), regions.end(), below))
+			continue;
+		std::stable_sort(regions.begin(), regions.end(), below);
+		for (size_t i = 0; i < regions.size(); i++)
+			track->playlist()->raise_region_to_top(regions[i]);
+	}
+}
+
+// The engine does nothing when a cleared sync point is set to the place it
+// had before, so it goes by way of another.
+static void
+put_sync(const std::shared_ptr<ARDOUR::Region>& region, ARDOUR::samplepos_t at)
+{
+	if (!region->sync_marked())
+		region->set_sync_position(Temporal::timepos_t(at + 1));
+	region->set_sync_position(Temporal::timepos_t(at));
+}
+
+void
+engine_put_back(const std::shared_ptr<const EngineHeld>& held, bool after)
+{
+	ARDOUR::Session* session = engine_ok() ? borrow_session() : NULL;
+	if (session == NULL || !held)
+		return;
+	ensure_pool();
+	Temporal::TempoMap::fetch();
+	try {
+		for (auto const& item : held->regions) {
+			const EngineHeld::Region& want = *item.second;
+			std::shared_ptr<ARDOUR::Region> region
+				= ARDOUR::RegionFactory::region_by_id(PBD::ID(item.first));
+			if (!region)
+				continue;
+			if (!after) {
+				// A lock would keep the clip from going back.
+				if (region->locked() && !want.locked)
+					region->set_locked(false);
+				if (region->name() != want.name)
+					region->set_name(want.name);
+				std::shared_ptr<ARDOUR::MidiRegion> midi
+					= std::dynamic_pointer_cast<ARDOUR::MidiRegion>(region);
+				if (midi && midi->model()
+					&& put_back_notes(midi->model(), want))
+					fprintf(stderr, "engine: midi notes back %s\n",
+						want.name.c_str());
+				continue;
+			}
+			EngineHeld::Region now = held_region(region, 0);
+			if (now.opaque != want.opaque)
+				region->set_opaque(want.opaque);
+			if (now.sync && !want.sync)
+				region->clear_sync_position();
+			else if (want.sync
+				&& (!now.sync || fabs(now.syncAt - want.syncAt) > 1)) {
+				put_sync(region, (ARDOUR::samplepos_t)(
+					region->position().samples() + want.syncAt));
+			}
+			// The low bit is Region::Explicit, set by hand.
+			const uint64_t explicitly = 1;
+			if (now.group != want.group) {
+				bool byHand = (want.group & explicitly) != 0;
+				if ((want.group & ~explicitly) != 0)
+					region->set_region_group(want.group, byHand);
+				else
+					region->unset_region_group(byHand);
+			}
+			std::shared_ptr<ARDOUR::AudioRegion> audio
+				= std::dynamic_pointer_cast<ARDOUR::AudioRegion>(region);
+			if (audio) {
+				if (want.fadeIn > 0 && now.fadeIn != want.fadeIn)
+					audio->set_fade_in_length(want.fadeIn);
+				if (want.fadeOut > 0 && now.fadeOut != want.fadeOut)
+					audio->set_fade_out_length(want.fadeOut);
+				if (want.envelope && now.envelope
+					&& !envelope_same(now.envelope, want.envelope))
+					*audio->envelope() = *want.envelope;
+			}
+			if (now.locked != want.locked)
+				region->set_locked(want.locked);
+		}
+		if (after)
+			put_back_layers(session, *held);
+		collect_arrangement(session, gRate);
+	} catch (const std::exception& error) {
+		fprintf(stderr, "engine: put back failed %s\n", error.what());
+	} catch (...) {
+		fprintf(stderr, "engine: put back failed\n");
+	}
+}
+
+struct EngineTimeline {
+	struct Shape {
+		std::string			id;
+		Temporal::timepos_t	position;
+		Temporal::timepos_t	start;
+		Temporal::timecnt_t	length;
+	};
+	std::unique_ptr<XMLNode>	marks;
+	std::unique_ptr<XMLNode>	tempo;
+	// By playlist. Only those no track is using.
+	std::map<std::string, std::vector<Shape> >	lists;
+};
+
+std::shared_ptr<const EngineTimeline>
+engine_hold_timeline()
+{
+	ARDOUR::Session* session = engine_ok() ? borrow_session() : NULL;
+	if (session == NULL)
+		return std::shared_ptr<const EngineTimeline>();
+	ensure_pool();
+	Temporal::TempoMap::fetch();
+	std::shared_ptr<EngineTimeline> held(new EngineTimeline);
+	held->marks.reset(&session->locations()->get_state());
+	held->tempo.reset(&Temporal::TempoMap::read()->get_state());
+	std::vector<std::shared_ptr<ARDOUR::Playlist> > lists
+		= session->playlists()->get_unused();
+	for (auto const& list : lists) {
+		std::vector<EngineTimeline::Shape>& shapes
+			= held->lists[list->id().to_s()];
+		std::vector<std::shared_ptr<ARDOUR::Region> > regions
+			= stacked_regions(list);
+		for (size_t i = 0; i < regions.size(); i++) {
+			EngineTimeline::Shape shape;
+			shape.id = regions[i]->id().to_s();
+			shape.position = regions[i]->position();
+			shape.start = regions[i]->start();
+			shape.length = regions[i]->length();
+			shapes.push_back(shape);
+		}
+	}
+	return held;
+}
+
+static void
+put_back_list(const std::shared_ptr<ARDOUR::Playlist>& list,
+	const std::vector<EngineTimeline::Shape>& shapes)
+{
+	std::set<std::string> wanted;
+	for (size_t i = 0; i < shapes.size(); i++)
+		wanted.insert(shapes[i].id);
+	std::vector<std::shared_ptr<ARDOUR::Region> > regions
+		= stacked_regions(list);
+	for (size_t i = 0; i < regions.size(); i++) {
+		if (wanted.count(regions[i]->id().to_s()) == 0)
+			list->remove_region(regions[i]);
+	}
+	for (size_t i = 0; i < shapes.size(); i++) {
+		const EngineTimeline::Shape& shape = shapes[i];
+		std::shared_ptr<ARDOUR::Region> region
+			= ARDOUR::RegionFactory::region_by_id(PBD::ID(shape.id));
+		if (!region)
+			continue;
+		if (region->playlist() != list)
+			list->add_region(region, shape.position, 1, false);
+		// Shorter first, or the start may not fit in the file.
+		if (shape.length < region->length())
+			region->set_length(shape.length);
+		if (region->start() != shape.start)
+			region->set_start(shape.start);
+		if (region->length() != shape.length)
+			region->set_length(shape.length);
+		if (region->position() != shape.position)
+			region->set_position(shape.position);
+	}
+}
+
+void
+engine_put_back_timeline(const std::shared_ptr<const EngineTimeline>& held)
+{
+	ARDOUR::Session* session = engine_ok() ? borrow_session() : NULL;
+	if (session == NULL || !held)
+		return;
+	ensure_pool();
+	try {
+		Temporal::TempoMap::WritableSharedPtr map
+			= Temporal::TempoMap::write_copy();
+		map->set_state(*held->tempo, PBD::Stateful::current_state_version);
+		Temporal::TempoMap::update(map);
+		Temporal::TempoMap::fetch();
+		session->locations()->set_state(*held->marks,
+			PBD::Stateful::current_state_version);
+		for (auto const& item : held->lists) {
+			std::shared_ptr<ARDOUR::Playlist> list
+				= session->playlists()->by_id(PBD::ID(item.first));
+			if (list)
+				put_back_list(list, item.second);
+		}
+		session->set_dirty();
+		refresh_bpm();
+		collect_arrangement(session, gRate);
+		fprintf(stderr, "engine: timeline back\n");
+	} catch (const std::exception& error) {
+		Temporal::TempoMap::abort_update();
+		fprintf(stderr, "engine: timeline back failed %s\n", error.what());
+	} catch (...) {
+		Temporal::TempoMap::abort_update();
+		fprintf(stderr, "engine: timeline back failed\n");
+	}
+}
+
 int
 engine_region_flag(const char* id, int op)
 {
@@ -8173,7 +8695,7 @@ engine_region_op(const char* id, int op, double beat)
 			what = region->opaque() ? "opaque on" : "opaque off";
 		} else if (op == 2) {
 			Temporal::TempoMap::SharedPtr map = Temporal::TempoMap::read();
-			region->set_sync_position(Temporal::timepos_t(beat_samples(map, beat)));
+			put_sync(region, beat_samples(map, beat));
 			what = "sync";
 		} else if (op == 3) {
 			region->clear_sync_position();

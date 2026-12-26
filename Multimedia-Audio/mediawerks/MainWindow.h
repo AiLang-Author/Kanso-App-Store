@@ -108,7 +108,11 @@ private:
 			template<class Work>
 			void				EngineClips(Work work);
 			void				SyncEngine();
+			Song				Before();
 			void				TakeClips(const Song& before);
+			void				KeepHistory(const Song& before);
+			void				TakeNewTracks();
+			void				HoldTimeline();
 			void				TakePlaylists(const Song& before);
 			void				FillPlaylistMenu(BMenu* menu);
 	virtual	void				ShowPlaylistMenu(BPoint screen);

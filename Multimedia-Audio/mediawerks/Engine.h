@@ -50,7 +50,7 @@ bool engine_pipeline(float* cpu, int* latency_us, int* xruns);
 // when the session is ready. Master is not an arrange lane.
 
 struct EngineTrack {
-	char	name[96];
+	char	name[256];
 	int		channels;
 	int		midi;
 	// 1 for a strip with no playlist: audio bus, MIDI bus, foldback, or VCA.
@@ -61,15 +61,15 @@ struct EngineTrack {
 	float	knob[4][3];
 	int		insert_on[4];
 	// First two aux sends, by target route name. Empty means Off.
-	char	send[2][96];
+	char	send[2][256];
 	// The playlist it uses. Empty for a bus.
 	char	playlist[32];
-	char	playlist_name[96];
+	char	playlist_name[256];
 };
 
 struct EngineRegion {
 	int		track;
-	char	name[96];
+	char	name[256];
 	int		channels;
 	double	start_beats;
 	double	length_beats;
@@ -93,7 +93,7 @@ bool engine_track(int index, EngineTrack* out);
 // -1..1. mute and solo are the route's own buttons, not solo-mute.
 // rec is the record-enable control. input is the monitor button.
 struct EngineStrip {
-	char	name[96];
+	char	name[256];
 	float	fader;
 	float	pan;
 	int		mute;
@@ -246,7 +246,7 @@ bool engine_sync_arrangement(Song& song);
 // One region just placed on a playlist. path is the copied source.
 struct EnginePlacement {
 	char	id[32];
-	char	name[96];
+	char	name[256];
 	double	length_beats;
 	double	source_beats;
 	char	path[2][512];
@@ -354,6 +354,25 @@ bool engine_tempo_from_bar(double start_beat, double end_beat);
 // 6 top, 7 bottom, 8 move to the original position, 9 reset the envelope.
 // 1 or 0 for what engine_region_op() turns on and off, -1 for the rest.
 int engine_region_flag(const char* id, int op);
+
+// What the engine knows of the clips on the tracks and a Song does not:
+// name, lock, opaque, sync point, layer, group, fade lengths, gain line and
+// the notes. A Song carries it, so that undo can put it back. It is shared
+// and never changed once made.
+struct EngineHeld;
+std::shared_ptr<const EngineHeld> engine_hold();
+bool engine_held_same(const std::shared_ptr<const EngineHeld>& a,
+	const std::shared_ptr<const EngineHeld>& b);
+// Call it before the song is synced (after false), and again after.
+void engine_put_back(const std::shared_ptr<const EngineHeld>& held,
+	bool after);
+
+// Markers, the tempo map, and the playlists that are not in use. Only the
+// section edits change these along with the clips.
+struct EngineTimeline;
+std::shared_ptr<const EngineTimeline> engine_hold_timeline();
+void engine_put_back_timeline(
+	const std::shared_ptr<const EngineTimeline>& held);
 bool engine_region_op(const char* id, int op, double beat);
 // times copies follow the region. fill 1 repeats until the session end,
 // and stops after 32 copies.

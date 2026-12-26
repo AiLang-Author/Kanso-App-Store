@@ -838,7 +838,7 @@ MainWindow::EngineClips(Work work)
 	std::vector<BString> ids;
 	for (size_t i = 0; i < which.size(); i++)
 		ids.push_back(fSong.clips[(size_t)which[i]].regionId);
-	Song before = fSong;
+	Song before = Before();
 	bool changed = false;
 	for (size_t i = 0; i < ids.size(); i++)
 		changed = work(ids[i].String()) || changed;
@@ -846,32 +846,160 @@ MainWindow::EngineClips(Work work)
 		TakeClips(before);
 }
 
-// After the engine changed clips by itself: read them again, and make one
-// undo step if there is a difference the song can put back.
+static int track_named(const Song& song, const char* name);
+
+// The song as it is, for an edit the engine makes by itself. End the edit
+// with TakeClips().
+Song
+MainWindow::Before()
+{
+	fSong.held = engine_hold();
+	return fSong;
+}
+
+static bool
+same_clips(const Song& a, const Song& b)
+{
+	if (a.clips.size() != b.clips.size())
+		return false;
+	for (size_t i = 0; i < a.clips.size(); i++) {
+		const Clip& one = a.clips[i];
+		size_t j = 0;
+		while (j < b.clips.size() && b.clips[j].regionId != one.regionId)
+			j++;
+		if (j == b.clips.size())
+			return false;
+		const Clip& two = b.clips[j];
+		if (one.track != two.track || one.muted != two.muted
+			|| fabsf(one.startBeat - two.startBeat) > 0.0005f
+			|| fabsf(one.lengthBeats - two.lengthBeats) > 0.0005f
+			|| fabsf(one.offsetBeats - two.offsetBeats) > 0.0005f)
+			return false;
+	}
+	return true;
+}
+
+static bool
+same_autos(const Song& a, const Song& b)
+{
+	if (a.autos.size() != b.autos.size())
+		return false;
+	for (size_t i = 0; i < a.autos.size(); i++) {
+		const AutoPoint& one = a.autos[i];
+		const AutoPoint& two = b.autos[i];
+		if (!one.SameLane(two) || fabsf(one.beat - two.beat) > 0.0005f
+			|| fabsf(one.value - two.value) > 0.0005f)
+			return false;
+	}
+	return true;
+}
+
+static bool
+same_tracks(const Song& a, const Song& b)
+{
+	if (a.tracks.size() != b.tracks.size())
+		return false;
+	for (size_t i = 0; i < a.tracks.size(); i++) {
+		if (a.tracks[i].name != b.tracks[i].name
+			|| a.tracks[i].midi != b.tracks[i].midi)
+			return false;
+	}
+	return true;
+}
+
+// After the engine changed something by itself: read it all again, and make
+// one undo step if anything is different.
 void
 MainWindow::TakeClips(const Song& before)
 {
+	std::shared_ptr<const EngineTimeline> timeline = fSong.timeline;
 	ReloadKept();
-	bool same = before.clips.size() == fSong.clips.size();
-	for (size_t i = 0; same && i < fSong.clips.size(); i++) {
-		const Clip& now = fSong.clips[i];
-		int index = -1;
-		for (size_t j = 0; index < 0 && j < before.clips.size(); j++) {
-			if (before.clips[j].regionId == now.regionId)
-				index = (int)j;
-		}
-		if (index < 0) {
-			same = false;
-			break;
-		}
-		const Clip& was = before.clips[(size_t)index];
-		same = was.track == now.track
-			&& fabsf(was.startBeat - now.startBeat) < 0.0005f
-			&& fabsf(was.lengthBeats - now.lengthBeats) < 0.0005f
-			&& fabsf(was.offsetBeats - now.offsetBeats) < 0.0005f;
+	fSong.timeline = timeline;
+	if (!same_tracks(before, fSong)) {
+		// A track became a MIDI track. The steps before do not fit it.
+		fUndo.clear();
+		fRedo.clear();
+		NoteDirty();
+		return;
 	}
-	if (!same)
+	if (before.timeline != fSong.timeline || !same_clips(before, fSong)
+		|| !same_autos(before, fSong)
+		|| !engine_held_same(before.held, fSong.held))
 		ApplyEdit(before);
+}
+
+// Puts the tracks that are new since before into the undo steps too.
+// Without that, going back would lose their clips.
+void
+MainWindow::KeepHistory(const Song& before)
+{
+	for (int i = 0; i < (int)fSong.tracks.size(); i++) {
+		const Track& track = fSong.tracks[(size_t)i];
+		if (track_named(before, track.name.String()) >= 0)
+			continue;
+		for (size_t n = 0; n < fUndo.size() + fRedo.size(); n++) {
+			Song& song = n < fUndo.size() ? fUndo[n] : fRedo[n - fUndo.size()];
+			int at = std::min(i, (int)song.tracks.size());
+			song.tracks.insert(song.tracks.begin() + at, track);
+			for (size_t k = 0; k < song.clips.size(); k++)
+				song.clips[k].track += song.clips[k].track >= at ? 1 : 0;
+			for (size_t k = 0; k < song.notes.size(); k++)
+				song.notes[k].track += song.notes[k].track >= at ? 1 : 0;
+			for (size_t k = 0; k < song.autos.size(); k++)
+				song.autos[k].track += song.autos[k].track >= at ? 1 : 0;
+			if (song.selectedTrack >= at)
+				song.selectedTrack++;
+			for (size_t k = 0; k < fSong.clips.size(); k++) {
+				if (fSong.clips[k].track != i)
+					continue;
+				song.clips.push_back(fSong.clips[k]);
+				song.clips.back().track = at;
+				song.clips.back().selected = false;
+			}
+			for (size_t k = 0; k < fSong.notes.size(); k++) {
+				if (fSong.notes[k].track != i)
+					continue;
+				song.notes.push_back(fSong.notes[k]);
+				song.notes.back().track = at;
+			}
+			for (size_t k = 0; k < fSong.autos.size(); k++) {
+				if (fSong.autos[k].track != i)
+					continue;
+				song.autos.push_back(fSong.autos[k]);
+				song.autos.back().track = at;
+			}
+		}
+	}
+}
+
+// After the engine made new tracks.
+void
+MainWindow::TakeNewTracks()
+{
+	if (fSong.tracks.empty()) {
+		LoadArrangement();
+		return;
+	}
+	Song before = fSong;
+	LoadArrangement(true);
+	KeepHistory(before);
+	NoteDirty();
+}
+
+// The timeline of the song now, for the song and every step that shares it.
+void
+MainWindow::HoldTimeline()
+{
+	std::shared_ptr<const EngineTimeline> was = fSong.timeline;
+	fSong.timeline = engine_hold_timeline();
+	for (size_t i = 0; i < fUndo.size(); i++) {
+		if (fUndo[i].timeline == was)
+			fUndo[i].timeline = fSong.timeline;
+	}
+	for (size_t i = 0; i < fRedo.size(); i++) {
+		if (fRedo[i].timeline == was)
+			fRedo[i].timeline = fSong.timeline;
+	}
 }
 
 void
@@ -1154,7 +1282,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			Stop();
 		if (!engine_add_midi_track("MIDI", 1, 3, NULL))
 			return;
-		LoadArrangement();
+		TakeNewTracks();
 		for (int i = 0; i < (int)fSong.tracks.size(); i++) {
 			if (fSong.tracks[(size_t)i].midi)
 				fSong.selectedTrack = i;
@@ -1240,27 +1368,9 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			op = 2;
 		else if (strcmp(action, "remove-overlap") == 0)
 			op = 3;
-		if (!engine_edit_midi(fSong.tracks[(size_t)track].name.String(), op, amount))
-			return;
-		for (size_t i = fSong.notes.size(); i > 0; i--) {
-			if (fSong.notes[i - 1].track == track)
-				fSong.notes.erase(fSong.notes.begin() + (int)(i - 1));
-		}
-		int notes = engine_note_count();
-		for (int i = 0; i < notes; i++) {
-			EngineNote item;
-			if (!engine_note(i, &item) || item.track != track)
-				continue;
-			MidiNote note;
-			note.track = item.track;
-			note.pitch = item.pitch;
-			note.startBeat = item.start;
-			note.lengthBeats = item.length;
-			note.velocity = item.velocity;
-			fSong.notes.push_back(note);
-		}
-		NoteDirty();
-		InvalidateSong();
+		Song before = Before();
+		if (engine_edit_midi(fSong.tracks[(size_t)track].name.String(), op, amount))
+			TakeClips(before);
 		return;
 	}
 	if (strcmp(action, "nudge-playhead-forward") == 0) {
@@ -1584,11 +1694,13 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		std::vector<BString> names;
 		for (size_t i = 0; i < which.size(); i++)
 			names.push_back(fSong.tracks[(size_t)which[i]].name);
+		Song before = fSong;
 		bool made = false;
 		for (size_t i = 0; i < names.size(); i++)
 			made = engine_duplicate_route(names[i].String()) || made;
 		if (made) {
 			ReloadKept();
+			KeepHistory(before);
 			NoteDirty();
 			RevealTrack(fSong.selectedTrack);
 		}
@@ -1892,11 +2004,12 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 				strcmp(action, "remove-time") == 0 ? "remove time" : "insert time");
 			return;
 		}
+		Song before = Before();
 		bool ok = strcmp(action, "remove-time") == 0
 			? engine_remove_time(trackName, start, end - start)
 			: engine_insert_time(trackName, start, end - start);
 		if (ok)
-			ReloadKept();
+			TakeClips(before);
 		return;
 	}
 
@@ -1914,8 +2027,12 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			op = 1;
 		else if (strcmp(action, "delete-section") == 0)
 			op = 2;
-		if (engine_section(start, end, fSong.playhead, op))
-			ReloadKept();
+		HoldTimeline();
+		Song before = Before();
+		if (engine_section(start, end, fSong.playhead, op)) {
+			fSong.timeline = engine_hold_timeline();
+			TakeClips(before);
+		}
 		return;
 	}
 	if (strcmp(action, "PlayPreroll") == 0) {
@@ -1970,6 +2087,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		const char* name = selected_track_name(fSong);
 		if (name == NULL)
 			return;
+		Song before = Before();
 		bool ok = false;
 		if (strcmp(action, "insert-patch-change") == 0) {
 			int program = atoi(value) - 1;
@@ -1982,7 +2100,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		else
 			ok = engine_midi_unlink(name);
 		if (ok)
-			ReloadKept();
+			TakeClips(before);
 		return;
 	}
 	if (strncmp(action, "primary-clock-", 14) == 0
@@ -2160,16 +2278,18 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "rename-region") == 0) {
+		Song before = Before();
 		if (engine_rename_region(fSong.clips[(size_t)index].regionId.String(),
 			value))
-			ReloadKept();
+			TakeClips(before);
 		return;
 	}
 	if (strcmp(action, "group-selected-regions") == 0
 		|| strcmp(action, "ungroup-selected-regions") == 0) {
 		int on = strcmp(action, "group-selected-regions") == 0 ? 1 : 0;
+		Song before = Before();
 		if (engine_group_regions(trackName, on))
-			ReloadKept();
+			TakeClips(before);
 		return;
 	}
 	if (strcmp(action, "set-fade-in-length") == 0) {
@@ -2309,7 +2429,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "sequence-regions") == 0) {
-		Song before = fSong;
+		Song before = Before();
 		if (engine_sequence_track(trackName))
 			TakeClips(before);
 		return;
@@ -2317,7 +2437,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 	if (strcmp(action, "separate-from-loop") == 0
 		|| strcmp(action, "separate-from-punch") == 0
 		|| strcmp(action, "separate-under-region") == 0) {
-		Song before = fSong;
+		Song before = Before();
 		float start = 0;
 		float end = 0;
 		if (strcmp(action, "separate-from-loop") == 0) {
@@ -3925,13 +4045,14 @@ MainWindow::MessageReceived(BMessage* message)
 					length = 1.f;
 				if (start < 0.f)
 					start = 0.f;
+				Song before = Before();
 				ok = engine_add_midi_note(
 					fSong.tracks[(size_t)track].name.String(),
 					(int)pitch, start, length,
 					clamp_int((int)velocity, 1, 127), (int)channel);
 				if (ok) {
 					float scroll = fScrollX;
-					ReloadKept();
+					TakeClips(before);
 					SetScrollX(scroll);
 				}
 			}
@@ -3952,12 +4073,13 @@ MainWindow::MessageReceived(BMessage* message)
 			message->FindInt32("pitch", &pitch);
 			message->FindFloat("start", &start);
 			if (track >= 0 && track < (int)fSong.tracks.size()) {
+				Song before = Before();
 				ok = engine_delete_midi_note(
 					fSong.tracks[(size_t)track].name.String(),
 					(int)pitch, start);
 				if (ok) {
 					float scroll = fScrollX;
-					ReloadKept();
+					TakeClips(before);
 					SetScrollX(scroll);
 				}
 			}
@@ -3984,12 +4106,13 @@ MainWindow::MessageReceived(BMessage* message)
 			message->FindFloat("newStart", &newStart);
 			message->FindFloat("newLength", &newLength);
 			if (track >= 0 && track < (int)fSong.tracks.size()) {
+				Song before = Before();
 				ok = engine_move_midi_note(
 					fSong.tracks[(size_t)track].name.String(),
 					(int)pitch, start, (int)newPitch, newStart, newLength);
 				if (ok) {
 					float scroll = fScrollX;
-					ReloadKept();
+					TakeClips(before);
 					SetScrollX(scroll);
 				}
 			}
@@ -4012,12 +4135,13 @@ MainWindow::MessageReceived(BMessage* message)
 			message->FindInt32("velocity", &velocity);
 			message->FindFloat("start", &start);
 			if (track >= 0 && track < (int)fSong.tracks.size()) {
+				Song before = Before();
 				ok = engine_set_midi_velocity(
 					fSong.tracks[(size_t)track].name.String(),
 					(int)pitch, start, clamp_int((int)velocity, 1, 127));
 				if (ok) {
 					float scroll = fScrollX;
-					ReloadKept();
+					TakeClips(before);
 					SetScrollX(scroll);
 				}
 			}
@@ -4919,7 +5043,12 @@ void
 MainWindow::ApplyHistory(const Song& state)
 {
 	fSuspendUndo = true;
+	std::shared_ptr<const EngineHeld> held = state.held;
+	bool timeline = state.timeline && state.timeline != fSong.timeline;
 	fSong = state;
+	if (timeline)
+		engine_put_back_timeline(fSong.timeline);
+	engine_put_back(held, false);
 	if (fSong.sessionName.Length() > 0)
 		fSessionName = fSong.sessionName;
 	fSuspendUndo = false;
@@ -4930,6 +5059,7 @@ MainWindow::ApplyHistory(const Song& state)
 	if (engine_set_timeline(fSong.bpm, fSong.beatsPerBar, fSong.beatUnit) == 2)
 		ReloadRegionBeats();
 	SyncEngine();
+	engine_put_back(held, true);
 	ApplyLoop();
 	reload_marks(fSong);
 	SyncDirty();
@@ -4941,7 +5071,9 @@ MainWindow::Undo()
 {
 	if (fUndo.empty())
 		return;
-	fRedo.push_back(fSong);
+	if (fUndo.back().timeline != fSong.timeline)
+		HoldTimeline();
+	fRedo.push_back(Before());
 	Song state = fUndo.back();
 	fUndo.pop_back();
 	ApplyHistory(state);
@@ -4952,7 +5084,9 @@ MainWindow::Redo()
 {
 	if (fRedo.empty())
 		return;
-	fUndo.push_back(fSong);
+	if (fRedo.back().timeline != fSong.timeline)
+		HoldTimeline();
+	fUndo.push_back(Before());
 	Song state = fRedo.back();
 	fRedo.pop_back();
 	ApplyHistory(state);
@@ -5470,6 +5604,7 @@ MainWindow::LoadArrangement(bool keep)
 		if (!taken)
 			fSong.autos.push_back(point);
 	}
+	fSong.held = engine_hold();
 	fprintf(stderr, "ui: notes %d autos %d\n",
 		(int)fSong.notes.size(), (int)fSong.autos.size());
 	fprintf(stderr, "ui: arrangement %d tracks %d clips height %.0f\n",
@@ -6335,7 +6470,7 @@ MainWindow::InsertTracks(int position, int count, const char* name, int type,
 			position, relative);
 	if (!added)
 		return;
-	LoadArrangement();
+	TakeNewTracks();
 	int picked = track_named(fSong, name);
 	const char* stem = name;
 	char stemBuf[96];

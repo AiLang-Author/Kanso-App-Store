@@ -6,9 +6,13 @@
 #include <Rect.h>
 #include <String.h>
 #include <SupportDefs.h>
+#include <memory>
 #include <vector>
 
 // UI song model. Session IO and the Ardour engine stay in Engine.
+
+struct EngineHeld;
+struct EngineTimeline;
 
 struct Clip {
 	int			track;
@@ -496,6 +500,9 @@ public:
 	std::vector<MidiNote>	notes;
 	std::vector<AutoPoint>	autos;
 	std::vector<Mark>		marks;
+	// See engine_hold() and engine_hold_timeline(). Undo puts them back.
+	std::shared_ptr<const EngineHeld>		held;
+	std::shared_ptr<const EngineTimeline>	timeline;
 
 	void		ResetIo();
 	void		ScanMidiPorts();
