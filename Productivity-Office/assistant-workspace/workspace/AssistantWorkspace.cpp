@@ -212,7 +212,8 @@ exchange(const char* body, BString* reply, BString* thought)
 		reply->SetTo("The service is not running.\n");
 		return false;
 	}
-	tv.tv_sec = 120;
+	/* The host answers within 480 seconds, and another chat may be ahead. */
+	tv.tv_sec = 1020;
 	tv.tv_usec = 0;
 	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
 	len = strlen(body);
@@ -274,6 +275,15 @@ exchange(const char* body, BString* reply, BString* thought)
 	}
 	buf[rn] = '\0';
 	close(fd);
+	if (strncmp(buf, "{\"error\":", 9) == 0) {
+		if (json_field(buf, "message", &text) && text.Length() > 0) {
+			reply->SetTo(text);
+			reply->Append("\n");
+		} else
+			reply->SetTo("The service returned an error.\n");
+		free(buf);
+		return false;
+	}
 	if (json_field(buf, "content", &text)) {
 		reply->SetTo(text);
 		if (thought != NULL) {
@@ -285,10 +295,7 @@ exchange(const char* body, BString* reply, BString* thought)
 		free(buf);
 		return true;
 	}
-	if (strstr(buf, "assistant_upstream") != NULL)
-		reply->SetTo("No upstream is configured.\n");
-	else
-		reply->SetTo("The service did not return a reply.\n");
+	reply->SetTo("The service did not return a reply.\n");
 	free(buf);
 	return false;
 }

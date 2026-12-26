@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -23,6 +24,15 @@ static volatile sig_atomic_t g_stop;
 static int g_listen = -1;
 static pid_t g_tools[8];
 static int g_ntools;
+
+/* One chat may call the model several times. A single call gets
+ * k_call_secs, the whole chat k_chat_secs. The clients wait longer than
+ * two chats, so the service always answers before they give up. */
+static const long k_call_secs = 240;
+static const long k_chat_secs = 480;
+static int g_client = -1;
+static time_t g_deadline;
+static char g_call_err[300];
 
 static const char *k_err =
 	"{\"error\":{\"message\":\"no upstream configured\",\"type\":\"assistant_upstream\"}}";
@@ -603,9 +613,43 @@ build_request(const char *messages, const char *model, const char *tools,
 	return out;
 }
 
+static time_t
+mono_now(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec;
+}
+
+/* 1 when the program that asked has closed its socket. */
+static int
+client_gone(int fd)
+{
+	struct pollfd p;
+	if (fd < 0)
+		return 0;
+	p.fd = fd;
+	p.events = 0;
+	p.revents = 0;
+	return poll(&p, 1, 0) > 0 && (p.revents & (POLLHUP | POLLERR)) != 0;
+}
+
+static int
+call_progress(void *user, curl_off_t dt, curl_off_t dn, curl_off_t ut, curl_off_t un)
+{
+	(void)user;
+	(void)dt;
+	(void)dn;
+	(void)ut;
+	(void)un;
+	return g_stop || client_gone(g_client);
+}
+
+/* The body on any HTTP status, or NULL with the reason in g_call_err. */
 static char *
 call_upstream(const struct cfg *c, const char *body, long *code)
 {
+	long left = (long)(g_deadline - mono_now());
 	CURL *curl;
 	struct curl_slist *hdr = NULL;
 	struct sink sink;
@@ -613,8 +657,16 @@ call_upstream(const struct cfg *c, const char *body, long *code)
 	char auth[320];
 	CURLcode rc;
 	*code = 0;
+	snprintf(g_call_err, sizeof g_call_err, "the request could not start");
 	if (!upstream_ok(c->upstream))
 		return NULL;
+	if (left < 5) {
+		snprintf(g_call_err, sizeof g_call_err,
+			"no answer within %ld seconds", k_chat_secs);
+		return NULL;
+	}
+	if (left > k_call_secs)
+		left = k_call_secs;
 	snprintf(url, sizeof url, "%s/chat/completions", c->upstream);
 	memset(&sink, 0, sizeof sink);
 	sink.cap = 4096;
@@ -639,7 +691,11 @@ call_upstream(const struct cfg *c, const char *body, long *code)
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, "Assistant/1.0");
 	/* A 32k-token file is more than a short reply. The ceiling is
 	 * only the wait; a short line still returns as soon as it is done. */
-	curl_easy_setopt(curl, CURLOPT_TIMEOUT, 240L);
+	curl_easy_setopt(curl, CURLOPT_TIMEOUT, left);
+	curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 20L);
+	/* Stop when the program that asked is gone. The next one is waiting. */
+	curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+	curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, call_progress);
 	curl_easy_setopt(curl, CURLOPT_POST, 1L);
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body);
 	curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)strlen(body));
@@ -652,10 +708,56 @@ call_upstream(const struct cfg *c, const char *body, long *code)
 	curl_slist_free_all(hdr);
 	curl_easy_cleanup(curl);
 	if (rc != CURLE_OK) {
+		if (rc == CURLE_OPERATION_TIMEDOUT)
+			snprintf(g_call_err, sizeof g_call_err,
+				"no answer within %ld seconds", left);
+		else
+			snprintf(g_call_err, sizeof g_call_err, "%s", curl_easy_strerror(rc));
 		free(sink.data);
 		return NULL;
 	}
 	return sink.data;
+}
+
+/* Why the last call gave no answer, in words a person can use. */
+static void
+fail_text(const char *resp, long code, int ran_tools, char *out, size_t n)
+{
+	char why[240];
+	char *m = NULL;
+	char *p;
+	if (resp == NULL)
+		snprintf(why, sizeof why, "%s", g_call_err);
+	else if (code >= 200 && code < 300)
+		snprintf(why, sizeof why, "the reply was empty");
+	else if (code == 401)
+		/* The provider's text can quote part of the key. */
+		snprintf(why, sizeof why, "the key was refused (HTTP 401)");
+	else {
+		if (resp[0] == '{') {
+			m = json_string_field(resp, "message");
+			if (m == NULL)
+				m = json_string_field(resp, "error");
+		}
+		snprintf(why, sizeof why, "HTTP %ld%s%s", code,
+			m != NULL && m[0] != '\0' ? ": " : "", m != NULL ? m : "");
+		free(m);
+	}
+	/* A cut in the middle of a UTF-8 character is not valid JSON. */
+	p = why + strlen(why);
+	if ((size_t)(p - why) == sizeof why - 1) {
+		while (p > why && ((unsigned char)p[-1] & 0xC0) == 0x80)
+			*--p = '\0';
+		if (p > why && ((unsigned char)p[-1] & 0x80) != 0)
+			*--p = '\0';
+	}
+	for (p = why; *p != '\0'; p++) {
+		if ((unsigned char)*p < 32)
+			*p = ' ';
+	}
+	snprintf(out, n, "%s: %s", ran_tools
+		? "The tools ran, but the model failed before it answered"
+		: "The model did not answer", why);
 }
 
 static const char *
@@ -1696,6 +1798,15 @@ desk_run_calls(const char *home, const char *resp)
 	return joined;
 }
 
+/* The second call drops the thinking mode or the tools. That can help an
+ * empty reply or a request the model rejects. It cannot help a dead
+ * connection, a bad key, an empty account or a rate limit. */
+static int
+worth_retry(const char *resp, long code)
+{
+	return resp != NULL && code != 401 && code != 402 && code != 403 && code != 429;
+}
+
 static void
 handle_chat(int fd, const char *req, const char *settings, const char *session, const char *home)
 {
@@ -1712,11 +1823,14 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 	const char *content;
 	int desk;
 	int deepseek;
+	int ran_tools = 0;
 	char *desk_user = NULL;
 	char exe[512];
 	ssize_t en;
 	char *slash;
 
+	g_client = fd;
+	g_deadline = mono_now() + k_chat_secs;
 	load_config(&c, settings, home);
 	park_config(settings, home, &c);
 	profile = json_string_field(req, "profile");
@@ -1819,13 +1933,16 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 			char *msgs2;
 			int cut;
 			if ((content == NULL || content[0] == '\0') && round == 0 && deepseek
-				&& (resp == NULL || strstr(resp, "\"tool_calls\"") == NULL)) {
+				&& worth_retry(resp, code)
+				&& strstr(resp, "\"tool_calls\"") == NULL) {
 				char *body2 = build_request(msgs, c.model, k_desk_tools, 1, 0, window);
 				free(resp);
 				resp = body2 != NULL ? call_upstream(&c, body2, &code) : NULL;
 				free(body2);
 				content = (resp != NULL && code >= 200 && code < 300) ? reply_content(resp) : NULL;
 			}
+			if (resp == NULL || code < 200 || code >= 300)
+				break;
 			cut = desk_cut_off(resp);
 			if (cut && resp != NULL && strstr(resp, "\"tool_calls\"") != NULL)
 				ran = strdup("the tool call was cut off before it finished. Say the file is too big and offer a starting point.");
@@ -1833,6 +1950,7 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 				ran = desk_run_calls(home, resp);
 			if (ran == NULL)
 				break;
+			ran_tools = 1;
 			msgs2 = desk_with_search(msgs, ran);
 			free(ran);
 			if (msgs2 == NULL)
@@ -1844,17 +1962,16 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 				free(body2);
 				free(msgs);
 				msgs = msgs2;
-				if (resp2 != NULL && code >= 200 && code < 300) {
-					free(resp);
-					resp = resp2;
-					content = reply_content(resp);
-				} else {
-					free(resp2);
+				/* The words sent along with a tool call are not the
+				 * answer. If this call fails, the turn failed. */
+				free(resp);
+				resp = resp2;
+				content = (resp != NULL && code >= 200 && code < 300) ? reply_content(resp) : NULL;
+				if (content == NULL && (resp == NULL || code < 200 || code >= 300))
 					break;
-				}
 			}
 		}
-	} else if (content == NULL) {
+	} else if (content == NULL && worth_retry(resp, code)) {
 		char *body2 = build_request(msgs, c.model, NULL, 0, 0, window);
 		free(resp);
 		resp = body2 != NULL ? call_upstream(&c, body2, &code) : NULL;
@@ -1872,12 +1989,22 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 		write_say(word_count(content));
 		send_json(fd, resp);
 	} else {
+		char why[400];
+		char *esc;
+		fail_text(resp, code, ran_tools, why, sizeof why);
+		fprintf(stderr, "assistant-host: %s\n", why);
 		write_pose(session, "error", "");
-		write_text(session, "reply.txt", "upstream request failed");
-		if (resp != NULL && resp[0] == '{')
-			send_json(fd, resp);
-		else
+		write_text(session, "reply.txt", why);
+		esc = json_escape(why);
+		if (esc != NULL) {
+			char json[1000];
+			snprintf(json, sizeof json,
+				"{\"error\":{\"message\":\"%s\",\"type\":\"assistant_upstream\"}}", esc);
+			send_json(fd, json);
+		} else {
 			send_json(fd, "{\"error\":{\"message\":\"upstream request failed\",\"type\":\"assistant_upstream\"}}");
+		}
+		free(esc);
 	}
 	free(resp);
 	free(desk_user);
@@ -1997,7 +2124,10 @@ main(void)
 			send_json(c, "{\"ok\":true}");
 		} else if ((method != NULL && strcmp(method, "chat") == 0)
 			|| strstr(msg, "\"messages\"") != NULL) {
-			handle_chat(c, msg, settings, session, home != NULL ? home : "");
+			/* It may have given up while another chat was running. */
+			if (!client_gone(c))
+				handle_chat(c, msg, settings, session, home != NULL ? home : "");
+			g_client = -1;
 		} else {
 			send_json(c, "{\"error\":{\"message\":\"unknown method\",\"type\":\"assistant_api\"}}");
 		}

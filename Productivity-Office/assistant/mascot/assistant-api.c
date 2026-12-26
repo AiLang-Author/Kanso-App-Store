@@ -13,10 +13,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
 
 #define BODY_MAX (1024 * 1024)
+
+/* The host answers a chat within 480 seconds, and one other chat may be
+ * ahead of this one. */
+#define HOST_WAIT 1020
+/* A connection that sends nothing must not hold the door. */
+#define CLIENT_WAIT 15
 
 static char g_listen_host[64] = "127.0.0.1";
 static int g_listen_port = 8765;
@@ -34,6 +41,15 @@ trim(char *s)
 	e = s + strlen(s);
 	while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n'))
 		*--e = '\0';
+}
+
+static void
+read_limit(int fd, long secs)
+{
+	struct timeval tv;
+	tv.tv_sec = secs;
+	tv.tv_usec = 0;
+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
 }
 
 static void
@@ -465,6 +481,7 @@ host_exchange(const char *body, struct sink *out, char *err, size_t err_n)
 		snprintf(err, err_n, "assistant-host is not running");
 		return -1;
 	}
+	read_limit(fd, HOST_WAIT);
 	n = strlen(body);
 	if (n == 0 || n > BODY_MAX) {
 		close(fd);
@@ -505,8 +522,10 @@ host_exchange(const char *body, struct sink *out, char *err, size_t err_n)
 		if (r < 0 && errno == EINTR)
 			continue;
 		if (r <= 0) {
+			snprintf(err, err_n, r < 0
+				? "assistant-host did not answer in time"
+				: "assistant-host stopped before it answered");
 			close(fd);
-			snprintf(err, err_n, "assistant-host is not running");
 			return -1;
 		}
 		off += (size_t)r;
@@ -525,7 +544,7 @@ host_exchange(const char *body, struct sink *out, char *err, size_t err_n)
 			continue;
 		if (r <= 0) {
 			close(fd);
-			snprintf(err, err_n, "assistant-host is not running");
+			snprintf(err, err_n, "the reply from assistant-host was cut off");
 			return -1;
 		}
 		off += (size_t)r;
@@ -593,8 +612,10 @@ handle(int fd)
 				"{\"error\":{\"message\":\"%s\",\"type\":\"assistant_api\"}}",
 				err);
 			reply_json(fd, 503, json);
-		} else if (strstr(out.data, "assistant_upstream") != NULL) {
-			reply_json(fd, 503, out.data);
+		} else if (strncmp(out.data, "{\"error\":", 9) == 0) {
+			/* Every host failure starts this way. An answer may quote
+			 * the word, so the whole body is not searched. */
+			reply_json(fd, 502, out.data);
 		} else {
 			reply_raw(fd, 200, out.data);
 		}
@@ -677,6 +698,7 @@ main(int argc, char **argv)
 			perror("accept");
 			return 1;
 		}
+		read_limit(fd, CLIENT_WAIT);
 		handle(fd);
 		close(fd);
 	}

@@ -35,6 +35,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #undef B_TRANSLATION_CONTEXT
@@ -427,6 +428,46 @@ json_escape(BString *out, const char *s)
 }
 
 
+/* The string value of the first "key": in body. False when the key is
+ * missing or its value is not a string. */
+static bool
+json_text(const char *body, const char *key, BString *out)
+{
+	char pat[32];
+	const char *q = body;
+	size_t n;
+	snprintf(pat, sizeof pat, "\"%s\"", key);
+	n = strlen(pat);
+	while ((q = strstr(q, pat)) != NULL) {
+		const char *v = q + n;
+		while (isspace((unsigned char)*v))
+			v++;
+		if (*v != ':') {
+			q += n;
+			continue;
+		}
+		v++;
+		while (isspace((unsigned char)*v))
+			v++;
+		if (*v != '"')
+			return false;
+		out->SetTo("");
+		for (v++; *v != '\0' && *v != '"'; v++) {
+			if (*v == '\\' && v[1] != '\0') {
+				v++;
+				out->Append(*v == 'n' ? '\n' : *v == 't' ? '\t' : *v, 1);
+			} else
+				out->Append(*v, 1);
+		}
+		return *v == '"';
+	}
+	return false;
+}
+
+
+/* 0 with the HTTP status and the answer or the error text in reply. The
+ * text is empty when the body has none. -1 when there was no reply, -2
+ * when it stopped before its Content-Length. */
 static int
 http_post(const char *url, const char *json, BString *reply, int *status)
 {
@@ -493,6 +534,11 @@ http_post(const char *url, const char *json, BString *reply, int *status)
 		return -1;
 	}
 	{
+		/* Longer than the door waits for the host. */
+		struct timeval tv = {1080, 0};
+		setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+	}
+	{
 		const char *data = req.String();
 		size_t off = 0;
 		size_t n = strlen(data);
@@ -527,35 +573,16 @@ http_post(const char *url, const char *json, BString *reply, int *status)
 	*status = atoi(raw.String() + 9);
 	body = mark + 4;
 	{
-		const char *key = strstr(body, "\"content\"");
-		if (key != NULL) {
-			const char *q = strchr(key + 9, '"');
-			BString text;
-			if (q != NULL) {
-				q++;
-				while (*q && *q != '"') {
-					if (*q == '\\' && q[1] != '\0') {
-						q++;
-						if (*q == 'n')
-							text.Append("\n", 1);
-						else {
-							char ch[2] = {*q, 0};
-							text.Append(ch);
-						}
-					} else {
-						char ch[2] = {*q, 0};
-						text.Append(ch);
-					}
-					q++;
-				}
-				reply->SetTo(text);
-				return 0;
-			}
-		}
+		const char *len = strcasestr(raw.String(), "\r\nContent-Length:");
+		if (len != NULL && len < mark && (long)strlen(body) < atol(len + 17))
+			return -2;
 	}
-	reply->SetTo(body);
-	if (reply->Length() > 400)
-		reply->Truncate(400);
+	reply->SetTo("");
+	if (*status >= 200 && *status < 300) {
+		const char *m = strstr(body, "\"message\"");
+		json_text(m != NULL ? m : body, "content", reply);
+	} else
+		json_text(body, "message", reply);
 	return 0;
 }
 
@@ -579,16 +606,23 @@ ask_thread(void *data)
 	BString reply;
 	BMessage msg(kReply);
 	int status = 0;
+	int rc;
 	json_escape(&payload, job->text);
 	payload.Append("\"}]}");
-	if (http_post(gApi, payload.String(), &reply, &status) != 0) {
+	rc = http_post(gApi, payload.String(), &reply, &status);
+	if (rc != 0) {
 		msg.AddBool("ok", false);
-		msg.AddString("text", "The model socket is not answering.");
+		msg.AddString("text", rc == -2
+			? "The reply was cut off before it finished."
+			: "The model socket is not answering.");
 	} else if (status < 200 || status >= 300) {
 		msg.AddBool("ok", false);
 		if (reply.Length() == 0)
-			reply.SetTo("The model returned an error.");
+			reply.SetToFormat("The model returned an error (HTTP %d).", status);
 		msg.AddString("text", reply);
+	} else if (reply.Length() == 0) {
+		msg.AddBool("ok", false);
+		msg.AddString("text", "The model returned an empty reply.");
 	} else {
 		msg.AddBool("ok", true);
 		msg.AddString("text", reply);
