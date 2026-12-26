@@ -79,5 +79,6 @@ the guest.
 
 ## Not built
 
-Spellcheck, AqBanking, OFX, GnuPG, reports (KChart), Akonadi, holidays,
-and the Python quote bridge are off. SQLCipher is off. Qt SQL is on.
+Spellcheck, AqBanking, OFX, iCalendar, GnuPG, reports (KChart), Akonadi,
+holidays, activities, and the Python quote bridge are off. SQLCipher is
+off. Qt SQL is on.
