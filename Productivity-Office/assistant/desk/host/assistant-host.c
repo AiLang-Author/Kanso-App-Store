@@ -2059,7 +2059,10 @@ main(void)
 		fprintf(stderr, "assistant-host: HOME is missing\n");
 		return 1;
 	}
-	snprintf(sock, sizeof sock, "%s/host.sock", session);
+	if (host_sock_path(sock, sizeof sock) != 0) {
+		fprintf(stderr, "assistant-host: no place for the socket\n");
+		return 1;
+	}
 	memset(&sa, 0, sizeof sa);
 	sa.sa_handler = on_sig;
 	sigaction(SIGTERM, &sa, NULL);
@@ -2067,7 +2070,7 @@ main(void)
 	signal(SIGPIPE, SIG_IGN);
 	g_listen = listen_path(sock);
 	if (g_listen < 0) {
-		fprintf(stderr, "assistant-host: socket failed\n");
+		fprintf(stderr, "assistant-host: cannot listen on %s: %s\n", sock, strerror(errno));
 		return 1;
 	}
 	exe[0] = '\0';

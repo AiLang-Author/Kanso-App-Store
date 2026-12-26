@@ -4,7 +4,7 @@ One service, two ways to answer. A provider API, or a local model. Neither repla
 
 The local model is a server on an IP, the same raw chat API a provider speaks. Ollama's own harness, pull UI, and native `/api/chat` stay out. `llama-server` is that local server. The middle has one outbound HTTP client and two possible upstreams, so the tool, session, and pose path is written once.
 
-`assistant-host` is that middle. It is the forked HalCode, the program in `desk/host/assistant-host.c`. It listens on `~/.config/kanso/assistant/session/host.sock`, accepts only its own user, and sends chat to the configured upstream. The door on `127.0.0.1:8765` only forwards there. The mascot, the Be window, and the terminal are clients of the door. They do not open the model port.
+`assistant-host` is that middle. It is the forked HalCode, the program in `desk/host/assistant-host.c`. It listens on `/run/user/<uid>/assistant-host.sock` (`session/host.sock` when that folder is missing), accepts only its own user, and sends chat to the configured upstream. The door on `127.0.0.1:8765` only forwards there. The mascot, the Be window, and the terminal are clients of the door. They do not open the model port.
 
 ```
 mascot / Be window / terminal

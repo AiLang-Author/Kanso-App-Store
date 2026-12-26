@@ -10,9 +10,12 @@
 #include <Entry.h>
 #include <File.h>
 #include <MessageRunner.h>
+#include <Menu.h>
+#include <MenuItem.h>
 #include <Messenger.h>
 #include <Mime.h>
 #include <Path.h>
+#include <PopUpMenu.h>
 #include <Roster.h>
 #include <Screen.h>
 #include <Font.h>
@@ -35,6 +38,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -45,6 +49,10 @@ static const char *kSignature = "application/x-vnd.Kanso-Assistant";
 static const uint32 kAsk = 'ask ';
 static const uint32 kReply = 'rply';
 static const uint32 kSettings = 'setg';
+static const uint32 kLeave = 'bye ';
+/* A shelf's own delete message. The filter it puts on each replicant
+ * takes the view off the desktop and out of the saved shelf. */
+static const uint32 kDeleteReplicant = 'JAHA';
 
 enum {
 	POSE_IDLE = 0,
@@ -129,6 +137,7 @@ write_pose(const char *name)
 }
 
 
+/* The process id of the renderer, or 0 when it is not running. */
 static int
 face_alive(void)
 {
@@ -147,7 +156,37 @@ face_alive(void)
 	pid = atoi(buf);
 	if (pid < 2)
 		return 0;
-	return kill(pid, 0) == 0;
+	/* The number may belong to another program by now. */
+	snprintf(path, sizeof path, "/proc/%d/comm", pid);
+	fd = open(path, O_RDONLY);
+	if (fd < 0)
+		return 0;
+	n = (int)read(fd, buf, sizeof buf - 1);
+	close(fd);
+	if (n < 1)
+		return 0;
+	buf[n] = '\0';
+	if (strcmp(buf, "assistant-face\n") != 0)
+		return 0;
+	/* An ended process keeps its name until its parent collects it, but
+	 * its command line is empty. */
+	snprintf(path, sizeof path, "/proc/%d/cmdline", pid);
+	fd = open(path, O_RDONLY);
+	if (fd < 0)
+		return 0;
+	n = (int)read(fd, buf, sizeof buf);
+	close(fd);
+	return n > 0 ? pid : 0;
+}
+
+
+/* A desktop figure that is still open starts it again. */
+static void
+stop_face(void)
+{
+	int pid = face_alive();
+	if (pid > 1)
+		kill(pid, SIGTERM);
 }
 
 
@@ -165,30 +204,38 @@ ensure_face(void)
 	if (face_alive())
 		return;
 	mkdir(kFaceDir, 0755);
+	/* Two forks. The renderer then belongs to init, not to Tracker or
+	 * Deskbar, and does not stay behind as a zombie when it ends. */
 	pid = fork();
 	if (pid < 0)
 		return;
-	if (pid == 0) {
-		setsid();
-		if (chdir(kFaceShare) != 0)
-			_exit(1);
-		logfd = open("/tmp/assistant-face.log", O_WRONLY | O_CREAT | O_APPEND, 0644);
-		if (logfd >= 0) {
-			dup2(logfd, 1);
-			dup2(logfd, 2);
-			if (logfd > 2)
-				close(logfd);
-		}
-		execl(kFaceBin, "assistant-face", (char *)NULL);
-		_exit(127);
+	if (pid > 0) {
+		while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
+			;
+		return;
 	}
+	setsid();
+	pid = fork();
+	if (pid != 0)
+		_exit(pid < 0 ? 1 : 0);
+	if (chdir(kFaceShare) != 0)
+		_exit(1);
 	snprintf(path, sizeof path, "%s/pid", kFaceDir);
 	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-	if (fd < 0)
-		return;
-	snprintf(pidbuf, sizeof pidbuf, "%d\n", (int)pid);
-	(void)write(fd, pidbuf, strlen(pidbuf));
-	close(fd);
+	if (fd >= 0) {
+		snprintf(pidbuf, sizeof pidbuf, "%d\n", (int)getpid());
+		(void)write(fd, pidbuf, strlen(pidbuf));
+		close(fd);
+	}
+	logfd = open("/tmp/assistant-face.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (logfd >= 0) {
+		dup2(logfd, 1);
+		dup2(logfd, 2);
+		if (logfd > 2)
+			close(logfd);
+	}
+	execl(kFaceBin, "assistant-face", (char *)NULL);
+	_exit(127);
 }
 
 
@@ -929,6 +976,20 @@ make_gear(int n)
 
 /* Click is handled here. A BButton would deliver to Tracker's window,
  * and the replicant would never see it. */
+/* The right-click menu of the figure, the gear and the Deskbar icon. */
+static void
+show_menu(BView *from, BPoint where, BView *target)
+{
+	BPopUpMenu *menu = new BPopUpMenu("Assistant", false, false);
+	menu->AddItem(new BMenuItem("Settings" B_UTF8_ELLIPSIS, new BMessage(kSettings)));
+	menu->AddSeparatorItem();
+	menu->AddItem(new BMenuItem("Quit Assistant", new BMessage(kLeave)));
+	menu->SetTargetForItems(target);
+	menu->SetAsyncAutoDestruct(true);
+	menu->Go(from->ConvertToScreen(where), true, false, true);
+}
+
+
 class GearButton : public BView {
 public:
 	GearButton(BRect frame)
@@ -955,8 +1016,15 @@ public:
 		DrawBitmap(fGear, fDown ? BPoint(1, 1) : BPoint(0, 0));
 	}
 
-	void MouseDown(BPoint) override
+	void MouseDown(BPoint where) override
 	{
+		int32 buttons = 0;
+		if (Window() != NULL && Window()->CurrentMessage() != NULL)
+			buttons = Window()->CurrentMessage()->GetInt32("buttons", 0);
+		if ((buttons & B_SECONDARY_MOUSE_BUTTON) != 0) {
+			show_menu(this, where, Parent());
+			return;
+		}
 		SetMouseEventMask(B_POINTER_EVENTS, B_LOCK_WINDOW_FOCUS);
 		fDown = true;
 		Invalidate();
@@ -1205,6 +1273,9 @@ public:
 		case kSettings:
 			open_settings();
 			break;
+		case kLeave:
+			_Leave();
+			break;
 		case 'lay ':
 			_Layout();
 			break;
@@ -1224,6 +1295,12 @@ public:
 	{
 		int32 buttons;
 		BPoint anchor, origin, now;
+		buttons = Window() != NULL && Window()->CurrentMessage() != NULL
+			? Window()->CurrentMessage()->GetInt32("buttons", 0) : 0;
+		if ((buttons & B_SECONDARY_MOUSE_BUTTON) != 0) {
+			show_menu(this, where, this);
+			return;
+		}
 		if (fTray) {
 			open_chat(Window());
 			return;
@@ -1239,7 +1316,6 @@ public:
 			return;
 		if (Window() == NULL)
 			return;
-		buttons = Window()->CurrentMessage()->GetInt32("buttons", 0);
 		if ((buttons & B_PRIMARY_MOUSE_BUTTON) == 0)
 			return;
 		anchor = ConvertToScreen(where);
@@ -1311,6 +1387,10 @@ public:
 	{
 		delete fRunner;
 		fRunner = NULL;
+		/* A launch builds the figure in a window that is never shown, and
+		 * closes it once the desktop has its copy. */
+		if (!fHosted || (Window() != NULL && !Window()->IsHidden()))
+			stop_face();
 		BView::DetachedFromWindow();
 	}
 
@@ -1378,6 +1458,21 @@ private:
 	float _FigH() const
 	{
 		return kCharB * fScale;
+	}
+
+	/* The desktop and Deskbar copies run inside those programs, so only
+	 * the view leaves. In its own window the program ends with it. */
+	void _Leave()
+	{
+		if (Window() == NULL)
+			return;
+		if (fTray) {
+			BDeskbar deskbar;
+			deskbar.RemoveItem("Assistant");
+		} else if (fHosted)
+			Window()->PostMessage(B_QUIT_REQUESTED);
+		else
+			Window()->PostMessage(kDeleteReplicant, this);
 	}
 
 	void _SetScale(float scale)
@@ -1863,6 +1958,9 @@ private:
 		BBitmap *bmp;
 		fTick++;
 		fIdleTicks++;
+		/* About every five seconds. */
+		if (!fTray && (fTick % 150) == 0)
+			ensure_face();
 		if (fBusy && (fTick % 8) == 0) {
 			static const char kSpin[] = "|/-\\";
 			char line[24];
@@ -2168,7 +2266,7 @@ desktop_shelf(BMessenger tracker, int32 *window, int32 *count)
 
 /* A failed instantiate is a child of PoseView named "<Zombie>".
  * Its filter turns this into a shelf delete. The shelf does not reply. */
-static const uint32 kDropZombie = 'JAHA';
+static const uint32 kDropZombie = kDeleteReplicant;
 
 
 /* Tracker finds the add-on by signature, not by the running team.
@@ -2513,8 +2611,9 @@ instantiate_deskbar_item(float maxWidth, float maxHeight)
 {
 	load_client_conf(kClientDefault);
 	load_client_conf(kClientConf);
-	float w = maxWidth > 16 ? maxWidth : 16;
+	/* Deskbar offers far more width than an icon needs: stay square. */
 	float h = maxHeight > 16 ? maxHeight : 16;
+	float w = maxWidth > h || maxWidth < 16 ? h : maxWidth;
 	return new AssistantView(BRect(0, 0, w - 1, h - 1), true);
 }
 

@@ -142,6 +142,24 @@ session_prepare(char *settings, size_t settings_n, char *session, size_t session
 	return 0;
 }
 
+/* Where assistant-host listens. A Kanso home is on the VFS, which cannot
+ * hold a socket, so the account's own /run folder comes first. The host,
+ * assistant-api, assistant-cli and the workspace window must agree. */
+static int
+host_sock_path(char *path, size_t n)
+{
+	const char *home = getenv("HOME");
+	struct stat st;
+	snprintf(path, n, "/run/user/%u", (unsigned)getuid());
+	if (stat(path, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid())
+		return snprintf(path, n, "/run/user/%u/assistant-host.sock",
+			(unsigned)getuid()) < (int)n ? 0 : -1;
+	if (home == NULL || home[0] != '/')
+		return -1;
+	return snprintf(path, n, "%s/.config/kanso/assistant/session/host.sock",
+		home) < (int)n ? 0 : -1;
+}
+
 static int
 listen_path(const char *path)
 {

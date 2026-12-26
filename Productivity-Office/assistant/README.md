@@ -16,7 +16,9 @@ Long URLs are drawn inside the speech bubble. The click uses the full address.
 - `desk/` is the host, the door, and the desk tools.
 - `../assistant-workspace/` is the workspace window and its agent.
 - `mascot/` and `data/` are the Kanso replicant and its poses. The system image is built from them.
-- `face/` is the animated face.
+- `face/arcade/` is the renderer of the animated figure, in AILang. It draws the SVG strips in `data/motion/`.
+
+This folder is the only copy of the Assistant. The former repository, Kanso-OS-AI-Assistant, points here.
 
 `/usr/bin/Assistant` on a Kanso system is the mascot. The host binary is `assistant-host`.
 
@@ -24,17 +26,20 @@ Long URLs are drawn inside the speech bubble. The click uses the full address.
 
 The desk host is rebuilt with `desk/build.sh`. The mascot target in the Kanso OS tree is `kanso_bin_Assistant`. The compiler is the Kanso GCC 13.
 
+The same build makes `assistant-api`, `assistant-host` and `assistant-face`, and the package and the image carry all of them with the whole `data/` folder. `assistant-face` needs the AILang compiler: `KANSO_AILANG`, or `~/Ailang-Self-Hosting-/ailang.x`. The build stops when the compiler or a motion strip is missing. Without them the Assistant would show one still picture and shake it.
+
 ## Dependencies
 
 `kanso_base >= 2026.4`.
 
 ## Test
 
-Start Assistant. The mascot should show, and the desk host should answer in its window.
+Start Assistant. The figure should breathe, blink and look around, and an answer should appear in its bubble. Right-click the figure or the gear and choose Quit Assistant: the figure goes, `pidof assistant-face` prints nothing, and Tracker keeps its process id.
 
 ## What does not work
 
-A test run has not been recorded.
+- The first time a motion plays it can stutter while its strips are drawn. After that they are cached. All of them together take about 424 MB.
+- Quit Assistant crashes Tracker on a system whose `libbe.so` still keeps a scripted replicant's message on the stack (`BShelf`, `B_CREATE_PROPERTY`).
 
 ## Notes
 

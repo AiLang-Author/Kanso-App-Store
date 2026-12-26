@@ -8,13 +8,16 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define BODY_MAX (1024 * 1024)
@@ -443,41 +446,129 @@ read_request(int fd, char **method, char **path, char **body)
 	return 0;
 }
 
+/* argv or environment config, else the system file and then the user's. */
+static const char *g_config;
+
+/* Settings writes the user's file while this runs, so every request
+ * reads it again. A later listen line does not move the open socket. */
+static void
+load_all(void)
+{
+	const char *home = getenv("HOME");
+	char path[512];
+	g_upstream[0] = '\0';
+	g_model[0] = '\0';
+	g_system[0] = '\0';
+	g_api_key[0] = '\0';
+	if (g_config != NULL) {
+		load_config(g_config);
+	} else {
+		load_config("/usr/share/kanso/assistant/server.conf");
+		if (home != NULL && home[0] == '/') {
+			snprintf(path, sizeof path,
+				"%s/.config/kanso/assistant/server.conf", home);
+			load_config(path);
+		}
+		load_config("/boot/home/config/settings/Assistant/server.conf");
+	}
+	strip_slash(g_upstream);
+}
+
+/* Where assistant-host listens. A Kanso home is on the VFS, which cannot
+ * hold a socket, so the account's own /run folder comes first. The host,
+ * assistant-api, assistant-cli and the workspace window must agree. */
+static int
+host_sock_path(char *path, size_t n)
+{
+	const char *home = getenv("HOME");
+	struct stat st;
+	snprintf(path, n, "/run/user/%u", (unsigned)getuid());
+	if (stat(path, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid())
+		return snprintf(path, n, "/run/user/%u/assistant-host.sock",
+			(unsigned)getuid()) < (int)n ? 0 : -1;
+	if (home == NULL || home[0] != '/')
+		return -1;
+	return snprintf(path, n, "%s/.config/kanso/assistant/session/host.sock",
+		home) < (int)n ? 0 : -1;
+}
+
+static int
+host_connect(void)
+{
+	struct sockaddr_un addr;
+	int fd;
+	memset(&addr, 0, sizeof addr);
+	addr.sun_family = AF_UNIX;
+	if (host_sock_path(addr.sun_path, sizeof addr.sun_path) != 0)
+		return -1;
+	fd = socket(AF_UNIX, SOCK_STREAM, 0);
+	if (fd < 0)
+		return -1;
+	if (connect(fd, (struct sockaddr *)&addr, sizeof addr) != 0) {
+		close(fd);
+		return -1;
+	}
+	return fd;
+}
+
+/* A connection to this user's assistant-host. When none is running, the
+ * one beside this program is started. -1 when it does not come up. */
+static int
+host_open(void)
+{
+	static pid_t child;
+	char path[PATH_MAX];
+	char *slash;
+	ssize_t n;
+	int fd = host_connect();
+	int i;
+	if (fd >= 0)
+		return fd;
+	n = readlink("/proc/self/exe", path, sizeof path - 32);
+	if (n <= 0)
+		return -1;
+	path[n] = '\0';
+	slash = strrchr(path, '/');
+	strcpy(slash + 1, "assistant-host");
+	if (access(path, X_OK) != 0) {
+		fprintf(stderr, "assistant-api: %s is missing\n", path);
+		return -1;
+	}
+	if (child <= 0 || waitpid(child, NULL, WNOHANG) != 0) {
+		child = fork();
+		if (child == 0) {
+			setsid();
+			for (i = 3; i < 256; i++)
+				close(i);
+			execl(path, "assistant-host", (char *)NULL);
+			_exit(127);
+		}
+		if (child < 0)
+			return -1;
+	}
+	for (i = 0; i < 50; i++) {
+		usleep(100000);
+		fd = host_connect();
+		if (fd >= 0)
+			return fd;
+	}
+	return -1;
+}
+
 /* Forward one prepared chat body to this user's assistant-host socket.
  * The door does not open 8080 or 11434. */
 static int
 host_exchange(const char *body, struct sink *out, char *err, size_t err_n)
 {
-	const char *home = getenv("HOME");
-	char path[512];
 	int fd;
-	struct sockaddr_un addr;
 	unsigned char hdr[4];
 	size_t n;
 	size_t off;
 	unsigned char rh[4];
 	size_t rn;
 
-	if (home == NULL || home[0] != '/') {
-		snprintf(err, err_n, "assistant-host is not running");
-		return -1;
-	}
-	snprintf(path, sizeof path, "%s/.config/kanso/assistant/session/host.sock", home);
-	fd = socket(AF_UNIX, SOCK_STREAM, 0);
+	fd = host_open();
 	if (fd < 0) {
-		snprintf(err, err_n, "assistant-host is not running");
-		return -1;
-	}
-	memset(&addr, 0, sizeof addr);
-	addr.sun_family = AF_UNIX;
-	if (strlen(path) >= sizeof addr.sun_path) {
-		close(fd);
-		snprintf(err, err_n, "assistant-host is not running");
-		return -1;
-	}
-	memcpy(addr.sun_path, path, strlen(path) + 1);
-	if (connect(fd, (struct sockaddr *)&addr, sizeof addr) != 0) {
-		close(fd);
 		snprintf(err, err_n, "assistant-host is not running");
 		return -1;
 	}
@@ -568,6 +659,7 @@ handle(int fd)
 		reply_json(fd, 400, "{\"error\":{\"message\":\"bad request\",\"type\":\"assistant_api\"}}");
 		return;
 	}
+	load_all();
 	memset(&out, 0, sizeof out);
 	out.cap = BODY_MAX;
 	out.data = malloc(out.cap);
@@ -633,33 +725,17 @@ done:
 int
 main(int argc, char **argv)
 {
-	const char *config = NULL;
 	int i;
 	int srv, on = 1;
 	struct sockaddr_in addr;
 
 	for (i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "-c") == 0 && i + 1 < argc)
-			config = argv[++i];
+			g_config = argv[++i];
 	}
-	if (config == NULL)
-		config = getenv("ASSISTANT_CONFIG");
-	if (config != NULL)
-		load_config(config);
-	else {
-		load_config("/usr/share/kanso/assistant/server.conf");
-		{
-			const char *home = getenv("HOME");
-			char home_conf[512];
-			if (home != NULL && home[0] == '/') {
-				snprintf(home_conf, sizeof home_conf,
-					"%s/.config/kanso/assistant/server.conf", home);
-				load_config(home_conf);
-			}
-		}
-		load_config("/boot/home/config/settings/Assistant/server.conf");
-	}
-	strip_slash(g_upstream);
+	if (g_config == NULL)
+		g_config = getenv("ASSISTANT_CONFIG");
+	load_all();
 	if (g_listen_port <= 0 || g_listen_port > 65535) {
 		fprintf(stderr, "assistant-api: bad listen port\n");
 		return 1;
@@ -690,6 +766,11 @@ main(int argc, char **argv)
 		g_listen_host, g_listen_port,
 		g_upstream[0] ? g_upstream : "(none)",
 		g_model[0] ? g_model : "(none)");
+	/* The workspace window talks to the host directly, so it has to be
+	 * up before the first question arrives here. */
+	i = host_open();
+	if (i >= 0)
+		close(i);
 	for (;;) {
 		int fd = accept(srv, NULL, NULL);
 		if (fd < 0) {

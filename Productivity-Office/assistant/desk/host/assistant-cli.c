@@ -7,18 +7,6 @@
 #include <fcntl.h>
 #include <sys/time.h>
 
-static int
-session_sock(char *sock, size_t n)
-{
-	char settings[512];
-	char session[512];
-	if (session_prepare(settings, sizeof settings, session, sizeof session) != 0)
-		return -1;
-	if (snprintf(sock, n, "%s/host.sock", session) >= (int)n)
-		return -1;
-	return 0;
-}
-
 int
 main(int argc, char **argv)
 {
@@ -39,7 +27,7 @@ main(int argc, char **argv)
 		fprintf(stderr, "usage: assistant-cli [--shutdown] <message>\n");
 		return 2;
 	}
-	if (session_sock(sock, sizeof sock) != 0) {
+	if (host_sock_path(sock, sizeof sock) != 0) {
 		fprintf(stderr, "assistant-cli: HOME is missing\n");
 		return 1;
 	}
@@ -48,7 +36,8 @@ main(int argc, char **argv)
 		fprintf(stderr, "assistant-cli: host is not running\n");
 		return 1;
 	}
-	tv.tv_sec = 120;
+	/* The host answers within 480 seconds, and another chat may be ahead. */
+	tv.tv_sec = 1020;
 	tv.tv_usec = 0;
 	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
 	if (strcmp(argv[1], "--shutdown") == 0) {

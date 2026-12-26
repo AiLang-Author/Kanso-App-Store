@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -61,13 +62,22 @@ ask_entry(void* data)
 
 void OpenAssistantSettings();
 
+/* Where assistant-host listens. A Kanso home is on the VFS, which cannot
+ * hold a socket, so the account's own /run folder comes first. The host,
+ * assistant-api, assistant-cli and the workspace window must agree. */
 static bool
 session_sock(char* path, size_t n)
 {
 	const char* home = getenv("HOME");
+	struct stat st;
+	snprintf(path, n, "/run/user/%u", (unsigned)getuid());
+	if (stat(path, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid())
+		return snprintf(path, n, "/run/user/%u/assistant-host.sock",
+			(unsigned)getuid()) < (int)n;
 	if (home == NULL || home[0] != '/')
 		return false;
-	return snprintf(path, n, "%s/.config/kanso/assistant/session/host.sock", home) < (int)n;
+	return snprintf(path, n, "%s/.config/kanso/assistant/session/host.sock",
+		home) < (int)n;
 }
 
 static bool
