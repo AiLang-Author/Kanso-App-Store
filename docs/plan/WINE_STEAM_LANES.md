@@ -41,7 +41,7 @@ Dependencies: 0 → 1 → (3, 4, 5) → 6 → 7 → 8. Lane 2 runs beside lane 1
 Wine builds its Windows DLLs as PE files, which needs a Windows cross compiler. DXVK and vkd3d-proton need meson and glslang. None of these are in 2026.4.
 
 Add to the SDK, built the 2026.4 way, versions pinned:
-1. mingw-w64 cross toolchains for `x86_64-w64-mingw32` and `i686-w64-mingw32`: binutils, gcc 12.3 (C, C++), mingw-w64 headers, CRT, and winpthreads. Running on Kanso, producing PE.
+1. mingw-w64 cross toolchains for `x86_64-w64-mingw32` and `i686-w64-mingw32`: binutils, gcc 13.2 (C, C++), mingw-w64 headers, CRT, and winpthreads. Running on Kanso, producing PE.
 2. autoconf, automake, libtool (the patchset edits `configure.ac`).
 3. perl (autotools and Wine's build scripts).
 4. meson (pure Python; the image has python3) and glslang (`glslangValidator`).
