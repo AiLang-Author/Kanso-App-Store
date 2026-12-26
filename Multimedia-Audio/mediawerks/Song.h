@@ -240,6 +240,12 @@ struct AutoPoint {
 	AutoPoint()
 		: track(0), kind(0), slot(0), param(0), beat(0), value(0.75f) {}
 
+	bool		SameLane(const AutoPoint& other) const
+	{
+		return track == other.track && kind == other.kind && (kind != 2
+			|| (slot == other.slot && param == other.param));
+	}
+
 	bool		Matches(int trackIndex, const AutoLane& lane) const
 	{
 		if (track != trackIndex || kind != lane.kind)
@@ -315,6 +321,7 @@ enum DragKind {
 	kDragPan,
 	kDragSplit,
 	kDragArrangeScroll,
+	kDragArrangeScrollY,
 	kDragConsole,
 	kDragChain,
 	kDragKnob,
@@ -392,6 +399,8 @@ public:
 	float		beatWidth;
 	float		trackHeight;
 	float		rulerHeight;
+	// How far the rows are scrolled up under the ruler, in pixels.
+	float		scrollY;
 	float		snapBeats;
 	bool		loop;
 	float		loopStart;
@@ -490,6 +499,7 @@ public:
 	float		AutoLaneHeight() const;
 	int			LaneCount(int track) const;
 	float		TrackExtent(int index) const;
+	float		RowsHeight() const;
 	float		TrackTop(int index) const;
 	AutoLane	LaneSpec(int track, int lane) const;
 	int			LaneIndex(int track, const AutoLane& lane) const;
@@ -534,6 +544,7 @@ public:
 	virtual Song&		GetSong() = 0;
 	virtual float		ScrollX() const = 0;
 	virtual void		SetScrollX(float x) = 0;
+	virtual void		SetScrollY(float y) = 0;
 	virtual void		InvalidateSong() = 0;
 	virtual void		InvalidateArrange() = 0;
 	virtual void		InvalidateMixer() = 0;

@@ -1056,8 +1056,11 @@ engine_roll()
 	fprintf(stderr, "engine: roll\n");
 }
 
+static ARDOUR::samplepos_t
+beat_samples(const Temporal::TempoMap::SharedPtr& map, double beats);
+
 void
-engine_stop()
+engine_stop(double return_beat)
 {
 	if (gPhase.load() != kReady)
 		return;
@@ -1069,8 +1072,15 @@ engine_stop()
 	bool take = gRecording.load() != 0 || gSession->get_record_enabled();
 	if (!rolling && !take)
 		return;
-	if (rolling)
+	if (rolling) {
+		// A locate sent while the engine is still fading out is dropped, so
+		// the way back goes with the stop.
+		Temporal::TempoMap::SharedPtr map = Temporal::TempoMap::read();
+		if (return_beat >= 0 && map)
+			gSession->set_requested_return_sample(
+				beat_samples(map, return_beat));
 		gSession->request_stop(false, false, ARDOUR::TRS_UI);
+	}
 	if (take)
 		gSession->disable_record(false, true);
 	if (take) {
@@ -3276,6 +3286,30 @@ engine_sync_arrangement(Song& song)
 			bool muted;
 		};
 
+		// A locked clip stays put. Moved on the screen, it goes back to where
+		// the engine has it. A second clip with the same id is a copy.
+		std::map<std::string, int> uses;
+		for (size_t i = 0; i < song.clips.size(); i++)
+			uses[song.clips[i].regionId.String()]++;
+		for (size_t i = 0; i < song.clips.size(); i++) {
+			Clip& clip = song.clips[i];
+			if (clip.regionId.Length() == 0 || uses[clip.regionId.String()] > 1)
+				continue;
+			std::shared_ptr<ARDOUR::Region> region
+				= ARDOUR::RegionFactory::region_by_id(
+					PBD::ID(clip.regionId.String()));
+			if (!region || !region->locked())
+				continue;
+			for (size_t k = 0; k < gRegions.size(); k++) {
+				if (clip.regionId != gRegions[k].id)
+					continue;
+				clip.track = gRegions[k].track;
+				clip.startBeat = (float)gRegions[k].start_beats;
+				clip.lengthBeats = (float)gRegions[k].length_beats;
+				clip.offsetBeats = (float)gRegions[k].offset_beats;
+			}
+		}
+
 		std::vector<Want> wants;
 		for (int i = 0; i < (int)song.clips.size(); i++) {
 			const Clip& clip = song.clips[(size_t)i];
@@ -4441,7 +4475,7 @@ engine_auto(int index, EngineAuto* out)
 }
 
 bool
-engine_begin_record()
+engine_begin_record(int lead, double beat)
 {
 	if (!engine_ok())
 		return false;
@@ -4450,7 +4484,16 @@ engine_begin_record()
 	if (session == NULL)
 		return false;
 	try {
-		session->maybe_enable_record(false);
+		if (lead == 1)
+			session->request_count_in_record();
+		else if (lead == 2) {
+			Temporal::TempoMap::fetch();
+			ARDOUR::samplepos_t at = beat_samples(Temporal::TempoMap::read(),
+				beat);
+			session->request_preroll_record_trim(at,
+				session->preroll_samples(at));
+		} else
+			session->maybe_enable_record(false);
 	} catch (const std::exception& error) {
 		fprintf(stderr, "engine: record failed %s\n", error.what());
 		return false;
@@ -4460,9 +4503,26 @@ engine_begin_record()
 	}
 	gRecorded.store(0);
 	gRecording.store(1);
-	engine_roll();
+	if (lead == 0)
+		engine_roll();
 	fprintf(stderr, "engine: record roll\n");
 	return true;
+}
+
+void
+engine_forget_capture()
+{
+	ARDOUR::Session* session = engine_ok() ? ready_session() : NULL;
+	if (session == NULL || !session->transport_rolling())
+		return;
+	ensure_pool();
+	session->request_stop(true, false, ARDOUR::TRS_UI);
+	for (int i = 0; i < 50 && session->transport_rolling(); i++)
+		usleep(10000);
+	session->disable_record(false, true);
+	gRecording.store(0);
+	gRecorded.store(0);
+	fprintf(stderr, "engine: capture dropped\n");
 }
 
 int
@@ -5932,69 +5992,6 @@ engine_session_mark(int which, double beat)
 }
 
 bool
-engine_report_sources()
-{
-	if (!engine_ok()) {
-		fprintf(stderr, "engine: unused refused\n");
-		return false;
-	}
-	ARDOUR::Session* session = ready_session();
-	if (session == NULL) {
-		fprintf(stderr, "engine: unused refused\n");
-		return false;
-	}
-	int total = 0;
-	int unused = 0;
-	session->foreach_source([&](std::shared_ptr<ARDOUR::Source> source) {
-		if (!source)
-			return;
-		total++;
-		if (!source->used())
-			unused++;
-	});
-	fprintf(stderr, "engine: unused %d of %d\n", unused, total);
-	return true;
-}
-
-bool
-engine_report_regions()
-{
-	if (!engine_ok()) {
-		fprintf(stderr, "engine: unused regions refused\n");
-		return false;
-	}
-	const ARDOUR::RegionFactory::RegionMap& regions = ARDOUR::RegionFactory::regions();
-	int total = 0;
-	int loose = 0;
-	for (auto const& item : regions) {
-		if (!item.second)
-			continue;
-		total++;
-		if (!item.second->playlist())
-			loose++;
-	}
-	fprintf(stderr, "engine: unused regions %d of %d, kept\n", loose, total);
-	return true;
-}
-
-bool
-engine_report_wastebasket()
-{
-	if (!engine_ok()) {
-		fprintf(stderr, "engine: wastebasket refused\n");
-		return false;
-	}
-	ARDOUR::Session* session = ready_session();
-	if (session == NULL) {
-		fprintf(stderr, "engine: wastebasket refused\n");
-		return false;
-	}
-	int files = count_dir_files(session->session_directory().dead_path());
-	fprintf(stderr, "engine: wastebasket %d files, kept\n", files);
-	return true;
-}
-
-bool
 engine_rebuild_peaks(const char* id)
 {
 	if (!engine_ok()) {
@@ -6684,14 +6681,23 @@ write_held(const HeldPcm& pcm, const std::string& path)
 	SNDFILE* out = sf_open(path.c_str(), SFM_WRITE, &info);
 	if (out == NULL)
 		return false;
-	std::vector<float> frame((size_t)info.channels);
-	for (int i = 0; i < pcm.frames; i++) {
-		frame[0] = pcm.ch[0][(size_t)i];
-		if (info.channels > 1)
-			frame[1] = pcm.ch[1][(size_t)i];
-		sf_writef_float(out, frame.data(), 1);
+	// In blocks: one write per frame takes minutes on a slow disk.
+	const int block = 65536;
+	std::vector<float> mixed((size_t)block * info.channels);
+	bool ok = true;
+	for (int at = 0; ok && at < pcm.frames; at += block) {
+		int n = std::min(block, pcm.frames - at);
+		for (int i = 0; i < n; i++) {
+			for (int c = 0; c < info.channels; c++)
+				mixed[(size_t)(i * info.channels + c)] = pcm.ch[c][(size_t)(at + i)];
+		}
+		ok = sf_writef_float(out, mixed.data(), n) == n;
 	}
-	sf_close(out);
+	if (sf_close(out) != 0 || !ok) {
+		fprintf(stderr, "engine: could not write %s\n", path.c_str());
+		unlink(path.c_str());
+		return false;
+	}
 	return true;
 }
 
@@ -6767,7 +6773,7 @@ engine_render_region(const char* id, float semitones, int reverse, EnginePlaceme
 	if (session == NULL)
 		return false;
 	HeldPcm pcm;
-	if (!hold_region(id, &pcm, 8000000))
+	if (!hold_region(id, &pcm, 0))
 		return false;
 	if (reverse) {
 		std::reverse(pcm.ch[0].begin(), pcm.ch[0].begin() + pcm.frames);
@@ -6780,12 +6786,19 @@ engine_render_region(const char* id, float semitones, int reverse, EnginePlaceme
 		fprintf(stderr, "engine: pitch failed\n");
 		return false;
 	}
-	static int serial = 0;
-	serial++;
-	char path[PATH_MAX];
-	snprintf(path, sizeof(path), "%s/render-%d.wav", paths().temp.c_str(), serial);
-	if (!write_held(pcm, path))
+	// The new sound takes the clip's name and what was done to it.
+	std::string name = pcm.region->name();
+	std::replace(name.begin(), name.end(), '/', '-');
+	name.resize(std::min(name.size(), (size_t)80));
+	char dir[] = "/var/tmp/mediawerks-XXXXXX";
+	if (mkdtemp(dir) == NULL)
 		return false;
+	std::string path = std::string(dir) + "/" + name
+		+ (reverse ? " reversed.wav" : " shifted.wav");
+	if (!write_held(pcm, path)) {
+		rmdir(dir);
+		return false;
+	}
 	Temporal::TempoMap::SharedPtr map = Temporal::TempoMap::read();
 	double beat = 0;
 	if (map)
@@ -6793,7 +6806,10 @@ engine_render_region(const char* id, float semitones, int reverse, EnginePlaceme
 	std::shared_ptr<ARDOUR::Region> old = pcm.region;
 	std::shared_ptr<ARDOUR::Playlist> playlist = old ? old->playlist()
 		: std::shared_ptr<ARDOUR::Playlist>();
-	if (!engine_import_file(path, pcm.track.c_str(), beat, out))
+	bool placed = engine_import_file(path.c_str(), pcm.track.c_str(), beat, out);
+	unlink(path.c_str());
+	rmdir(dir);
+	if (!placed)
 		return false;
 	if (playlist && old)
 		playlist->remove_region(old);
@@ -6815,7 +6831,7 @@ engine_strip_silence(const char* id)
 	if (session == NULL)
 		return false;
 	HeldPcm pcm;
-	if (!hold_region(id, &pcm, 8000000))
+	if (!hold_region(id, &pcm, 0))
 		return false;
 	const float gate = 0.001f;
 	int first = 0;
@@ -6917,6 +6933,53 @@ engine_loudness(const char* id, float* lufs, float* peak_hz)
 	*peak_hz = (float)bin * (float)rate / (float)(n > 0 ? n : 1);
 	fprintf(stderr, "engine: loudness %.2f LUFS peak %.1f Hz\n", *lufs, *peak_hz);
 	return std::isfinite(*lufs);
+}
+
+bool
+engine_duplicate_route(const char* name)
+{
+	ARDOUR::Session* session = engine_ok() ? ready_session() : NULL;
+	if (name == NULL || session == NULL)
+		return false;
+	ensure_pool();
+	try {
+		Temporal::TempoMap::fetch();
+		std::shared_ptr<ARDOUR::Route> route = route_named(session, name);
+		if (!route || route->is_singleton())
+			return false;
+		std::unique_ptr<XMLNode> state(&route->get_state());
+		ARDOUR::RouteList made = session->new_route_from_template(1,
+			route_order(session, 2, name), *state, std::string(),
+			ARDOUR::CopyPlaylist);
+		if (made.empty())
+			return false;
+		collect_arrangement(session, gRate);
+		fprintf(stderr, "engine: route %s copied to %s\n", name,
+			made.front()->name().c_str());
+		return true;
+	} catch (const std::exception& error) {
+		fprintf(stderr, "engine: route copy failed %s\n", error.what());
+	} catch (...) {
+		fprintf(stderr, "engine: route copy failed\n");
+	}
+	return false;
+}
+
+void
+engine_refresh()
+{
+	ARDOUR::Session* session = engine_ok() ? ready_session() : NULL;
+	if (session == NULL)
+		return;
+	ensure_pool();
+	Temporal::TempoMap::fetch();
+	collect_arrangement(session, gRate);
+}
+
+bool
+engine_click_on()
+{
+	return ARDOUR::Config != NULL && ARDOUR::Config->get_clicking();
 }
 
 bool
@@ -7053,7 +7116,7 @@ engine_mark(int index, EngineMark* out)
 }
 
 bool
-engine_add_mark()
+engine_add_mark(double beat)
 {
 	if (!engine_ok())
 		return false;
@@ -7065,9 +7128,11 @@ engine_add_mark()
 	bool owned = false;
 	try {
 		Temporal::TempoMap::fetch();
-		Temporal::timepos_t where(session->audible_sample());
+		Temporal::timepos_t where(beat_samples(Temporal::TempoMap::read(),
+			beat));
 		if (session->locations()->mark_at(where,
-			Temporal::timecnt_t((ARDOUR::samplepos_t)1),
+			Temporal::timecnt_t((ARDOUR::samplepos_t)session->sample_rate()
+				/ 100),
 			ARDOUR::Location::IsMark) != NULL) {
 			fprintf(stderr, "engine: mark exists\n");
 			return true;
@@ -7080,7 +7145,6 @@ engine_add_mark()
 			ARDOUR::Location::IsMark);
 		session->locations()->add(location, false);
 		owned = true;
-		float beat = (float)samples_to_beats((double)location->start_sample());
 		fprintf(stderr, "engine: mark add %s %.2f\n",
 			location->name().c_str(), beat);
 		return true;
@@ -7098,7 +7162,7 @@ engine_add_mark()
 }
 
 int
-engine_remove_mark()
+engine_remove_mark(double beat)
 {
 	if (!engine_ok())
 		return 0;
@@ -7108,10 +7172,13 @@ engine_remove_mark()
 		return 0;
 	try {
 		Temporal::TempoMap::fetch();
-		ARDOUR::samplepos_t at = session->audible_sample();
+		// Beats and samples do not round trip exactly: look 10 ms around.
+		ARDOUR::samplepos_t at = beat_samples(Temporal::TempoMap::read(), beat);
+		ARDOUR::samplecnt_t slop = session->sample_rate() / 100;
 		ARDOUR::Locations::LocationList found;
-		session->locations()->find_all_between(Temporal::timepos_t(at),
-			Temporal::timepos_t(at + (ARDOUR::samplepos_t)1), found,
+		session->locations()->find_all_between(
+			Temporal::timepos_t(at > slop ? at - slop : 0),
+			Temporal::timepos_t(at + slop), found,
 			ARDOUR::Location::Flags(0));
 		int removed = 0;
 		for (ARDOUR::Locations::LocationList::iterator it = found.begin();
@@ -7120,7 +7187,6 @@ engine_remove_mark()
 			if (!location_is_user_mark(loc))
 				continue;
 			std::string name = loc->name();
-			float beat = (float)samples_to_beats((double)loc->start_sample());
 			session->locations()->remove(loc);
 			fprintf(stderr, "engine: mark remove %s %.2f\n", name.c_str(), beat);
 			removed++;
@@ -7173,7 +7239,7 @@ engine_goto_mark(int number, float* beat_out)
 }
 
 bool
-engine_jump_mark(int direction, float* beat_out)
+engine_jump_mark(int direction, double from, float* beat_out)
 {
 	if (beat_out != NULL)
 		*beat_out = 0;
@@ -7185,14 +7251,16 @@ engine_jump_mark(int direction, float* beat_out)
 		return false;
 	try {
 		Temporal::TempoMap::fetch();
-		ARDOUR::samplepos_t here = session->transport_sample();
+		ARDOUR::samplepos_t here = beat_samples(Temporal::TempoMap::read(),
+			from);
+		ARDOUR::samplecnt_t slop = session->sample_rate() / 100;
 		ARDOUR::Location::Flags none = ARDOUR::Location::Flags(0);
 		Temporal::timepos_t pos = direction > 0
 			? session->locations()->first_mark_after_flagged(
-				Temporal::timepos_t(here + (ARDOUR::samplepos_t)1),
+				Temporal::timepos_t(here + slop),
 				true, none, none, none)
 			: session->locations()->first_mark_before_flagged(
-				Temporal::timepos_t(here), true, none, none, none);
+				Temporal::timepos_t(here > slop ? here - slop : 0), true, none, none, none);
 		Temporal::timepos_t limit = Temporal::timepos_t::max(pos.time_domain());
 		// While rolling, a mark just behind the playhead is skipped so the
 		// jump reaches the one before it.

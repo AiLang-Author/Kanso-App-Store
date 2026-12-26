@@ -17,14 +17,18 @@ public:
 	virtual	void				MouseMoved(BPoint where, uint32 transit,
 									const BMessage* message);
 	virtual	void				MouseUp(BPoint where);
+	virtual	void				MessageReceived(BMessage* message);
 	virtual	void				KeyDown(const char* bytes, int32 numBytes);
 
 			Hit					HitAt(BPoint where) const;
 			float				MaxScroll() const;
+			float				MaxScrollY() const;
 
 private:
 			float				ContentWidth() const;
 			BRect				Scrollbar() const;
+			BRect				ScrollbarY() const;
+			BRect				ThumbY() const;
 			float				ThumbWidth() const;
 			float				BeatToX(float beat) const;
 			float				XToBeat(float x) const;

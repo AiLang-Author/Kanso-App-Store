@@ -17,6 +17,11 @@ BWindow*	show_save_as(BMessenger target, BRect over, const char* name,
 				const char* folder);
 BWindow*	show_prompt(BMessenger target, BRect over, const char* title,
 				const char* prompt, const char* initial, int32 kind);
+// Sends kMsgMenuAction with this action and the text as "value". low below
+// high accepts only a number between them.
+BWindow*	show_value_prompt(BMessenger target, BRect over, const char* title,
+				const char* prompt, const char* initial, const char* action,
+				float low, float high);
 BWindow*	show_add_route(BMessenger target, BRect over, const Song& song);
 BWindow*	show_properties(BMessenger target, BRect over, const char* name,
 				float bpm, bool beatTime);

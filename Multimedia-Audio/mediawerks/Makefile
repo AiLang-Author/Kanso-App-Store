@@ -58,6 +58,7 @@ ENGINE_LIBS = -L$(PREFIX)/lib/ardour9 -L$(PREFIX)/lib \
 .PHONY: all
 all: $(BUILD)/Engine.o $(BUILD)/Vst3Bridge.o $(PREVIEW) $(PREFIX)/lib/libGL.so.1 \
 	$(PREFIX)/lib/libXcursor.so.1 $(PREFIX)/lib/libXrandr.so.2
+	./check-menus.sh
 	$(CXX) $(CXXFLAGS) -o $(OUT) $(SRCS) $(BUILD)/Engine.o $(BUILD)/Vst3Bridge.o \
 		$(ENGINE_LIBS) -Wl,--export-dynamic \
 		-lsndfile -lbe -ltracker -lkanso -lGL -lX11 -llilv-0 -lpthread

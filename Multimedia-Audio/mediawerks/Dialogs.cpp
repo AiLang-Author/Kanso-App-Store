@@ -530,22 +530,81 @@ private:
 };
 
 
+// Asks for a number or a name, then sends the menu action back with it.
+// low below high makes it a number between the two.
+class ValueWindow : public NameDialog {
+public:
+	ValueWindow(BRect over, BMessenger target, const char* title,
+		const char* prompt, const char* initial, const char* action,
+		float low, float high)
+		:
+		NameDialog(center_frame(over, 420, 140), title, target),
+		fAction(action),
+		fLow(low),
+		fHigh(high)
+	{
+		AddChild(new BStringView(BRect(12, 12, 400, 30), "prompt", prompt));
+		fValue = new BTextControl(BRect(12, 40, 400, 62), "name", "", initial,
+			NULL);
+		fValue->SetDivider(0);
+		AddChild(fValue);
+		add_button(this, BRect(220, 90, 300, 116), "Cancel", B_QUIT_REQUESTED,
+			false);
+		add_button(this, BRect(312, 90, 400, 116), "OK", kConfirm, true);
+		fValue->MakeFocus(true);
+	}
+
+	void MessageReceived(BMessage* message)
+	{
+		if (message->what != kConfirm) {
+			BWindow::MessageReceived(message);
+			return;
+		}
+		const char* text = fValue->Text();
+		if (fLow < fHigh) {
+			char* end = NULL;
+			float number = strtof(text, &end);
+			while (end != NULL && *end == ' ')
+				end++;
+			if (end == text || *end != '\0' || !(number >= fLow)
+				|| !(number <= fHigh)) {
+				BString why;
+				why.SetToFormat("Enter a number from %g to %g.", fLow, fHigh);
+				(new BAlert("Number", why.String(), "OK"))->Go(NULL);
+				return;
+			}
+		} else if (text[0] == '\0')
+			return;
+		BMessage result(kMsgMenuAction);
+		result.AddString("action", fAction);
+		result.AddString("value", text);
+		fTarget.SendMessage(&result);
+		PostMessage(B_QUIT_REQUESTED);
+	}
+
+private:
+	BTextControl*	fValue;
+	BString			fAction;
+	float			fLow;
+	float			fHigh;
+};
+
+
 class AddRouteWindow : public NameDialog {
 public:
 	AddRouteWindow(BRect over, BMessenger target, const Song& song)
 		:
-		NameDialog(center_frame(over, 560, 360), "Add Track/Bus/VCA", target),
+		NameDialog(center_frame(over, 560, 360), "Add Track or Bus", target),
 		fNameEdited(false),
 		fSettingName(false)
 	{
 		const char* types[] = {
-			"Audio Tracks", "MIDI Tracks", "Audio Busses", "MIDI Busses",
-			"VCA Masters", "Foldback Busses"
+			"Audio Tracks", "MIDI Tracks", "Audio Busses", "MIDI Busses"
 		};
 		BRect listFrame(12, 12, 180, 300);
 		fTypes = new BListView(listFrame, "types");
 		fTypes->SetSelectionMessage(new BMessage(kTypeChanged));
-		for (int i = 0; i < 6; i++)
+		for (int i = 0; i < 4; i++)
 			fTypes->AddItem(new BStringItem(types[i]));
 		AddChild(new BScrollView("type_scroll", fTypes, B_FOLLOW_NONE, 0,
 			false, true));
@@ -638,14 +697,12 @@ private:
 			"Use these settings to create one or more audio tracks.",
 			"Use these settings to create one or more MIDI tracks.",
 			"Use these settings to create one or more audio busses.",
-			"Use these settings to create one or more MIDI busses.",
-			"Use these settings to create one or more VCA masters.",
-			"Use these settings to create one or more foldback busses."
+			"Use these settings to create one or more MIDI busses."
 		};
 		static const char* names[] = {
-			"Audio", "MIDI", "Bus", "MIDI Bus", "VCA %n", "Foldback"
+			"Audio", "MIDI", "Bus", "MIDI Bus"
 		};
-		if (type > 5)
+		if (type > 3)
 			type = 0;
 		fDesc->SetText(text[type]);
 		bool midi = type == 1 || type == 3;
@@ -790,6 +847,17 @@ show_prompt(BMessenger target, BRect over, const char* title, const char* prompt
 {
 	BWindow* window = new PromptWindow(over, target, title, prompt, initial,
 		kind);
+	window->Show();
+	return window;
+}
+
+BWindow*
+show_value_prompt(BMessenger target, BRect over, const char* title,
+	const char* prompt, const char* initial, const char* action, float low,
+	float high)
+{
+	BWindow* window = new ValueWindow(over, target, title, prompt, initial,
+		action, low, high);
 	window->Show();
 	return window;
 }

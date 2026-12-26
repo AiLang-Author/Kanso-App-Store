@@ -250,13 +250,9 @@ TrackListView::PaintTracks()
 	const Song& song = fStudio->GetSong();
 	BRect bounds = Bounds();
 	ui_fill(fDraw, bounds, ui_panel());
-	ui_fill(fDraw, BRect(0, 0, bounds.Width(), song.rulerHeight - 1), ui_chrome());
-	ui_text(fDraw, BPoint(8, 18), "Tracks", ui_dim(), 11);
-	ui_button(fDraw, auto_toggle(bounds), "A", song.showAuto,
-		ui_rgb(72, 164, 255));
-	fDraw->SetHighColor(ui_line());
-	fDraw->StrokeLine(BPoint(bounds.Width(), 0), BPoint(bounds.Width(), bounds.Height()));
-
+	fDraw->PushState();
+	fDraw->ClipToRect(BRect(0, song.rulerHeight, bounds.Width(),
+		bounds.Height() - 13));
 	const char* labels[4] = { "M", "S", "R", "In" };
 	for (int i = 0; i < (int)song.tracks.size(); i++) {
 		const Track& track = song.tracks[i];
@@ -347,6 +343,14 @@ TrackListView::PaintTracks()
 				BPoint(bounds.Width(), header.bottom));
 		}
 	}
+	fDraw->PopState();
+
+	ui_fill(fDraw, BRect(0, 0, bounds.Width(), song.rulerHeight - 1), ui_chrome());
+	ui_text(fDraw, BPoint(8, 18), "Tracks", ui_dim(), 11);
+	ui_button(fDraw, auto_toggle(bounds), "A", song.showAuto,
+		ui_rgb(72, 164, 255));
+	fDraw->SetHighColor(ui_line());
+	fDraw->StrokeLine(BPoint(bounds.Width(), 0), BPoint(bounds.Width(), bounds.Height()));
 }
 
 void
@@ -359,6 +363,9 @@ TrackListView::MouseDown(BPoint where)
 		fStudio->InvalidateSong();
 		return;
 	}
+	// A row scrolled under the header is not there to click.
+	if (where.y < song.rulerHeight)
+		return;
 	for (int i = 0; i < (int)song.tracks.size(); i++) {
 		bool instrument = HasInstrument(song.tracks[i]);
 		if (!instrument && !song.tracks[i].midi)
@@ -446,4 +453,16 @@ TrackListView::MouseDown(BPoint where)
 			return;
 		}
 	}
+}
+
+void
+TrackListView::MessageReceived(BMessage* message)
+{
+	if (message->what == B_MOUSE_WHEEL_CHANGED) {
+		float dy = 0;
+		if (message->FindFloat("be:wheel_delta_y", &dy) == B_OK && dy != 0.f)
+			fStudio->SetScrollY(fStudio->GetSong().scrollY + dy * 36.f);
+		return;
+	}
+	BView::MessageReceived(message);
 }

@@ -29,15 +29,15 @@ Rename, group and ungroup, align to sync, fade in and out length, split at trans
 
 ## Lane 5 — Transport (this pass)
 
-Playhead to mouse, tab to transient, session start and end from the playhead, and follow playhead. Record with preroll, record with count-in, and the roll transitions stay off until a pass is aimed at them. Play with preroll and play-and-return already work.
+Playhead to mouse, tab to transient, session start and end from the playhead, and follow playhead. Record with preroll, record with count-in, Auto Return, play with preroll and play-and-return work.
 
 ## Lane 6 — Session housekeeping (this pass)
 
-Unused sources, unused regions, peak rebuild, and the wastebasket are reports. The counts are logged and the files stay. Peak rebuild rewrites the peak file for the selected audio region. Metadata is the song's artist, album, and genre, kept in memory. Mixer-strip import and templates wait until the session folder has a place for them.
+Peak rebuild rewrites the peak file for the selected audio region. Metadata and the clean-up of unused files left the menu until they do their job: menu-lanes.md has the lanes.
 
 ## Lane 7 — View (this pass)
 
-The transport clock is min:sec, bars, samples, or 30 fps timecode. The marker ruler can hide. Editor views 1 through 12 remember the zoom, the scroll, the track height, and the clock. The extra windows (meterbridge, big clock, MIDI tracer, help links) stay off this list.
+The transport clock is min:sec, bars, samples, or 30 fps timecode. The marker ruler can hide. Editor views 1 through 12 remember the zoom, the scroll, the track height, and the clock. The extra windows (big clock, locations and others) are in menu-lanes.md.
 
 ## Lane 8 — Video
 

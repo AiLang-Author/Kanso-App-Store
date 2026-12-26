@@ -20,6 +20,7 @@ enum {
 	kExportStems = 2
 };
 class BMenuBar;
+class BMenu;
 class BMenuItem;
 class InspectorView;
 class MixerView;
@@ -41,6 +42,12 @@ public:
 	virtual	Song&				GetSong();
 	virtual	float				ScrollX() const;
 	virtual	void				SetScrollX(float x);
+	virtual	void				SetScrollY(float y);
+			void				RevealTrack(int track);
+			void				ZoomTo(float width, float scroll);
+			void				ZoomToSpan(float start, float end);
+			void				MarkMenu(BMenu* menu, bool haveClip);
+	virtual	void				MenusBeginning();
 	virtual	void				InvalidateSong();
 	virtual	void				InvalidateArrange();
 	virtual	void				InvalidateMixer();
@@ -153,6 +160,14 @@ private:
 			Song				fSong;
 			Drag				fDrag;
 			float				fScrollX;
+			// What toggle-zoom goes back to. Width 0 is nothing yet.
+			float				fLastZoom;
+			float				fLastScroll;
+			// Where the playhead was when playback began.
+			float				fRollStart;
+			bool				fAutoReturn;
+			// This roll goes back when it stops, whatever Auto Return says.
+			bool				fReturnOnce;
 			float				fMixerHeight;
 			bool				fMixerOpen;
 			bool				fMixerDetached;

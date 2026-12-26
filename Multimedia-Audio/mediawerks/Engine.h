@@ -20,7 +20,8 @@ const char* engine_detail();
 const char* engine_backend();
 
 void engine_roll();
-void engine_stop();
+// return_beat 0 or more puts the playhead back there once stopped.
+void engine_stop(double return_beat = -1);
 void engine_goto_zero();
 void engine_goto_end();
 void engine_locate_beats(double beats);
@@ -80,6 +81,8 @@ struct EngineRegion {
 	int		fade_out;
 };
 
+// Reads the session again, so the counts and items below are current.
+void engine_refresh();
 int engine_track_count();
 bool engine_track(int index, EngineTrack* out);
 
@@ -120,7 +123,11 @@ bool engine_set_monitor(const char* name, int on);
 bool engine_set_rec(const char* name, int on);
 // Session record plus roll. Stop ends the take and the next
 // engine_record_finished() reloads the new region.
-bool engine_begin_record();
+// lead 1 clicks one bar first. lead 2 plays the preroll up to beat and
+// keeps only what comes after it.
+bool engine_begin_record(int lead = 0, double beat = 0);
+// Stops and throws the take away.
+void engine_forget_capture();
 int engine_record_finished();
 // Send slot 0 or 1 to another route. An empty dest or "Off" removes
 // that slot. This does not create a bus. False when the route refuses.
@@ -324,6 +331,8 @@ bool engine_add_audio_route(const char* name, int channels, int count,
 	int bus, int position, const char* relative);
 // Removes that track, bus, or VCA. Master is refused.
 bool engine_remove_route(const char* name);
+// Puts a copy, with its clips and effects, after that track or bus.
+bool engine_duplicate_route(const char* name);
 
 // One MIDI note on a track, in timeline beats.
 struct EngineNote {
@@ -407,10 +416,6 @@ bool engine_place_transient(const char* id, double beat);
 // which 0 moves the session start to the beat. which 1 moves the end.
 // The session file is not written.
 bool engine_session_mark(int which, double beat);
-// Counts only. Nothing is deleted.
-bool engine_report_sources();
-bool engine_report_regions();
-bool engine_report_wastebasket();
 bool engine_rebuild_peaks(const char* id);
 
 bool engine_auto_add(const char* track, int kind, float beat, float value,
@@ -432,6 +437,7 @@ bool engine_strip_silence(const char* id);
 bool engine_loudness(const char* id, float* lufs, float* peak_hz);
 
 bool engine_click_toggle();
+bool engine_click_on();
 bool engine_set_punch(double start_beat, double end_beat, int on);
 
 // A location mark, in timeline order. beat is where it sits.
@@ -442,14 +448,14 @@ struct EngineMark {
 
 int engine_mark_count();
 bool engine_mark(int index, EngineMark* out);
-// Adds a mark at the playhead. A mark already there is left in place.
-bool engine_add_mark();
-// Removes marks sitting on the playhead. Returns how many were removed.
-int engine_remove_mark();
+// Adds a mark at beat. A mark already there is left in place.
+bool engine_add_mark(double beat);
+// Removes marks sitting on beat. Returns how many were removed.
+int engine_remove_mark(double beat);
 // number is 1-based, in timeline order. Locates the transport there.
 bool engine_goto_mark(int number, float* beat_out);
-// direction > 0 is the next mark, < 0 the previous. Locates there.
-bool engine_jump_mark(int direction, float* beat_out);
+// direction > 0 is the next mark after from, < 0 the previous. Locates there.
+bool engine_jump_mark(int direction, double from, float* beat_out);
 bool engine_play_range(double start_beat, double end_beat);
 // Prints the session name and sample rate through the Lua bindings.
 bool engine_lua_routes();

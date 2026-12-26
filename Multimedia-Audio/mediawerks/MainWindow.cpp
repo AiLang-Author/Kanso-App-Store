@@ -16,6 +16,7 @@
 #include <MenuItem.h>
 #include <Node.h>
 #include <Path.h>
+#include <Roster.h>
 #include <Screen.h>
 #include <cmath>
 #include <stdio.h>
@@ -177,7 +178,7 @@ private:
 };
 
 // command is the prototype behavior. action is Ardour's action name.
-// Unwired items use kMsgMenuAction and do not touch the song.
+// Every action needs a handler: check-menus.sh stops the build without one.
 static BMenuItem*
 add_action(BMenu* menu, const char* label, const char* action, uint32 command,
 	char shortcut = 0, uint32 modifiers = B_COMMAND_KEY)
@@ -338,6 +339,11 @@ MainWindow::MainWindow()
 	BWindow(BRect(40, 24, 1320, 704), "test - MediaWerks",
 		B_TITLED_WINDOW, B_ASYNCHRONOUS_CONTROLS),
 	fScrollX(0),
+	fLastZoom(0),
+	fLastScroll(0),
+	fRollStart(0),
+	fAutoReturn(false),
+	fReturnOnce(false),
 	fMixerHeight(230),
 	fMixerOpen(true),
 	fMixerDetached(false),
@@ -518,6 +524,85 @@ snap_action(const char* action, const Song& song, float* out)
 	return true;
 }
 
+// FindFloat() writes 0 when the field is missing, so a default needs this.
+static float
+message_beat(const BMessage* message, float missing)
+{
+	float beat = 0;
+	if (message == NULL || message->FindFloat("beat", &beat) != B_OK)
+		return missing;
+	return beat;
+}
+
+// Low enough for an hour of music in one window.
+static float
+clamp_zoom(float width)
+{
+	return ui_clampf(width, 0.1f, 64.f);
+}
+
+// A command for a clip must not reach one on a track that is no longer
+// selected.
+static void
+drop_other_clip(Song& song)
+{
+	if (song.selectedClip >= 0 && song.selectedClip < (int)song.clips.size()
+		&& song.clips[(size_t)song.selectedClip].track != song.selectedTrack)
+		song.selectedClip = -1;
+}
+
+static bool
+clip_extents(const Song& song, float* start, float* end)
+{
+	for (size_t i = 0; i < song.clips.size(); i++) {
+		const Clip& clip = song.clips[i];
+		if (i == 0 || clip.startBeat < *start)
+			*start = clip.startBeat;
+		if (i == 0 || clip.startBeat + clip.lengthBeats > *end)
+			*end = clip.startBeat + clip.lengthBeats;
+	}
+	return !song.clips.empty();
+}
+
+static void
+open_page(const char* address)
+{
+	char* argv[] = { const_cast<char*>(address), NULL };
+	status_t status = be_roster->Launch("application/x-vnd.Be.URL.https", 1,
+		argv);
+	if (status != B_OK && status != B_ALREADY_RUNNING)
+		status = be_roster->Launch("text/html", 1, argv);
+	if (status == B_OK || status == B_ALREADY_RUNNING)
+		return;
+	BString text("No web browser could be opened. The page is at\n\n");
+	text << address;
+	(new BAlert("Help", text.String(), "OK"))->Go(NULL);
+}
+
+// Menu items that need a number or a name before they can work.
+struct AskFirst {
+	const char*	action;
+	const char*	title;
+	const char*	prompt;
+	const char*	initial;
+	float		low;
+	float		high;
+};
+
+static const AskFirst kAskFirst[] = {
+	{ "rename-region", "Rename Region", "New name:", NULL, 0, 0 },
+	{ "pitch-shift-region", "Pitch Shift",
+		"Semitones, up or down (-24 to 24):", "1", -24, 24 },
+	{ "transpose-region", "Transpose",
+		"Semitones, up or down (-48 to 48):", "1", -48, 48 },
+	{ "insert-patch-change", "Insert Patch Change",
+		"Program number (1 to 128):", "1", 1, 128 },
+	{ "multi-duplicate-region", "Multi-Duplicate",
+		"Number of copies (1 to 32):", "3", 1, 32 },
+	{ "set-fade-in-length", "Set Fade Lengths",
+		"Length of the fade in and the fade out, in beats:", "0.25", 0.05f, 64 }
+};
+
 static void
 start_roll_runner(MainWindow* window, BMessageRunner** runner, bool* playing,
 	TransportView* transport, Song& song)
@@ -606,13 +691,14 @@ neighbor_clip(const Song& song, int index, bool next)
 		const Clip& other = song.clips[(size_t)i];
 		float end = other.startBeat + other.lengthBeats;
 		if (next) {
-			if (other.startBeat < mine - 0.01f)
+			// It may overlap this clip or start after a gap.
+			if (other.startBeat < clip.startBeat + 0.01f)
 				continue;
 			if (best < 0 || other.startBeat < bestAt) {
 				best = i;
 				bestAt = other.startBeat;
 			}
-		} else if (end <= clip.startBeat + 0.01f
+		} else if (other.startBeat <= clip.startBeat && end < mine - 0.01f
 			&& (best < 0 || end > bestAt)) {
 			best = i;
 			bestAt = end;
@@ -831,6 +917,22 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	if (message == NULL)
 		message = CurrentMessage();
+	const char* value = message != NULL ? message->FindString("value") : NULL;
+	for (size_t i = 0; i < sizeof(kAskFirst) / sizeof(kAskFirst[0]); i++) {
+		const AskFirst& ask = kAskFirst[i];
+		if (value != NULL || strcmp(action, ask.action) != 0)
+			continue;
+		const char* initial = ask.initial;
+		if (initial == NULL) {
+			if (fSong.selectedClip < 0
+				|| fSong.selectedClip >= (int)fSong.clips.size())
+				return;
+			initial = fSong.clips[(size_t)fSong.selectedClip].name.String();
+		}
+		show_value_prompt(BMessenger(this), Frame(), ask.title, ask.prompt,
+			initial, ask.action, ask.low, ask.high);
+		return;
+	}
 	select_message_track(fSong, message);
 	if (message != NULL) {
 		const char* track = message->FindString("track");
@@ -942,14 +1044,19 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "Loop") == 0) {
-		if (!fSong.loop || fSong.loopEnd <= fSong.loopStart + 0.05f)
+		if (fSong.loopEnd <= fSong.loopStart + 0.05f)
 			return;
+		fSong.loop = true;
 		ApplyLoop();
 		if (engine_play_range(fSong.loopStart, fSong.loopEnd))
 			start_roll_runner(this, &fRunner, &fPlaying, fTransport, fSong);
 		return;
 	}
-	if (strcmp(action, "record-roll") == 0) {
+	if (strcmp(action, "record-roll") == 0
+		|| strcmp(action, "RecordCountIn") == 0
+		|| strcmp(action, "RecordPreroll") == 0) {
+		if (fPlaying)
+			return;
 		bool armed = false;
 		for (size_t i = 0; i < fSong.tracks.size(); i++) {
 			if (fSong.tracks[i].rec)
@@ -967,8 +1074,14 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 				armed = track.rec;
 			}
 		}
-		if (!armed || !engine_begin_record())
+		int lead = 0;
+		if (strcmp(action, "RecordCountIn") == 0)
+			lead = 1;
+		else if (strcmp(action, "RecordPreroll") == 0)
+			lead = 2;
+		if (!armed || !engine_begin_record(lead, fSong.playhead))
 			return;
+		fRollStart = fSong.playhead;
 		start_roll_runner(this, &fRunner, &fPlaying, fTransport, fSong);
 		InvalidateSong();
 		return;
@@ -998,6 +1111,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			if (fSong.tracks[(size_t)i].midi)
 				fSong.selectedTrack = i;
 		}
+		fSong.selectedClip = -1;
 		InvalidateSong();
 		return;
 	}
@@ -1019,50 +1133,56 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			kind = 1;
 		else if (strcmp(action, "auto-point-plugin") == 0)
 			kind = 2;
-		int count = 0;
-		for (size_t i = 0; i < fSong.autos.size(); i++) {
-			if (fSong.autos[i].track == track && fSong.autos[i].kind == kind)
-				count++;
-		}
-		float beat = 1.f + (float)count * 4.f;
-		float value = count == 0 ? 0.85f : 0.4f;
+		// The point takes what the control is set to now.
+		const Track& strip = fSong.tracks[(size_t)track];
+		if (kind == 2 && strip.insert[0].Length() == 0)
+			return;
+		float beat = fSong.playhead;
+		float value = strip.fader;
 		if (kind == 1)
-			value = value * 2.f - 1.f;
+			value = strip.pan;
+		else if (kind == 2)
+			value = strip.knob[0][0];
+		for (size_t i = 0; i < fSong.autos.size(); i++) {
+			const AutoPoint& point = fSong.autos[i];
+			if (point.track == track && point.kind == kind
+				&& fabsf(point.beat - beat) < 0.01f)
+				return;
+		}
 		fSong.showAuto = true;
 		AddAutoPoint(track, beat, value, kind);
 		return;
 	}
 	if (strcmp(action, "reverse-region") == 0 || strcmp(action, "pitch-shift-region") == 0
 		|| strcmp(action, "strip-region-silence") == 0
-		|| strcmp(action, "loudness-analyze-region") == 0
-		|| strcmp(action, "spectral-analyze-region") == 0
-		|| strcmp(action, "editor-analyze-loudness") == 0
-		|| strcmp(action, "editor-analyze-spectrum") == 0
-		|| strcmp(action, "LoudnessAssistant") == 0
-		|| strcmp(action, "editor-loudness-assistant") == 0) {
+		|| strcmp(action, "loudness-analyze-region") == 0) {
 		if (fSong.selectedClip < 0
 			|| fSong.selectedClip >= (int)fSong.clips.size())
 			return;
 		Clip& clip = fSong.clips[(size_t)fSong.selectedClip];
 		if (clip.regionId.Length() == 0)
 			return;
-		if (strcmp(action, "loudness-analyze-region") == 0
-			|| strcmp(action, "spectral-analyze-region") == 0
-			|| strcmp(action, "editor-analyze-loudness") == 0
-			|| strcmp(action, "editor-analyze-spectrum") == 0
-			|| strcmp(action, "LoudnessAssistant") == 0
-			|| strcmp(action, "editor-loudness-assistant") == 0) {
+		if (strcmp(action, "loudness-analyze-region") == 0) {
 			float lufs = 0;
 			float hz = 0;
-			fprintf(stderr, "ui: analyze %s\n", action);
-			engine_loudness(clip.regionId.String(), &lufs, &hz);
+			BString text("This clip is silent.");
+			if (engine_loudness(clip.regionId.String(), &lufs, &hz)) {
+				text.SetToFormat("%s\n\nLoudness: %.1f LUFS",
+					clip.name.String(), lufs);
+				if (clip.lengthBeats * 60.f / (fSong.bpm > 1.f
+					? fSong.bpm : 120.f) > 30.f)
+					text << "\n\nMeasured over the first 30 seconds.";
+			}
+			(new BAlert("Loudness", text.String(), "OK"))->Go(NULL);
 			return;
 		}
 		if (strcmp(action, "strip-region-silence") == 0) {
 			BString id = clip.regionId;
 			if (!engine_strip_silence(id.String()))
 				return;
-			LoadArrangement();
+			LoadArrangement(true);
+			fUndo.clear();
+			fRedo.clear();
 			for (int i = 0; i < (int)fSong.clips.size(); i++) {
 				if (fSong.clips[(size_t)i].regionId != id)
 					continue;
@@ -1076,8 +1196,11 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		}
 		Song before = fSong;
 		EnginePlacement placed;
-		float semis = strcmp(action, "pitch-shift-region") == 0 ? 1.f : 0.f;
+		float semis = strcmp(action, "pitch-shift-region") == 0
+			? strtof(value, NULL) : 0.f;
 		int reverse = strcmp(action, "reverse-region") == 0 ? 1 : 0;
+		if (!reverse && semis == 0.f)
+			return;
 		if (!engine_render_region(clip.regionId.String(), semis, reverse, &placed))
 			return;
 		clip.regionId = placed.id;
@@ -1109,8 +1232,10 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			return;
 		}
 		int op = 0;
-		float amount = 1.f;
-		if (strcmp(action, "quantize-region") == 0) {
+		float amount = 0.f;
+		if (strcmp(action, "transpose-region") == 0)
+			amount = (float)atoi(value);
+		else if (strcmp(action, "quantize-region") == 0) {
 			op = 1;
 			amount = fSong.snapBeats > 0.01f ? fSong.snapBeats : 1.f;
 		} else if (strcmp(action, "legatize-region") == 0)
@@ -1149,7 +1274,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "add-location-from-playhead") == 0) {
-		if (!engine_add_mark())
+		if (!engine_add_mark(fSong.playhead))
 			return;
 		reload_marks(fSong);
 		fprintf(stderr, "ui: marks %d\n", (int)fSong.marks.size());
@@ -1157,15 +1282,15 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "remove-location-from-playhead") == 0) {
-		engine_remove_mark();
+		engine_remove_mark(fSong.playhead);
 		reload_marks(fSong);
 		fprintf(stderr, "ui: marks %d\n", (int)fSong.marks.size());
 		InvalidateSong();
 		return;
 	}
 	if (strcmp(action, "toggle-location-at-playhead") == 0) {
-		if (engine_remove_mark() == 0)
-			engine_add_mark();
+		if (engine_remove_mark(fSong.playhead) == 0)
+			engine_add_mark(fSong.playhead);
 		reload_marks(fSong);
 		fprintf(stderr, "ui: marks %d\n", (int)fSong.marks.size());
 		InvalidateSong();
@@ -1182,7 +1307,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		|| strcmp(action, "jump-backward-to-mark") == 0) {
 		float beat = 0;
 		int direction = strcmp(action, "jump-forward-to-mark") == 0 ? 1 : -1;
-		if (!engine_jump_mark(direction, &beat))
+		if (!engine_jump_mark(direction, fSong.playhead, &beat))
 			return;
 		SetPlayhead(beat, false);
 		return;
@@ -1221,12 +1346,16 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 	if (strcmp(action, "select-next-route") == 0) {
 		if (fSong.selectedTrack + 1 < (int)fSong.tracks.size())
 			fSong.selectedTrack++;
+		drop_other_clip(fSong);
+		RevealTrack(fSong.selectedTrack);
 		InvalidateSong();
 		return;
 	}
 	if (strcmp(action, "select-prev-route") == 0) {
 		if (fSong.selectedTrack > 0)
 			fSong.selectedTrack--;
+		drop_other_clip(fSong);
+		RevealTrack(fSong.selectedTrack);
 		InvalidateSong();
 		return;
 	}
@@ -1331,7 +1460,9 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		BString name = fSong.tracks[(size_t)index].name;
 		if (!engine_remove_route(name.String()))
 			return;
-		LoadArrangement();
+		LoadArrangement(true);
+		fUndo.clear();
+		fRedo.clear();
 		InvalidateSong();
 		return;
 	}
@@ -1353,31 +1484,112 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 	}
 	if (strcmp(action, "temporal-zoom-in") == 0
 		|| strcmp(action, "temporal-zoom-out") == 0) {
-		float width = fSong.beatWidth;
-		if (strcmp(action, "temporal-zoom-in") == 0)
-			width *= 1.25f;
-		else
-			width /= 1.25f;
-		if (width < 4.f)
-			width = 4.f;
-		if (width > 64.f)
-			width = 64.f;
-		fSong.beatWidth = width;
-		InvalidateSong();
+		if (fArrange == NULL)
+			return;
+		float width = clamp_zoom(strcmp(action, "temporal-zoom-in") == 0
+			? fSong.beatWidth * 1.25f : fSong.beatWidth / 1.25f);
+		// The beat in the middle of the view stays in the middle.
+		float half = fArrange->Bounds().Width() * 0.5f;
+		float middle = (fScrollX + half) / fSong.beatWidth;
+		ZoomTo(width, middle * width - half);
 		return;
 	}
-	if (strcmp(action, "zoom-to-session") == 0 && fArrange != NULL) {
-		float beats = fSong.SongBeats();
-		if (beats < 1.f)
-			beats = 1.f;
-		float width = (fArrange->Bounds().Width() - 24.f) / beats;
-		if (width < 4.f)
-			width = 4.f;
-		if (width > 64.f)
-			width = 64.f;
-		fSong.beatWidth = width;
-		SetScrollX(0);
-		InvalidateSong();
+	if (strcmp(action, "zoom-to-session") == 0) {
+		ZoomToSpan(0, fSong.SongBeats());
+		return;
+	}
+	if (strcmp(action, "zoom-to-extents") == 0) {
+		float start = 0;
+		float end = 0;
+		if (clip_extents(fSong, &start, &end))
+			ZoomToSpan(start, end);
+		return;
+	}
+	if (strcmp(action, "zoom-to-selection") == 0) {
+		float start = 0;
+		float end = 0;
+		if (!edit_span(fSong, &start, &end)) {
+			int index = fSong.selectedClip;
+			if (index < 0 || index >= (int)fSong.clips.size())
+				return;
+			const Clip& clip = fSong.clips[(size_t)index];
+			start = clip.startBeat;
+			end = clip.startBeat + clip.lengthBeats;
+		}
+		ZoomToSpan(start, end);
+		return;
+	}
+	if (strcmp(action, "toggle-zoom") == 0) {
+		if (fLastZoom > 0.f)
+			ZoomTo(fLastZoom, fLastScroll);
+		return;
+	}
+	if (strcmp(action, "scroll-tracks-down") == 0) {
+		SetScrollY(fSong.scrollY + fSong.trackHeight);
+		return;
+	}
+	if (strcmp(action, "scroll-tracks-up") == 0) {
+		SetScrollY(fSong.scrollY - fSong.trackHeight);
+		return;
+	}
+	if (strcmp(action, "GotoStart") == 0) {
+		float start = 0;
+		float end = 0;
+		if (clip_extents(fSong, &start, &end))
+			SetPlayhead(start);
+		else
+			Rewind();
+		return;
+	}
+	if (strcmp(action, "ToggleAutoReturn") == 0) {
+		fAutoReturn = !fAutoReturn;
+		return;
+	}
+	if (strcmp(action, "ToggleRollForgetCapture") == 0) {
+		engine_forget_capture();
+		if (fPlaying)
+			Stop();
+		return;
+	}
+	if (strcmp(action, "set-session-from-edit-range") == 0) {
+		float start = 0;
+		float end = 0;
+		if (!edit_span(fSong, &start, &end))
+			return;
+		// Either end alone may cross the other one, so the end goes twice.
+		engine_session_mark(1, end);
+		engine_session_mark(0, start);
+		engine_session_mark(1, end);
+		return;
+	}
+	if (strcmp(action, "duplicate-routes") == 0) {
+		const char* name = selected_track_name(fSong);
+		if (name == NULL)
+			return;
+		if (fPlaying)
+			Stop();
+		if (engine_duplicate_route(name)) {
+			ReloadKept();
+			NoteDirty();
+			RevealTrack(fSong.selectedTrack);
+		}
+		return;
+	}
+	if (strcmp(action, "website") == 0) {
+		open_page("https://kansoos.com");
+		return;
+	}
+	if (strcmp(action, "forums") == 0) {
+		open_page("https://kansoos.com/forum");
+		return;
+	}
+	if (strcmp(action, "reference") == 0) {
+		open_page("https://github.com/AiLang-Author/Kanso-App-Store/blob/master/"
+			"Multimedia-Audio/mediawerks/README.md");
+		return;
+	}
+	if (strcmp(action, "tracker") == 0) {
+		open_page("https://github.com/AiLang-Author/Kanso-App-Store/issues");
 		return;
 	}
 	if (strcmp(action, "scroll-forward") == 0) {
@@ -1422,50 +1634,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		alert->Go(NULL);
 		return;
 	}
-	if (strcmp(action, "remove-unused-files") == 0) {
-		bool unused = false;
-		for (size_t i = 0; i < fSong.pool.size(); i++) {
-			const BString& name = fSong.pool[i].name;
-			BString stem = name;
-			int32 dot = stem.FindLast('.');
-			if (dot > 0)
-				stem.Truncate(dot);
-			bool used = false;
-			for (size_t c = 0; c < fSong.clips.size(); c++) {
-				if (fSong.clips[c].name == name
-					|| fSong.clips[c].name == stem) {
-					used = true;
-					break;
-				}
-			}
-			if (!used) {
-				unused = true;
-				break;
-			}
-		}
-		if (!unused)
-			return;
-		PushUndo();
-		for (int i = (int)fSong.pool.size() - 1; i >= 0; i--) {
-			const BString& name = fSong.pool[i].name;
-			BString stem = name;
-			int32 dot = stem.FindLast('.');
-			if (dot > 0)
-				stem.Truncate(dot);
-			bool used = false;
-			for (size_t c = 0; c < fSong.clips.size(); c++) {
-				if (fSong.clips[c].name == name
-					|| fSong.clips[c].name == stem) {
-					used = true;
-					break;
-				}
-			}
-			if (!used)
-				fSong.pool.erase(fSong.pool.begin() + i);
-		}
-		CommitEdit();
-		return;
-	}
+
 	if (strcmp(action, "expand-tracks") == 0
 		|| strcmp(action, "shrink-tracks") == 0) {
 		float next = fSong.trackHeight;
@@ -1662,9 +1831,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "editor-paste") == 0) {
-		float beat = -1.f;
-		if (message != NULL)
-			message->FindFloat("beat", &beat);
+		float beat = message_beat(message, -1.f);
 		PasteClipboard(beat);
 		return;
 	}
@@ -1706,25 +1873,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			ReloadKept();
 		return;
 	}
-	if (strcmp(action, "new-playlists-for-all-tracks") == 0
-		|| strcmp(action, "new-playlists-for-armed-tracks") == 0
-		|| strcmp(action, "new-playlists-for-selected-tracks") == 0
-		|| strcmp(action, "copy-playlists-for-all-tracks") == 0
-		|| strcmp(action, "copy-playlists-for-armed-tracks") == 0
-		|| strcmp(action, "copy-playlists-for-selected-tracks") == 0) {
-		int copy = strstr(action, "copy-") == action ? 1 : 0;
-		int which = 1;
-		const char* name = NULL;
-		if (strstr(action, "armed") != NULL)
-			which = 2;
-		else if (strstr(action, "selected") != NULL) {
-			which = 0;
-			name = trackName;
-		}
-		if (engine_playlist(name, copy, which))
-			ReloadKept();
-		return;
-	}
+
 	if (strcmp(action, "copy-paste-section") == 0
 		|| strcmp(action, "cut-paste-section") == 0
 		|| strcmp(action, "delete-section") == 0) {
@@ -1744,13 +1893,19 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "PlayPreroll") == 0) {
-		if (engine_play_preroll(fSong.playhead))
-			fPlaying = true;
+		if (engine_play_preroll(fSong.playhead)) {
+			fRollStart = fSong.playhead;
+			start_roll_runner(this, &fRunner, &fPlaying, fTransport, fSong);
+			fReturnOnce = true;
+		}
 		return;
 	}
 	if (strcmp(action, "play-from-edit-point-and-return") == 0) {
-		if (engine_roll_return(fSong.playhead, fSong.playhead))
-			fPlaying = true;
+		if (engine_roll_return(fSong.playhead, fSong.playhead)) {
+			fRollStart = fSong.playhead;
+			start_roll_runner(this, &fRunner, &fPlaying, fTransport, fSong);
+			fReturnOnce = true;
+		}
 		return;
 	}
 	if (strcmp(action, "solo-selection") == 0) {
@@ -1758,7 +1913,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		float end = 0;
 		edit_span(fSong, &start, &end);
 		if (engine_solo_selection(trackName, 1, start, end)) {
-			fPlaying = true;
+			start_roll_runner(this, &fRunner, &fPlaying, fTransport, fSong);
 			ReloadKept();
 		}
 		return;
@@ -1778,30 +1933,21 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			shape = 3;
 		else if (strcmp(action, "auto-shape-bend") == 0)
 			shape = 4;
-		float beat = fSong.playhead;
-		if (message != NULL)
-			message->FindFloat("beat", &beat);
+		float beat = message_beat(message, fSong.playhead);
 		BakeAutoShape(shape, beat);
 		return;
 	}
 	if (strcmp(action, "insert-patch-change") == 0
 		|| strcmp(action, "transform-region") == 0
 		|| strcmp(action, "fork-region") == 0
-		|| strcmp(action, "fork-regions-from-unselected") == 0
 		|| strcmp(action, "deinterlace-midi") == 0) {
 		const char* name = selected_track_name(fSong);
 		if (name == NULL)
 			return;
 		bool ok = false;
 		if (strcmp(action, "insert-patch-change") == 0) {
-			int program = 1;
+			int program = atoi(value) - 1;
 			float beat = fSong.playhead;
-			if (message != NULL) {
-				int32 program32 = program;
-				if (message->FindInt32("program", &program32) == B_OK)
-					program = (int)program32;
-				message->FindFloat("beat", &beat);
-			}
 			ok = engine_midi_patch(name, beat, program);
 		} else if (strcmp(action, "transform-region") == 0)
 			ok = engine_midi_transform(name);
@@ -1851,12 +1997,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			fprintf(stderr, "ui: view %d empty\n", slot);
 			return;
 		}
-		float width = view.beatWidth;
-		if (width < 4.f)
-			width = 4.f;
-		if (width > 64.f)
-			width = 64.f;
-		fSong.beatWidth = width;
+		fSong.beatWidth = clamp_zoom(view.beatWidth);
 		fSong.trackHeight = view.trackHeight;
 		fSong.clockMode = view.clockMode;
 		SetScrollX(view.scroll);
@@ -1865,9 +2006,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "set-playhead") == 0) {
-		float beat = fSong.pointerBeat;
-		if (message != NULL)
-			message->FindFloat("beat", &beat);
+		float beat = message_beat(message, fSong.pointerBeat);
 		if (beat < 0.f)
 			beat = fSong.cutBeat;
 		SetPlayhead(beat);
@@ -1882,40 +2021,10 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		engine_session_mark(1, fSong.playhead);
 		return;
 	}
-	if (strcmp(action, "EditMetadata") == 0) {
-		const char* artist = "MediaWerks";
-		const char* album = "Session";
-		const char* genre = "Audio";
-		if (message != NULL) {
-			const char* got = message->FindString("artist");
-			if (got != NULL && got[0] != '\0')
-				artist = got;
-			got = message->FindString("album");
-			if (got != NULL && got[0] != '\0')
-				album = got;
-			got = message->FindString("genre");
-			if (got != NULL && got[0] != '\0')
-				genre = got;
-		}
-		fSong.artist = artist;
-		fSong.album = album;
-		fSong.genre = genre;
-		fprintf(stderr, "ui: metadata %s / %s / %s\n",
-			fSong.artist.String(), fSong.album.String(), fSong.genre.String());
-		return;
-	}
-	if (strcmp(action, "CleanupUnusedSources") == 0) {
-		engine_report_sources();
-		return;
-	}
-	if (strcmp(action, "CleanupUnusedRegions") == 0) {
-		engine_report_regions();
-		return;
-	}
-	if (strcmp(action, "FlushWastebasket") == 0) {
-		engine_report_wastebasket();
-		return;
-	}
+
+
+
+
 	if (strcmp(action, "CleanupPeakFiles") == 0) {
 		const char* id = NULL;
 		if (fSong.selectedClip >= 0
@@ -2049,13 +2158,8 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "rename-region") == 0) {
-		const char* name = "Region";
-		if (message != NULL) {
-			const char* got = message->FindString("name");
-			if (got != NULL && got[0] != '\0')
-				name = got;
-		}
-		if (engine_rename_region(fSong.clips[(size_t)index].regionId.String(), name))
+		if (engine_rename_region(fSong.clips[(size_t)index].regionId.String(),
+			value))
 			ReloadKept();
 		return;
 	}
@@ -2066,9 +2170,9 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			ReloadKept();
 		return;
 	}
-	if (strcmp(action, "set-fade-in-length") == 0
-		|| strcmp(action, "set-fade-out-length") == 0) {
-		if (engine_set_fades(fSong.clips[(size_t)index].regionId.String(), 0.25))
+	if (strcmp(action, "set-fade-in-length") == 0) {
+		if (engine_set_fades(fSong.clips[(size_t)index].regionId.String(),
+			strtof(value, NULL)))
 			ReloadKept();
 		return;
 	}
@@ -2171,7 +2275,7 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		|| strcmp(action, "region-fill-track") == 0) {
 		int fill = strcmp(action, "region-fill-track") == 0;
 		if (engine_repeat_region(fSong.clips[(size_t)index].regionId.String(),
-			3, fill))
+			fill ? 1 : atoi(value), fill))
 			ReloadKept();
 		return;
 	}
@@ -2264,7 +2368,6 @@ MainWindow::BuildMenus()
 	add_action(session, "New...", "New", kMsgNewSession, 'N');
 	add_action(session, "Open...", "Open", kMsgOpenSession, 'O');
 	add_action(session, "Recent...", "Recent", kMsgRecentSession);
-	add_action(session, "Close", "Close", kMsgMenuAction);
 	session->AddSeparatorItem();
 	add_action(session, "Save", "Save", kMsgSaveSession, 'S');
 	add_action(session, "Rename...", "Rename", kMsgRenameSession);
@@ -2275,59 +2378,23 @@ MainWindow::BuildMenus()
 	add_action(session, "Save Session Copy As...", "SaveAs", kMsgSaveAs, 'S',
 		B_COMMAND_KEY | B_SHIFT_KEY);
 	session->AddSeparatorItem();
-	add_action(session, "Add New Track, Bus, VCA or Foldback...",
+	add_action(session, "Add Track or Bus...",
 		"AddTrackBus", kMsgAddTrackBus);
 	add_action(session, "Import Audio/MIDI files...", "addExistingAudioFiles",
 		kMsgImportAudio);
-	session->AddSeparatorItem();
-	add_action(session, "Open Video...", "OpenVideo", kMsgMenuAction);
-	add_action(session, "Remove Video", "CloseVideo", kMsgMenuAction);
 	session->AddSeparatorItem();
 	BMenu* exportMenu = new BMenu("Export");
 	add_action(exportMenu, "Mixdown to Audio File...", "QuickExport",
 		kMsgMenuAction);
 	add_action(exportMenu, "Raw Stems (no faders or effects)...", "StemExport", kMsgMenuAction);
-	add_action(exportMenu, "Export to Video File...", "ExportVideo",
-		kMsgMenuAction);
 	session->AddItem(exportMenu);
 	session->AddSeparatorItem();
-	add_action(session, "Import Mixer Strips...", "ImportStrips",
+	add_action(session, "Properties...", "toggle-session-options-editor",
 		kMsgMenuAction);
-	add_action(session, "Save Mixer Strips...", "ExportStrips", kMsgMenuAction);
-	add_action(session, "Create Session Template...", "SaveTemplate",
-		kMsgMenuAction);
-	session->AddSeparatorItem();
-	add_action(session, "Properties", "toggle-session-options-editor",
-		kMsgMenuAction);
-	add_action(session, "Loudness Assistant...", "LoudnessAssistant",
-		kMsgMenuAction);
-	BMenu* monitor = new BMenu("Monitor Section");
-	add_action(monitor, "Use Monitor Section", "UseMonitorSection",
-		kMsgMenuAction);
-	add_action(monitor, "Mute", "monitor-cut-all", kMsgMenuAction);
-	add_action(monitor, "Dim", "monitor-dim-all", kMsgMenuAction);
-	add_action(monitor, "Mono", "monitor-mono", kMsgMenuAction);
-	session->AddItem(monitor);
-	BMenu* metadata = new BMenu("Metadata");
-	add_action(metadata, "Edit Metadata...", "EditMetadata", kMsgMenuAction);
-	add_action(metadata, "Import Metadata...", "ImportMetadata",
-		kMsgMenuAction);
-	session->AddItem(metadata);
 	BMenu* cleanup = new BMenu("Clean-up");
-	add_action(cleanup, "Bring all media into session folder",
-		"bring-into-session", kMsgMenuAction);
 	add_action(cleanup, "Rebuild Peak Files", "CleanupPeakFiles",
 		kMsgMenuAction);
-	add_action(cleanup, "Clean-up Unused Sources...", "CleanupUnusedSources",
-		kMsgMenuAction);
-	add_action(cleanup, "Clean-up Unused Regions...", "CleanupUnusedRegions",
-		kMsgMenuAction);
-	add_action(cleanup, "Flush Wastebasket", "FlushWastebasket",
-		kMsgMenuAction);
 	session->AddItem(cleanup);
-	add_action(session, "Archive...", "Archive", kMsgMenuAction);
-	session->AddSeparatorItem();
-	add_action(session, "Lock", "lock", kMsgMenuAction);
 	session->AddSeparatorItem();
 	add_action(session, "Quit", "Quit", B_QUIT_REQUESTED, 'Q');
 	fMenu->AddItem(session);
@@ -2337,11 +2404,6 @@ MainWindow::BuildMenus()
 	BMenu* edit = new BMenu("Edit");
 	add_action(edit, "Undo", "undo", kMsgUndo, 'Z');
 	add_action(edit, "Redo", "redo", kMsgRedo, 'Z', B_COMMAND_KEY | B_SHIFT_KEY);
-	edit->AddSeparatorItem();
-	add_action(edit, "Undo Selection Change", "undo-last-selection-op",
-		kMsgMenuAction);
-	add_action(edit, "Redo Selection Change", "redo-last-selection-op",
-		kMsgMenuAction);
 	edit->AddSeparatorItem();
 	add_action(edit, "Cut", "editor-cut", kMsgMenuAction, 'X');
 	add_action(edit, "Copy", "editor-copy", kMsgMenuAction, 'C');
@@ -2354,34 +2416,13 @@ MainWindow::BuildMenus()
 	add_action(edit, "Delete Range Section", "delete-section", kMsgMenuAction);
 	edit->AddSeparatorItem();
 	BMenu* select = new BMenu("Select");
-	add_action(select, "Select All Objects", "select-all-objects", kMsgMenuAction);
-	add_action(select, "Select All Tracks", "select-all-tracks", kMsgMenuAction);
-	add_action(select, "Select All Visible Lanes", "select-all-visible-lanes",
-		kMsgMenuAction);
 	add_action(select, "Deselect All", "deselect-all", kMsgMenuAction);
-	add_action(select, "Invert Selection", "invert-selection", kMsgMenuAction);
 	select->AddSeparatorItem();
 	add_action(select, "Set Range to Loop Range", "select-loop-range",
 		kMsgMenuAction);
 	add_action(select, "Set Range to Punch Range", "select-punch-range",
 		kMsgMenuAction);
-	add_action(select, "Set Range to Selected Regions", "select-from-regions",
-		kMsgMenuAction);
-	select->AddSeparatorItem();
-	add_action(select, "Add Range Marker from Selection",
-		"add-range-marker-from-selection", kMsgMenuAction);
-	select->AddSeparatorItem();
-	add_action(select, "Select All After Edit Point",
-		"select-all-after-edit-cursor", kMsgMenuAction);
-	add_action(select, "Select All Before Edit Point",
-		"select-all-before-edit-cursor", kMsgMenuAction);
-	add_action(select, "Select All Overlapping Edit Range",
-		"select-all-between-cursors", kMsgMenuAction);
-	add_action(select, "Select All Inside Edit Range",
-		"select-all-within-cursors", kMsgMenuAction);
-	add_action(select, "Select All in Punch Range", "select-all-in-punch-range",
-		kMsgMenuAction);
-	add_action(select, "Select All in Loop Range", "select-all-in-loop-range",
+	add_action(select, "Set Range to Selected Region", "select-from-regions",
 		kMsgMenuAction);
 	select->AddSeparatorItem();
 	add_action(select, "Move Range Start to Previous Region Boundary",
@@ -2423,75 +2464,21 @@ MainWindow::BuildMenus()
 	edit->AddItem(consolidate);
 	BMenu* align = new BMenu("Align");
 	add_action(align, "Align Start", "align-regions-start", kMsgMenuAction);
-	add_action(align, "Align Start Relative", "align-regions-start-relative",
-		kMsgMenuAction);
 	add_action(align, "Align End", "align-regions-end", kMsgMenuAction);
-	add_action(align, "Align End Relative", "align-regions-end-relative",
-		kMsgMenuAction);
 	add_action(align, "Align Sync", "align-regions-sync", kMsgMenuAction);
-	add_action(align, "Align Sync Relative", "align-regions-sync-relative",
+	add_action(align, "Align Sync to Cut Line", "align-regions-sync-relative",
 		kMsgMenuAction);
 	edit->AddItem(align);
 	BMenu* fade = new BMenu("Fade");
-	add_action(fade, "Fade Range Selection", "editor-fade-range", kMsgMenuAction);
-	add_action(fade, "Set Fade In Length", "set-fade-in-length", kMsgMenuAction);
+	add_action(fade, "Set Fade Lengths...", "set-fade-in-length", kMsgMenuAction);
 	add_action(fade, "Fade In", "toggle-region-fade-in", kMsgMenuAction);
-	add_action(fade, "Set Fade Out Length", "set-fade-out-length",
-		kMsgMenuAction);
 	add_action(fade, "Fade Out", "toggle-region-fade-out", kMsgMenuAction);
 	edit->AddItem(fade);
 	edit->AddSeparatorItem();
-	BMenu* analyze = new BMenu("Analyze");
-	add_action(analyze, "Spectral Analysis", "editor-analyze-spectrum",
-		kMsgMenuAction);
-	add_action(analyze, "Loudness Analysis", "editor-analyze-loudness",
-		kMsgMenuAction);
-	add_action(analyze, "Loudness Assistant", "editor-loudness-assistant",
-		kMsgMenuAction);
-	edit->AddItem(analyze);
-	edit->AddSeparatorItem();
-	add_action(edit, "Tag Last Capture", "tag-last-capture", kMsgMenuAction);
-	add_action(edit, "Remove Last Capture", "remove-last-capture",
-		kMsgMenuAction);
-	edit->AddSeparatorItem();
-	BMenu* editPoint = new BMenu("Edit Point");
-	add_action(editPoint, "Change Edit Point", "cycle-edit-point",
-		kMsgMenuAction);
-	add_action(editPoint, "Change Edit Point Including Marker",
-		"cycle-edit-point-with-marker", kMsgMenuAction);
-	edit->AddItem(editPoint);
-	BMenu* markerClick = new BMenu("Marker Interaction");
-	add_action(markerClick, "Next Marker Click Mode",
-		"cycle-marker-click-behavior", kMsgMenuAction);
-	add_action(markerClick, "Marker Click Only Selects",
-		"marker-click-select-only", kMsgMenuAction);
-	add_action(markerClick, "Locate to Marker on Click", "marker-click-locate",
-		kMsgMenuAction);
-	add_action(markerClick, "Locate To Marker When Transport Is Not Rolling",
-		"marker-click-locate-when-stopped", kMsgMenuAction);
-	edit->AddItem(markerClick);
-	add_action(edit, "Toggle Snap", "cycle-snap-mode", kMsgMenuAction);
 	BMenu* grid = new BMenu("Snap Grid");
-	BMenu* quantize = new BMenu("Global Quantization");
-	add_action(quantize, "1 bar", "set-global-quantization-1-bar",
+	add_action(grid, "Previous Grid", "prev-grid-choice",
 		kMsgMenuAction);
-	add_action(quantize, "1/4 Note", "set-global-quantization-quarter-note",
-		kMsgMenuAction);
-	add_action(quantize, "1/8 Note", "set-global-quantization-eighth-note",
-		kMsgMenuAction);
-	add_action(quantize, "1/16 Note", "set-global-quantization-sixteenth-note",
-		kMsgMenuAction);
-	add_action(quantize, "1/32 Note",
-		"set-global-quantization-thirtysecond-note", kMsgMenuAction);
-	add_action(quantize, "1/64 Note", "set-global-quantization-sixtyfourth-note",
-		kMsgMenuAction);
-	add_action(quantize, "1/128 Note",
-		"set-global-quantization-onetwentyeighth-note", kMsgMenuAction);
-	grid->AddItem(quantize);
-	grid->AddSeparatorItem();
-	add_action(grid, "Previous Quantize Grid Choice", "prev-grid-choice",
-		kMsgMenuAction);
-	add_action(grid, "Next Quantize Grid Choice", "next-grid-choice",
+	add_action(grid, "Next Grid", "next-grid-choice",
 		kMsgMenuAction);
 	grid->AddSeparatorItem();
 	add_action(grid, "No Grid", "grid-type-none", kMsgMenuAction);
@@ -2538,38 +2525,28 @@ MainWindow::BuildMenus()
 	add_action(tempo, "Set Tempo from Edit Range = Bar",
 		"set-tempo-from-edit-range", kMsgMenuAction);
 	edit->AddItem(tempo);
-	add_action(edit, "Smart Mode", "set-mouse-mode-object-range", kMsgMenuAction);
 	add_action(edit, "Show Automation", "show-touched-automation",
 		kMsgMenuAction);
 	edit->AddSeparatorItem();
-	add_action(edit, "Preferences", "menu-show-preferences", kMsgOptions);
+	add_action(edit, "Preferences...", "menu-show-preferences", kMsgOptions);
 	fMenu->AddItem(edit);
 
 	// Lane 4: Ardour's Region menu. Mute toggles the selected clip.
-	// Remove deletes it. The rest wait for the backend.
+	// Remove deletes it.
 	BMenu* region = new BMenu("Region");
-	add_action(region, "Insert Region from Source List",
-		"insert-region-from-source-list", kMsgMenuAction);
-	add_action(region, "Play Selected Regions", "play-selected-regions",
-		kMsgMenuAction);
-	add_action(region, "Tag Selected Regions", "tag-selected-regions",
+	add_action(region, "Play Selected Region", "play-selected-regions",
 		kMsgMenuAction);
 	region->AddSeparatorItem();
-	add_action(region, "Group Selected Regions", "group-selected-regions",
+	add_action(region, "Group Regions on Track", "group-selected-regions",
 		kMsgMenuAction);
-	add_action(region, "Ungroup Selected Regions", "ungroup-selected-regions",
+	add_action(region, "Ungroup Regions on Track", "ungroup-selected-regions",
 		kMsgMenuAction);
 	region->AddSeparatorItem();
 	add_action(region, "Loop", "loop-region", kMsgMenuAction);
 	add_action(region, "Rename...", "rename-region", kMsgMenuAction);
-	add_action(region, "Loudness Analysis...", "loudness-analyze-region",
-		kMsgMenuAction);
-	add_action(region, "Spectral Analysis...", "spectral-analyze-region",
+	add_action(region, "Measure Loudness", "loudness-analyze-region",
 		kMsgMenuAction);
 	BMenu* regionEdit = new BMenu("Edit");
-	add_action(regionEdit, "Edit in separate window...",
-		"edit-region-dedicated-window", kMsgMenuAction);
-	regionEdit->AddSeparatorItem();
 	add_action(regionEdit, "Combine", "combine-regions", kMsgMenuAction);
 	add_action(regionEdit, "Uncombine", "uncombine-regions", kMsgMenuAction);
 	add_action(regionEdit, "Pitch Shift...", "pitch-shift-region",
@@ -2580,9 +2557,7 @@ MainWindow::BuildMenus()
 		kMsgMenuAction);
 	add_action(regionEdit, "Close Gaps", "close-region-gaps", kMsgMenuAction);
 	add_action(regionEdit, "Place Transient", "place-transient", kMsgMenuAction);
-	add_action(regionEdit, "Rhythm Ferret...", "show-rhythm-ferret",
-		kMsgMenuAction);
-	add_action(regionEdit, "Strip Silence...", "strip-region-silence",
+	add_action(regionEdit, "Strip Silence", "strip-region-silence",
 		kMsgMenuAction);
 	add_action(regionEdit, "Reverse", "reverse-region", kMsgMenuAction);
 	region->AddItem(regionEdit);
@@ -2597,31 +2572,25 @@ MainWindow::BuildMenus()
 	add_action(regionMidi, "Transpose...", "transpose-region", kMsgMenuAction);
 	add_action(regionMidi, "Insert Patch Change...", "insert-patch-change",
 		kMsgMenuAction);
-	add_action(regionMidi, "Quantize...", "quantize-region", kMsgMenuAction);
+	add_action(regionMidi, "Quantize to Snap Grid", "quantize-region", kMsgMenuAction);
 	add_action(regionMidi, "Legatize", "legatize-region", kMsgMenuAction);
 	add_action(regionMidi, "Remove Overlap", "remove-overlap", kMsgMenuAction);
-	add_action(regionMidi, "Transform...", "transform-region", kMsgMenuAction);
-	add_action(regionMidi, "Unlink all selected regions", "fork-region",
+	add_action(regionMidi, "Reverse Note Order", "transform-region", kMsgMenuAction);
+	add_action(regionMidi, "Unlink Region", "fork-region",
 		kMsgMenuAction);
-	add_action(regionMidi, "Unlink from unselected",
-		"fork-regions-from-unselected", kMsgMenuAction);
 	add_action(regionMidi, "Deinterlace Into Layers", "deinterlace-midi",
-		kMsgMenuAction);
-	add_action(regionMidi, "List Editor...", "show-region-list-editor",
 		kMsgMenuAction);
 	region->AddItem(regionMidi);
 	BMenu* gain = new BMenu("Gain");
 	add_action(gain, "Opaque", "toggle-opaque-region", kMsgMenuAction);
 	add_action(gain, "Mute", "toggle-region-mute", kMsgMenuAction);
-	add_action(gain, "Normalize...", "normalize-region", kMsgMenuAction);
+	add_action(gain, "Normalize", "normalize-region", kMsgMenuAction);
 	add_action(gain, "Boost Gain", "boost-region-gain", kMsgMenuAction);
 	add_action(gain, "Cut Gain", "cut-region-gain", kMsgMenuAction);
 	add_action(gain, "Reset Gain", "reset-region-gain", kMsgMenuAction);
 	add_action(gain, "Reset Envelope", "reset-region-gain-envelopes",
 		kMsgMenuAction);
 	add_action(gain, "Invert Polarity", "toggle-region-polarity",
-		kMsgMenuAction);
-	add_action(gain, "Envelope Active", "toggle-region-gain-envelope-active",
 		kMsgMenuAction);
 	region->AddItem(gain);
 	BMenu* position = new BMenu("Position");
@@ -2633,39 +2602,20 @@ MainWindow::BuildMenus()
 	add_action(position, "Align Start", "align-regions-start", kMsgMenuAction);
 	add_action(position, "Align End", "align-regions-end", kMsgMenuAction);
 	add_action(position, "Align Sync", "align-regions-sync", kMsgMenuAction);
-	add_action(position, "Align Start Relative", "align-regions-start-relative",
-		kMsgMenuAction);
 	position->AddSeparatorItem();
 	add_action(position, "Lock (toggle)", "toggle-region-lock", kMsgMenuAction);
-	add_action(position, "Lock to Video", "toggle-region-video-lock",
-		kMsgMenuAction);
 	add_action(position, "Set Sync Position", "set-region-sync-position",
 		kMsgMenuAction);
 	add_action(position, "Remove Sync", "remove-region-sync", kMsgMenuAction);
 	position->AddSeparatorItem();
 	add_action(position, "Nudge Later", "nudge-forward", kMsgMenuAction);
 	add_action(position, "Nudge Earlier", "nudge-backward", kMsgMenuAction);
-	add_action(position, "Nudge Later by Capture Offset",
-		"nudge-forward-by-capture-offset", kMsgMenuAction);
-	add_action(position, "Nudge Earlier by Capture Offset",
-		"nudge-backward-by-capture-offset", kMsgMenuAction);
 	position->AddSeparatorItem();
 	add_action(position, "Sequence Regions", "sequence-regions", kMsgMenuAction);
 	region->AddItem(position);
-	BMenu* regionMarkers = new BMenu("Markers");
-	add_action(regionMarkers, "Add Region Cue Marker", "add-region-cue-marker",
-		kMsgMenuAction);
-	add_action(regionMarkers, "Clear Region Cue Markers",
-		"clear-region-cue-markers", kMsgMenuAction);
-	regionMarkers->AddSeparatorItem();
-	add_action(regionMarkers, "Convert Region Cue Markers to CD Markers",
-		"make-region-markers-cd", kMsgMenuAction);
-	add_action(regionMarkers, "Convert Region Cue Markers to Location Markers",
-		"make-region-markers-global", kMsgMenuAction);
-	region->AddItem(regionMarkers);
 	BMenu* trim = new BMenu("Trim");
-	add_action(trim, "Trim Start at Edit Point", "trim-front", kMsgMenuAction);
-	add_action(trim, "Trim End at Edit Point", "trim-back", kMsgMenuAction);
+	add_action(trim, "Trim Start to Playhead", "trim-front", kMsgMenuAction);
+	add_action(trim, "Trim End to Playhead", "trim-back", kMsgMenuAction);
 	add_action(trim, "Trim to Loop", "trim-region-to-loop", kMsgMenuAction);
 	add_action(trim, "Trim to Punch", "trim-region-to-punch", kMsgMenuAction);
 	add_action(trim, "Trim to Previous", "trim-to-previous-region",
@@ -2675,17 +2625,12 @@ MainWindow::BuildMenus()
 	BMenu* ranges = new BMenu("Ranges");
 	add_action(ranges, "Set Loop Range", "set-loop-from-region", kMsgMenuAction);
 	add_action(ranges, "Set Punch", "set-punch-from-region", kMsgMenuAction);
-	add_action(ranges, "Add Single Range Marker",
-		"add-range-marker-from-region", kMsgMenuAction);
-	add_action(ranges, "Add Range Marker Per Region",
-		"add-range-markers-from-region", kMsgMenuAction);
 	add_action(ranges, "Set Range Selection", "set-selection-from-region",
 		kMsgMenuAction);
 	region->AddItem(ranges);
 	BMenu* fades = new BMenu("Fades");
 	add_action(fades, "Fade In", "toggle-region-fade-in", kMsgMenuAction);
 	add_action(fades, "Fade Out", "toggle-region-fade-out", kMsgMenuAction);
-	add_action(fades, "Fades", "toggle-region-fades", kMsgMenuAction);
 	region->AddItem(fades);
 	BMenu* duplicate = new BMenu("Duplicate");
 	add_action(duplicate, "Duplicate", "duplicate-region", kMsgMenuAction);
@@ -2702,73 +2647,37 @@ MainWindow::BuildMenus()
 	add_action(region, "Remove", "remove-region", kMsgDeleteClip);
 	fMenu->AddItem(region);
 
-	// Studio One's Song menu. Setup opens the song window. The export
-	// commands do not write a file.
+	// Studio One's Song menu. Setup opens the song window.
 	BMenu* song = new BMenu("Song");
 	add_action(song, "Song Setup...", "song-setup", kMsgSongSetup, '.');
-	song->AddSeparatorItem();
-	add_action(song, "Import Song Data...", "import-song-data", kMsgMenuAction);
 	song->AddSeparatorItem();
 	add_action(song, "Export Mixdown...", "export-mixdown", kMsgMenuAction, 'E');
 	add_action(song, "Export Raw Stems (no faders or effects)...", "export-stems", kMsgMenuAction, 'E',
 		B_COMMAND_KEY | B_SHIFT_KEY);
-	song->AddSeparatorItem();
-	add_action(song, "Add to Project", "add-to-project", kMsgMenuAction);
-	add_action(song, "Update Mastering File", "update-mastering-file",
-		kMsgMenuAction);
-	song->AddSeparatorItem();
-	add_action(song, "Print Score...", "print-score", kMsgMenuAction);
-	song->AddSeparatorItem();
-	add_action(song, "Remove Unused Files", "remove-unused-files",
-		kMsgMenuAction);
-	add_action(song, "Copy External Files", "copy-external-files",
-		kMsgMenuAction);
 	fMenu->AddItem(song);
 
 	// Lane 5: Ardour's Track menu. Mixbus-only items are omitted.
 	// Import stays on Session, where stock Ardour puts it.
 	BMenu* track = new BMenu("Track");
-	add_action(track, "Add New Track, Bus, VCA or Foldback...", "AddTrackBus",
+	add_action(track, "Add Track or Bus...", "AddTrackBus",
 		kMsgAddTrackBus);
-	add_action(track, "Find Display Track/Bus...",
-		"find-and-display-stripable", kMsgMenuAction);
-	add_action(track, "Duplicate Tracks/Busses...", "duplicate-routes",
+	add_action(track, "Duplicate Track", "duplicate-routes",
 		kMsgMenuAction);
 	track->AddSeparatorItem();
 	add_action(track, "Toggle Record Enable", "track-record-enable-toggle",
 		kMsgMenuAction);
 	add_action(track, "Toggle Solo", "track-solo-toggle", kMsgMenuAction);
 	add_action(track, "Toggle Mute", "track-mute-toggle", kMsgMenuAction);
-	BMenu* playlists = new BMenu("Playlists");
-	add_action(playlists, "Show Playlist Selector", "show-plist-selector",
-		kMsgMenuAction);
-	playlists->AddSeparatorItem();
-	add_action(playlists, "New Playlist For All Tracks",
-		"new-playlists-for-all-tracks", kMsgMenuAction);
-	add_action(playlists, "New Playlist For Rec-Armed Tracks",
-		"new-playlists-for-armed-tracks", kMsgMenuAction);
-	add_action(playlists, "New Playlist For Selected Tracks",
-		"new-playlists-for-selected-tracks", kMsgMenuAction);
-	playlists->AddSeparatorItem();
-	add_action(playlists, "Copy Playlist For All Tracks",
-		"copy-playlists-for-all-tracks", kMsgMenuAction);
-	add_action(playlists, "Copy Playlist For Rec-Armed Tracks",
-		"copy-playlists-for-armed-tracks", kMsgMenuAction);
-	add_action(playlists, "Copy Playlist For Selected Tracks",
-		"copy-playlists-for-selected-tracks", kMsgMenuAction);
-	track->AddItem(playlists);
 	track->AddSeparatorItem();
 	add_action(track, "Insert Time", "insert-time", kMsgMenuAction);
 	add_action(track, "Remove Time", "remove-time", kMsgMenuAction);
 	add_action(track, "Remove Gaps", "remove-gaps", kMsgMenuAction);
 	track->AddSeparatorItem();
-	add_action(track, "Move Selected Tracks Up", "move-selected-tracks-up",
+	add_action(track, "Move Selected Track Up", "move-selected-tracks-up",
 		kMsgMenuAction);
-	add_action(track, "Move Selected Tracks Down", "move-selected-tracks-down",
+	add_action(track, "Move Selected Track Down", "move-selected-tracks-down",
 		kMsgMenuAction);
 	BMenu* height = new BMenu("Height");
-	add_action(height, "Fit Selection (Vertical)", "fit-selection",
-		kMsgMenuAction);
 	add_action(height, "Largest", "track-height-largest", kMsgMenuAction);
 	add_action(height, "Larger", "track-height-larger", kMsgMenuAction);
 	add_action(height, "Large", "track-height-large", kMsgMenuAction);
@@ -2776,8 +2685,7 @@ MainWindow::BuildMenus()
 	add_action(height, "Small", "track-height-small", kMsgMenuAction);
 	track->AddItem(height);
 	track->AddSeparatorItem();
-	add_action(track, "Toggle Active", "toggle-track-active", kMsgMenuAction);
-	add_action(track, "Remove Selected Track(s)", "remove-track",
+	add_action(track, "Remove Selected Track", "remove-track",
 		kMsgMenuAction);
 	fMenu->AddItem(track);
 
@@ -2789,8 +2697,7 @@ MainWindow::BuildMenus()
 	add_action(play, "Play Selection", "PlaySelection", kMsgMenuAction);
 	add_action(play, "Solo Selection", "solo-selection", kMsgMenuAction);
 	add_action(play, "Play w/Preroll", "PlayPreroll", kMsgMenuAction);
-	add_action(play, "Start/Continue/Stop", "ToggleRollMaybe", kMsgMenuAction);
-	add_action(play, "Play from Edit Point and Return",
+	add_action(play, "Play and Return Here",
 		"play-from-edit-point-and-return", kMsgMenuAction);
 	add_action(play, "Play Loop Range", "Loop", kMsgMenuAction);
 	transport->AddItem(play);
@@ -2803,10 +2710,6 @@ MainWindow::BuildMenus()
 	transport->AddSeparatorItem();
 	add_action(transport, "Forward", "Forward", kMsgMenuAction);
 	add_action(transport, "Rewind", "Rewind", kMsgRewind);
-	add_action(transport, "Transition to Roll", "TransitionToRoll",
-		kMsgMenuAction);
-	add_action(transport, "Transition to Reverse", "TransitionToReverse",
-		kMsgMenuAction);
 	transport->AddSeparatorItem();
 	add_action(transport, "Set Loop from Selection", "set-loop-from-edit-range",
 		kMsgMenuAction);
@@ -2816,7 +2719,7 @@ MainWindow::BuildMenus()
 		"set-session-from-edit-range", kMsgMenuAction);
 	BMenu* playhead = new BMenu("Playhead");
 	add_action(playhead, "Playhead to Mouse", "set-playhead", kMsgMenuAction);
-	add_action(playhead, "Playhead to Active Mark", "playhead-to-edit",
+	add_action(playhead, "Playhead to Cut Line", "playhead-to-edit",
 		kMsgMenuAction);
 	add_action(playhead, "Center Playhead", "center-playhead", kMsgMenuAction);
 	playhead->AddSeparatorItem();
@@ -2843,10 +2746,6 @@ MainWindow::BuildMenus()
 		"playhead-to-next-region-boundary-noselection", kMsgMenuAction);
 	add_action(playhead, "Playhead to Previous Region Boundary (No Track Selection)",
 		"playhead-to-previous-region-boundary-noselection", kMsgMenuAction);
-	add_action(playhead, "Playhead to Next Region Sync",
-		"playhead-to-next-region-sync", kMsgMenuAction);
-	add_action(playhead, "Playhead to Previous Region Sync",
-		"playhead-to-previous-region-sync", kMsgMenuAction);
 	playhead->AddSeparatorItem();
 	add_action(playhead, "Jump to Next Mark", "jump-forward-to-mark",
 		kMsgMenuAction);
@@ -2858,20 +2757,9 @@ MainWindow::BuildMenus()
 	add_action(playhead, "Jump to Loop End", "jump-to-loop-end", kMsgMenuAction);
 	playhead->AddSeparatorItem();
 	add_action(playhead, "Go to Zero", "GotoZero", kMsgRewind);
-	add_action(playhead, "Go to Start", "GotoStart", kMsgMenuAction);
+	add_action(playhead, "Go to Start of First Clip", "GotoStart", kMsgMenuAction);
 	add_action(playhead, "Go to End", "GotoEnd", kMsgMenuAction);
-	add_action(playhead, "Go to Wall Clock", "GotoWallClock", kMsgMenuAction);
 	transport->AddItem(playhead);
-	BMenu* activeMark = new BMenu("Active Mark");
-	add_action(activeMark, "To Next Region Boundary",
-		"selected-marker-to-next-region-boundary", kMsgMenuAction);
-	add_action(activeMark, "To Previous Region Boundary",
-		"selected-marker-to-previous-region-boundary", kMsgMenuAction);
-	add_action(activeMark, "To Next Region Sync",
-		"edit-cursor-to-next-region-sync", kMsgMenuAction);
-	add_action(activeMark, "To Previous Region Sync",
-		"edit-cursor-to-previous-region-sync", kMsgMenuAction);
-	transport->AddItem(activeMark);
 	BMenu* markers = new BMenu("Markers");
 	add_action(markers, "Add Mark from Playhead", "add-location-from-playhead",
 		kMsgMenuAction);
@@ -2893,92 +2781,35 @@ MainWindow::BuildMenus()
 	add_action(markers, "Set Session End from Playhead",
 		"set-session-end-from-playhead", kMsgMenuAction);
 	transport->AddItem(markers);
-	BMenu* cues = new BMenu("Cues");
-	static const char* kCueLetters[] = {
-		"A", "B", "C", "D", "E", "F", "G", "H"
-	};
-	for (int cue = 0; cue < 8; cue++) {
-		char label[32];
-		char action[32];
-		snprintf(label, sizeof(label), "Trigger Cue %s", kCueLetters[cue]);
-		snprintf(action, sizeof(action), "trigger-cue-%d", cue);
-		add_action(cues, label, action, kMsgMenuAction);
-	}
-	transport->AddItem(cues);
 	transport->AddSeparatorItem();
-	add_action(transport, "Time Master", "ToggleTimeMaster", kMsgMenuAction);
 	add_action(transport, "Punch In/Out", "TogglePunch", kMsgMenuAction);
-	add_action(transport, "Punch In", "TogglePunchIn", kMsgMenuAction);
-	add_action(transport, "Punch Out", "TogglePunchOut", kMsgMenuAction);
-	add_action(transport, "Auto Input", "ToggleAutoInput", kMsgMenuAction);
-	add_action(transport, "Follow Range", "ToggleFollowEdits", kMsgMenuAction);
-	add_action(transport, "Auto Play", "ToggleAutoPlay", kMsgMenuAction);
 	add_action(transport, "Auto Return", "ToggleAutoReturn", kMsgMenuAction);
 	add_action(transport, "Click", "ToggleClick", kMsgMenuAction);
 	add_action(transport, "Follow Playhead", "toggle-follow-playhead",
 		kMsgMenuAction);
-	add_action(transport, "Stationary Playhead", "toggle-stationary-playhead",
-		kMsgMenuAction);
-	add_action(transport, "Use External Positional Sync Source",
-		"ToggleExternalSync", kMsgMenuAction);
 	add_action(transport, "Panic (Send MIDI all-notes-off)", "panic",
 		kMsgMenuAction);
 	fMenu->AddItem(transport);
 
 	// Lane 6: Ardour's View menu. Show Editor Mixer toggles the console.
 	BMenu* view = new BMenu("View");
-	add_action(view, "Maximise Editor Space", "ToggleMaximalEditor",
-		kMsgMenuAction);
-	add_action(view, "Maximise Mixer Space", "ToggleMaximalMixer",
-		kMsgMenuAction);
-	view->AddSeparatorItem();
-	BMenu* layers = new BMenu("Region Layers");
-	add_action(layers, "Stacked layer display", "layer-display-stacked",
-		kMsgMenuAction);
-	add_action(layers, "Overlaid layer display", "layer-display-overlaid",
-		kMsgMenuAction);
-	view->AddItem(layers);
 	BMenu* automation = new BMenu("Automation");
 	add_action(automation, "Show Automation",
 		"toggle-all-existing-automation", kMsgMenuAction);
-	add_action(automation, "Add Gain Point", "auto-point", kMsgMenuAction);
-	add_action(automation, "Add Pan Point", "auto-point-pan", kMsgMenuAction);
-	add_action(automation, "Add Plugin Point", "auto-point-plugin",
+	add_action(automation, "Add Volume Point at Playhead", "auto-point", kMsgMenuAction);
+	add_action(automation, "Add Pan Point at Playhead", "auto-point-pan", kMsgMenuAction);
+	add_action(automation, "Add Effect Point at Playhead", "auto-point-plugin",
 		kMsgMenuAction);
 	view->AddItem(automation);
 	view->AddSeparatorItem();
-	BMenu* primary = new BMenu("Primary Clock");
-	add_action(primary, "Focus On Clock", "focus-on-clock", kMsgMenuAction);
+	BMenu* primary = new BMenu("Clock");
 	add_action(primary, "Timecode", "primary-clock-timecode", kMsgMenuAction);
 	add_action(primary, "Bars Beats", "primary-clock-bbt", kMsgMenuAction);
 	add_action(primary, "Minutes Seconds", "primary-clock-minsec",
 		kMsgMenuAction);
 	add_action(primary, "Samples", "primary-clock-samples", kMsgMenuAction);
 	view->AddItem(primary);
-	BMenu* secondary = new BMenu("Secondary Clock");
-	add_action(secondary, "Timecode", "secondary-clock-timecode",
-		kMsgMenuAction);
-	add_action(secondary, "Bars Beats", "secondary-clock-bbt", kMsgMenuAction);
-	add_action(secondary, "Minutes Seconds", "secondary-clock-minsec",
-		kMsgMenuAction);
-	add_action(secondary, "Samples", "secondary-clock-samples", kMsgMenuAction);
-	view->AddItem(secondary);
-	BMenu* rulers = new BMenu("Rulers");
-	add_action(rulers, "Mins:Secs", "toggle-minsec-ruler", kMsgMenuAction);
-	add_action(rulers, "Timecode", "toggle-timecode-ruler", kMsgMenuAction);
-	add_action(rulers, "Samples", "toggle-samples-ruler", kMsgMenuAction);
-	add_action(rulers, "Bars:Beats", "toggle-bbt-ruler", kMsgMenuAction);
-	rulers->AddSeparatorItem();
-	add_action(rulers, "Time Signature", "toggle-meter-ruler", kMsgMenuAction);
-	add_action(rulers, "Tempo", "toggle-tempo-ruler", kMsgMenuAction);
-	add_action(rulers, "Range Markers", "toggle-range-ruler", kMsgMenuAction);
-	add_action(rulers, "Arrangement", "toggle-arrangement-ruler",
-		kMsgMenuAction);
-	add_action(rulers, "Location Markers", "toggle-marker-ruler",
-		kMsgMenuAction);
-	rulers->AddSeparatorItem();
-	add_action(rulers, "Video Timeline", "toggle-video-ruler", kMsgMenuAction);
-	view->AddItem(rulers);
+	add_action(view, "Show Markers", "toggle-marker-ruler", kMsgMenuAction);
 	view->AddSeparatorItem();
 	BMenu* zoom = new BMenu("Zoom");
 	add_action(zoom, "Zoom In", "temporal-zoom-in", kMsgMenuAction);
@@ -2986,23 +2817,10 @@ MainWindow::BuildMenus()
 	add_action(zoom, "Zoom to Session", "zoom-to-session", kMsgMenuAction);
 	add_action(zoom, "Zoom to Extents", "zoom-to-extents", kMsgMenuAction);
 	add_action(zoom, "Zoom to Selection", "zoom-to-selection", kMsgMenuAction);
-	add_action(zoom, "Zoom to Selection (Horizontal)",
-		"zoom-to-selection-horiz", kMsgMenuAction);
-	add_action(zoom, "Fit Selection (Vertical)", "fit-selection",
-		kMsgMenuAction);
-	add_action(zoom, "Toggle Zoom State", "toggle-zoom", kMsgMenuAction);
+	add_action(zoom, "Previous Zoom", "toggle-zoom", kMsgMenuAction);
 	add_action(zoom, "Expand Track Height", "expand-tracks", kMsgMenuAction);
 	add_action(zoom, "Shrink Track Height", "shrink-tracks", kMsgMenuAction);
 	view->AddItem(zoom);
-	BMenu* focus = new BMenu("Zoom Focus");
-	add_action(focus, "Left", "zoom-focus-left", kMsgMenuAction);
-	add_action(focus, "Right", "zoom-focus-right", kMsgMenuAction);
-	add_action(focus, "Center", "zoom-focus-center", kMsgMenuAction);
-	add_action(focus, "Playhead", "zoom-focus-playhead", kMsgMenuAction);
-	add_action(focus, "Mouse", "zoom-focus-mouse", kMsgMenuAction);
-	add_action(focus, "Edit point", "zoom-focus-edit", kMsgMenuAction);
-	add_action(focus, "Next Zoom Focus", "cycle-zoom-focus", kMsgMenuAction);
-	view->AddItem(focus);
 	BMenu* scroll = new BMenu("Scroll");
 	add_action(scroll, "Scroll Tracks Down", "scroll-tracks-down",
 		kMsgMenuAction);
@@ -3010,19 +2828,6 @@ MainWindow::BuildMenus()
 	add_action(scroll, "Scroll Forward", "scroll-forward", kMsgMenuAction);
 	add_action(scroll, "Scroll Backward", "scroll-backward", kMsgMenuAction);
 	view->AddItem(scroll);
-	view->AddSeparatorItem();
-	BMenu* video = new BMenu("Video Monitor");
-	add_action(video, "Original Size", "zoom-vmon-100", kMsgMenuAction);
-	add_action(video, "Letterbox", "toggle-vmon-letterbox", kMsgMenuAction);
-	video->AddSeparatorItem();
-	add_action(video, "Always on Top", "toggle-vmon-ontop", kMsgMenuAction);
-	add_action(video, "Fullscreen", "toggle-vmon-fullscreen", kMsgMenuAction);
-	video->AddSeparatorItem();
-	add_action(video, "Timecode", "toggle-vmon-timecode", kMsgMenuAction);
-	add_action(video, "Frame number", "toggle-vmon-frame", kMsgMenuAction);
-	add_action(video, "Timecode Background", "toggle-vmon-osdbg",
-		kMsgMenuAction);
-	view->AddItem(video);
 	view->AddSeparatorItem();
 	BMenu* saved = new BMenu("Editor Views");
 	for (int state = 1; state <= 12; state++) {
@@ -3045,120 +2850,32 @@ MainWindow::BuildMenus()
 	fMixerItem = add_action(view, "Show Editor Mixer", "show-editor-mixer",
 		kMsgToggleMixer);
 	fMixerItem->SetMarked(true);
-	add_action(view, "Show Editor List", "show-editor-list", kMsgMenuAction);
-	add_action(view, "Show Editor Properties Box", "show-editor-props",
-		kMsgMenuAction);
-	add_action(view, "Show Summary", "ToggleSummary", kMsgMenuAction);
-	add_action(view, "Show Vertical Summary", "ToggleVerticalSummary",
-		kMsgMenuAction);
-	add_action(view, "Show Group Tabs", "ToggleGroupTabs", kMsgMenuAction);
-	add_action(view, "Show Marker Lines", "show-marker-lines", kMsgMenuAction);
-	view->AddSeparatorItem();
-	add_action(view, "Cue Page: Show Sidebar List", "ToggleTriggerList",
-		kMsgMenuAction);
-	add_action(view, "Cue Page: Show Properties Bottom", "ToggleTriggerProps",
-		kMsgMenuAction);
-	view->AddSeparatorItem();
-	add_action(view, "Mixer: Show Sidebar List", "ToggleMixerList",
-		kMsgMenuAction);
-	add_action(view, "Mixer: Show VCAs", "ToggleVCAPane", kMsgMenuAction);
-	add_action(view, "Mixer: Show Monitor Section", "ToggleMonitorSection",
-		kMsgMenuAction);
-	add_action(view, "Mixer: Show Foldback Strip", "ToggleFoldbackStrip",
-		kMsgMenuAction);
 	fMenu->AddItem(view);
 
-	// Lane 7: Ardour's Window menu. Editor Hide is left unwired so the
-	// main window stays up. Audio/MIDI Setup and Preferences > Show open
+	// Lane 7: Ardour's Window menu. Audio/MIDI Setup and Preferences > Show open
 	// the options window.
 	BMenu* window = new BMenu("Window");
-	add_action(window, "Audio/MIDI Setup", "toggle-audio-midi-setup",
+	add_action(window, "Audio/MIDI Setup...", "toggle-audio-midi-setup",
 		kMsgOptions);
 	window->AddSeparatorItem();
-	BMenu* editorMenu = new BMenu("Editor");
-	add_action(editorMenu, "Show Editor", "show-editor", kMsgMenuAction);
-	add_action(editorMenu, "Hide", "hide-editor", kMsgMenuAction);
-	add_action(editorMenu, "Attach", "attach-editor", kMsgMenuAction);
-	add_action(editorMenu, "Detach", "detach-editor", kMsgMenuAction);
-	window->AddItem(editorMenu);
 	BMenu* mixerMenu = new BMenu("Mixer");
 	add_action(mixerMenu, "Show Mixer", "show-mixer", kMsgMenuAction);
 	add_action(mixerMenu, "Hide", "hide-mixer", kMsgMenuAction);
 	add_action(mixerMenu, "Attach", "attach-mixer", kMsgMenuAction);
 	add_action(mixerMenu, "Detach", "detach-mixer", kMsgMenuAction);
 	window->AddItem(mixerMenu);
-	BMenu* recorderMenu = new BMenu("Recorder");
-	add_action(recorderMenu, "Show Recorder", "show-recorder", kMsgMenuAction);
-	add_action(recorderMenu, "Hide", "hide-recorder", kMsgMenuAction);
-	add_action(recorderMenu, "Attach", "attach-recorder", kMsgMenuAction);
-	add_action(recorderMenu, "Detach", "detach-recorder", kMsgMenuAction);
-	window->AddItem(recorderMenu);
-	BMenu* cueMenu = new BMenu("Cue Grid");
-	add_action(cueMenu, "Show Cues", "show-trigger", kMsgMenuAction);
-	add_action(cueMenu, "Hide", "hide-trigger", kMsgMenuAction);
-	add_action(cueMenu, "Attach", "attach-trigger", kMsgMenuAction);
-	add_action(cueMenu, "Detach", "detach-trigger", kMsgMenuAction);
-	window->AddItem(cueMenu);
-	BMenu* prefsMenu = new BMenu("Preferences");
-	add_action(prefsMenu, "Show", "show-preferences", kMsgOptions);
-	add_action(prefsMenu, "Hide", "hide-preferences", kMsgMenuAction);
-	add_action(prefsMenu, "Attach", "attach-preferences", kMsgMenuAction);
-	add_action(prefsMenu, "Detach", "detach-preferences", kMsgMenuAction);
-	window->AddItem(prefsMenu);
-	add_action(window, "Meterbridge", "toggle-meterbridge", kMsgMenuAction);
-	add_action(window, "Realtime Analyzer", "toggle-rtawindow", kMsgMenuAction);
-	add_action(window, "Locations", "toggle-locations", kMsgMenuAction);
-	add_action(window, "Big Clock", "toggle-big-clock", kMsgMenuAction);
-	add_action(window, "Transport Controls", "toggle-big-transport",
-		kMsgMenuAction);
-	add_action(window, "Virtual Keyboard", "toggle-virtual-keyboard",
-		kMsgMenuAction);
-	add_action(window, "Library Downloader", "toggle-library-downloader",
-		kMsgMenuAction);
 	window->AddSeparatorItem();
-	add_action(window, "Video Monitor", "ToggleJadeo", kMsgMenuAction);
-	window->AddSeparatorItem();
-	add_action(window, "Audio Connections", "toggle-audio-connection-manager",
+	add_action(window, "Audio Connections...", "toggle-audio-connection-manager",
 		kMsgMenuAction);
-	add_action(window, "MIDI Connections", "toggle-midi-connection-manager",
-		kMsgMenuAction);
-	window->AddSeparatorItem();
-	add_action(window, "Tracks and Busses", "toggle-inspector", kMsgMenuAction);
-	add_action(window, "Bundle Manager", "toggle-bundle-manager",
-		kMsgMenuAction);
-	window->AddSeparatorItem();
-	add_action(window, "Plugin Manager", "toggle-plugin-manager",
-		kMsgMenuAction);
-	add_action(window, "I/O Plugins", "toggle-io-plugins", kMsgMenuAction);
-	window->AddSeparatorItem();
-	add_action(window, "Scripting", "toggle-luawindow", kMsgMenuAction);
-	add_action(window, "Templates", "ManageTemplates", kMsgMenuAction);
-	add_action(window, "Transport Masters", "toggle-transport-masters",
-		kMsgMenuAction);
-	add_action(window, "Keyboard Shortcuts", "toggle-key-editor",
-		kMsgMenuAction);
-	window->AddSeparatorItem();
-	add_action(window, "Plugin DSP Load", "toggle-plugin-dsp-load",
-		kMsgMenuAction);
-	add_action(window, "Performance Meters", "toggle-dsp-statistics",
-		kMsgMenuAction);
-	window->AddSeparatorItem();
-	add_action(window, "MIDI Tracer", "NewMIDITracer", kMsgMenuAction);
-	add_action(window, "Log", "toggle-log-window", kMsgMenuAction);
 	fMenu->AddItem(window);
 
-	// Lane 8: Ardour's Help menu. About opens a notice. The web links
-	// keep their action names and do not open a page.
+	// Lane 8: Ardour's Help menu. The links open in the browser.
 	BMenu* help = new BMenu("Help");
 	add_action(help, "About", "toggle-about", kMsgMenuAction);
-	add_action(help, "Chat", "chat", kMsgMenuAction);
-	add_action(help, "Tutorial", "tutorial", kMsgMenuAction);
-	add_action(help, "Reference", "reference", kMsgMenuAction);
-	add_action(help, "User Forums", "forums", kMsgMenuAction);
-	add_action(help, "How to Report a Bug", "howto-report", kMsgMenuAction);
+	add_action(help, "MediaWerks Guide", "reference", kMsgMenuAction);
+	add_action(help, "Kanso Forum", "forums", kMsgMenuAction);
 	add_action(help, "Report a Bug", "tracker", kMsgMenuAction);
-	add_action(help, "Website", "website", kMsgMenuAction);
-	add_action(help, "Development", "website-dev", kMsgMenuAction);
+	add_action(help, "Kanso Website", "website", kMsgMenuAction);
 	fMenu->AddItem(help);
 
 	set_menu_targets(fMenu, this);
@@ -3240,24 +2957,6 @@ MainWindow::Relayout()
 		fMixerHeight = mixerH;
 	}
 	float arrangeH = bodyH - mixerH - splitH;
-	if (docked) {
-		// A second automation lane keeps its 56 px. The mixer gives up
-		// a little height so the lane is not clipped. The saved split
-		// stays put for the next time the lanes are closed.
-		float stack = fSong.rulerHeight + 12.f;
-		for (int i = 0; i < (int)fSong.tracks.size(); i++)
-			stack += fSong.TrackExtent(i);
-		float slack = arrangeH - stack;
-		if (slack < 6.f) {
-			float take = 6.f - slack;
-			if (mixerH - take < 120.f)
-				take = mixerH - 120.f;
-			if (take > 0.f) {
-				mixerH -= take;
-				arrangeH = bodyH - mixerH - splitH;
-			}
-		}
-	}
 	if (arrangeH < 40)
 		arrangeH = 40;
 
@@ -3269,6 +2968,8 @@ MainWindow::Relayout()
 	fTracks->ResizeTo(trackW, arrangeH);
 	fArrange->MoveTo(trackW, y);
 	fArrange->ResizeTo(arrangeW, arrangeH);
+	if (fSong.scrollY > fArrange->MaxScrollY())
+		fSong.scrollY = fArrange->MaxScrollY();
 	fInspector->MoveTo(trackW + arrangeW, y);
 	fInspector->ResizeTo(width - trackW - arrangeW, bodyH);
 
@@ -3574,9 +3275,9 @@ MainWindow::MessageReceived(BMessage* message)
 			if (fMidiDialog != NULL)
 				fMidiDialog->PostMessage(B_QUIT_REQUESTED);
 			float width = fSong.beatWidth;
+			float view = width > 0.f ? fScrollX / width : 0.f;
 			if (width < 4.f)
 				width = 16.f;
-			float view = width > 0.f ? fScrollX / width : 0.f;
 			fMidiDialog = show_midi_editor(BMessenger(this), Frame(), fSong,
 				(int)track, width, view, fSong.playhead);
 			fMidiTrack = fMidiDialog != NULL ? (int)track : -1;
@@ -4374,12 +4075,16 @@ MainWindow::DispatchMessage(BMessage* message, BHandler* handler)
 			if (key == B_UP_ARROW) {
 				if (fSong.selectedTrack > 0)
 					fSong.selectedTrack--;
+				drop_other_clip(fSong);
+				RevealTrack(fSong.selectedTrack);
 				InvalidateSong();
 				return;
 			}
 			if (key == B_DOWN_ARROW) {
 				if (fSong.selectedTrack + 1 < (int)fSong.tracks.size())
 					fSong.selectedTrack++;
+				drop_other_clip(fSong);
+				RevealTrack(fSong.selectedTrack);
 				InvalidateSong();
 				return;
 			}
@@ -4417,6 +4122,104 @@ MainWindow::SetScrollX(float x)
 	fScrollX = x;
 	if (!IsHidden() && fArrange != NULL)
 		fArrange->Invalidate();
+}
+
+void
+MainWindow::ZoomTo(float width, float scroll)
+{
+	fLastZoom = fSong.beatWidth;
+	fLastScroll = fScrollX;
+	fSong.beatWidth = clamp_zoom(width);
+	SetScrollX(scroll);
+	InvalidateSong();
+}
+
+void
+MainWindow::ZoomToSpan(float start, float end)
+{
+	if (fArrange == NULL)
+		return;
+	float beats = end - start > 0.05f ? end - start : 0.05f;
+	float width = clamp_zoom((fArrange->Bounds().Width() - 24.f) / beats);
+	ZoomTo(width, start * width - 12.f);
+}
+
+void
+MainWindow::MarkMenu(BMenu* menu, bool haveClip)
+{
+	for (int32 i = 0; i < menu->CountItems(); i++) {
+		BMenuItem* item = menu->ItemAt(i);
+		if (item->Submenu() != NULL) {
+			MarkMenu(item->Submenu(), haveClip);
+			continue;
+		}
+		const char* action = item->Message() != NULL
+			? item->Message()->FindString("action") : NULL;
+		if (action == NULL)
+			continue;
+		if (strcmp(action, "ToggleAutoReturn") == 0)
+			item->SetMarked(fAutoReturn);
+		else if (strcmp(action, "ToggleClick") == 0)
+			item->SetMarked(engine_click_on());
+		else if (strcmp(action, "TogglePunch") == 0)
+			item->SetMarked(fPunchOn);
+		else if (strcmp(action, "toggle-follow-playhead") == 0)
+			item->SetMarked(fSong.followPlayhead);
+		else if (strcmp(action, "toggle-marker-ruler") == 0)
+			item->SetMarked(fSong.showMarkers);
+		else if (strcmp(action, "toggle-all-existing-automation") == 0)
+			item->SetMarked(fSong.showAuto);
+		else if (strcmp(action, "toggle-zoom") == 0)
+			item->SetEnabled(fLastZoom > 0.f);
+		else if (strcmp(action, "rename-region") == 0
+			|| strcmp(action, "loudness-analyze-region") == 0
+			|| strcmp(action, "pitch-shift-region") == 0
+			|| strcmp(action, "multi-duplicate-region") == 0
+			|| strcmp(action, "set-fade-in-length") == 0
+			|| strcmp(action, "export-region") == 0
+			|| strcmp(action, "remove-region") == 0)
+			item->SetEnabled(haveClip);
+	}
+}
+
+void
+MainWindow::MenusBeginning()
+{
+	MarkMenu(fMenu, fSong.selectedClip >= 0
+		&& fSong.selectedClip < (int)fSong.clips.size());
+	BWindow::MenusBeginning();
+}
+
+void
+MainWindow::SetScrollY(float y)
+{
+	float most = fArrange != NULL ? fArrange->MaxScrollY() : 0;
+	if (y > most)
+		y = most;
+	if (y < 0)
+		y = 0;
+	fSong.scrollY = y;
+	if (IsHidden())
+		return;
+	if (fArrange != NULL)
+		fArrange->Invalidate();
+	if (fTracks != NULL)
+		fTracks->Invalidate();
+}
+
+// Scrolls just far enough to bring the whole row into view.
+void
+MainWindow::RevealTrack(int track)
+{
+	if (fArrange == NULL || track < 0 || track >= (int)fSong.tracks.size())
+		return;
+	float top = fSong.TrackTop(track);
+	float bottom = top + fSong.TrackExtent(track);
+	float viewBottom = fArrange->Bounds().Height() - 12;
+	if (top < fSong.rulerHeight)
+		SetScrollY(fSong.scrollY - (fSong.rulerHeight - top));
+	else if (bottom > viewBottom)
+		SetScrollY(fSong.scrollY + (bottom - viewBottom));
 }
 
 void
@@ -4544,6 +4347,7 @@ MainWindow::TogglePlay()
 		Stop();
 		return;
 	}
+	fRollStart = fSong.playhead;
 	if (engine_ok())
 		engine_roll();
 	fPlaying = true;
@@ -4564,8 +4368,10 @@ MainWindow::TogglePlay()
 void
 MainWindow::Stop()
 {
+	bool back = fPlaying && (fAutoReturn || fReturnOnce);
+	fReturnOnce = false;
 	if (engine_ok())
-		engine_stop();
+		engine_stop(back ? fRollStart : -1);
 	fPlaying = false;
 	plugin_sync_transport(false, fSong);
 	delete fRunner;
@@ -4574,10 +4380,14 @@ MainWindow::Stop()
 		fTransport->InvalidateRoll();
 	InvalidatePlayhead(fSong.playhead, fSong.playhead);
 	if (engine_record_finished()) {
-		LoadArrangement();
+		LoadArrangement(true);
+		fUndo.clear();
+		fRedo.clear();
 		SyncDirty();
 		InvalidateSong();
 	}
+	if (back)
+		SetPlayhead(fRollStart, false);
 }
 
 void
@@ -4711,6 +4521,7 @@ MainWindow::EndDrag(BPoint screen)
 	if (drag.kind == kDragClip || drag.kind == kDragTrimStart
 		|| drag.kind == kDragTrimEnd || drag.kind == kDragCutLine
 		|| drag.kind == kDragRange || drag.kind == kDragArrangeScroll
+		|| drag.kind == kDragArrangeScrollY
 		|| drag.kind == kDragAuto || drag.kind == kDragAutoDraw)
 		InvalidateArrange();
 	else
@@ -5290,6 +5101,22 @@ MainWindow::LoadArrangement(bool keep)
 	float heldHead = fSong.playhead;
 	bool heldLoop = fSong.loop;
 	BString heldTrack;
+	// The engine only takes a lane from two points up. A first point lives
+	// here until the second one, so a reload must not drop it.
+	std::vector<std::pair<BString, AutoPoint> > lonePoints;
+	for (size_t i = 0; keep && i < fSong.autos.size(); i++) {
+		const AutoPoint& point = fSong.autos[i];
+		if (point.track < 0 || point.track >= (int)fSong.tracks.size())
+			continue;
+		int same = 0;
+		for (size_t k = 0; k < fSong.autos.size(); k++) {
+			if (fSong.autos[k].SameLane(point))
+				same++;
+		}
+		if (same == 1)
+			lonePoints.push_back(std::make_pair(
+				fSong.tracks[(size_t)point.track].name, point));
+	}
 	BString heldClip;
 	if (keep) {
 		if (fSong.selectedTrack >= 0
@@ -5311,6 +5138,7 @@ MainWindow::LoadArrangement(bool keep)
 		if (folder[0] != '\0')
 			fSessionFolder = folder;
 	}
+	engine_refresh();
 	int tracks = engine_track_count();
 
 	if (!keep) {
@@ -5451,7 +5279,7 @@ MainWindow::LoadArrangement(bool keep)
 		fSong.selectedTrack = clip.track;
 		fSong.selectedClip = (int)fSong.clips.size() - 1;
 	}
-	if (stereo)
+	if (stereo && !keep)
 		fSong.trackHeight = 72.f;
 	float beats = fSong.SongBeats();
 	int per = fSong.beatsPerBar > 0 ? fSong.beatsPerBar : 4;
@@ -5541,6 +5369,7 @@ MainWindow::LoadArrangement(bool keep)
 				}
 			}
 		}
+		fSong.selectedClip = -1;
 		if (heldClip.Length() > 0) {
 			for (int i = 0; i < (int)fSong.clips.size(); i++) {
 				if (fSong.clips[(size_t)i].regionId == heldClip) {
@@ -5553,6 +5382,17 @@ MainWindow::LoadArrangement(bool keep)
 		SyncDirty();
 	} else
 		MarkClean();
+	for (size_t i = 0; i < lonePoints.size(); i++) {
+		AutoPoint point = lonePoints[i].second;
+		for (point.track = (int)fSong.tracks.size() - 1; point.track >= 0
+			&& fSong.tracks[(size_t)point.track].name != lonePoints[i].first;)
+			point.track--;
+		bool taken = point.track < 0;
+		for (size_t k = 0; !taken && k < fSong.autos.size(); k++)
+			taken = fSong.autos[k].SameLane(point);
+		if (!taken)
+			fSong.autos.push_back(point);
+	}
 	fprintf(stderr, "ui: notes %d autos %d\n",
 		(int)fSong.notes.size(), (int)fSong.autos.size());
 	fprintf(stderr, "ui: arrangement %d tracks %d clips height %.0f\n",
@@ -5972,6 +5812,9 @@ MainWindow::AddPlacedClip(int track, float beat, const EnginePlacement& placed,
 	ui_strip_wav(clip.name);
 	clip.color = fSong.tracks[(size_t)track].color;
 	clip.audio = true;
+	// A new region starts with both short fades on, so it does not click.
+	clip.fadeIn = true;
+	clip.fadeOut = true;
 	clip.channels = placed.channels > 0 ? placed.channels : 1;
 	if (clip.channels > 2)
 		clip.channels = 2;

@@ -43,6 +43,7 @@ Song::Song()
 	beatWidth(16),
 	trackHeight(50),
 	rulerHeight(44),
+	scrollY(0),
 	snapBeats(4),
 	loop(false),
 	loopStart(16),
@@ -396,6 +397,15 @@ Song::TrackExtent(int index) const
 }
 
 float
+Song::RowsHeight() const
+{
+	float height = 0;
+	for (int i = 0; i < (int)tracks.size(); i++)
+		height += TrackExtent(i);
+	return height;
+}
+
+float
 Song::TrackTop(int index) const
 {
 	if (index < 0)
@@ -403,7 +413,7 @@ Song::TrackTop(int index) const
 	int last = (int)tracks.size();
 	if (index > last)
 		index = last;
-	float y = rulerHeight;
+	float y = rulerHeight - scrollY;
 	for (int i = 0; i < index; i++)
 		y += TrackExtent(i);
 	return y;
@@ -414,7 +424,7 @@ Song::TrackAt(float y) const
 {
 	if (y < rulerHeight)
 		return -1;
-	float cursor = rulerHeight;
+	float cursor = rulerHeight - scrollY;
 	for (int i = 0; i < (int)tracks.size(); i++) {
 		float next = cursor + TrackExtent(i);
 		if (y < next)

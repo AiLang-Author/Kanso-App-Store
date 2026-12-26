@@ -1,0 +1,16 @@
+MediaWerks 9.11.0.2, tested 2026-12-26 in Kanso OS V1 Beta R4 (QEMU, no real sound card)
+
+Menus        Each remaining menu action was sent to the running program and its
+             effect on the session was compared before and after, except the
+             ones listed below.
+Mixdown      Levels, mute, fader; with ACE Delay on a track; with a MIDI track
+             playing ACE Reasonable Synth. A 5-minute mix is full length.
+Raw stems    Ignore faders and mute.
+Recording    Start, count-in, preroll, stop and forget.
+Quit         1 to 2 seconds. Reopening keeps faders and mutes.
+
+Not tested   A real sound card, real MIDI hardware, NAMp-rations (does not
+             load), more than 9 tracks, clips longer than 5 minutes.
+             The keyboard shortcuts, the mouse wheel and the dialogs opened
+             by New, Open, Recent, Rename, Snapshot and Save As were not
+             tried by hand in this round.

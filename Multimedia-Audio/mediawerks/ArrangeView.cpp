@@ -87,6 +87,42 @@ ArrangeView::Scrollbar() const
 }
 
 float
+ArrangeView::MaxScrollY() const
+{
+	const Song& song = fStudio->GetSong();
+	float extra = song.RowsHeight() - (Scrollbar().top - song.rulerHeight);
+	return extra > 0 ? extra : 0;
+}
+
+BRect
+ArrangeView::ScrollbarY() const
+{
+	// Only there when the rows do not fit.
+	if (MaxScrollY() <= 0)
+		return BRect();
+	float right = Bounds().Width();
+	return BRect(right - 12, fStudio->GetSong().rulerHeight, right,
+		Scrollbar().top - 1);
+}
+
+BRect
+ArrangeView::ThumbY() const
+{
+	BRect bar = ScrollbarY();
+	float most = MaxScrollY();
+	if (!bar.IsValid() || most <= 0)
+		return BRect();
+	const Song& song = fStudio->GetSong();
+	float thumb = bar.Height() * bar.Height() / song.RowsHeight();
+	if (thumb < 28)
+		thumb = 28;
+	if (thumb > bar.Height())
+		thumb = bar.Height();
+	float top = bar.top + (bar.Height() - thumb) * (song.scrollY / most);
+	return BRect(bar.left + 2, top, bar.right - 2, top + thumb);
+}
+
+float
 ArrangeView::ThumbWidth() const
 {
 	float content = ContentWidth();
@@ -112,7 +148,7 @@ float
 ArrangeView::XToBeat(float x) const
 {
 	const Song& song = fStudio->GetSong();
-	if (song.beatWidth < 1)
+	if (song.beatWidth <= 0.01f)
 		return 0;
 	return (x + fStudio->ScrollX()) / song.beatWidth;
 }
@@ -121,7 +157,8 @@ Hit
 ArrangeView::HitAt(BPoint where) const
 {
 	Hit hit;
-	if (!Bounds().Contains(where) || Scrollbar().Contains(where))
+	if (!Bounds().Contains(where) || Scrollbar().Contains(where)
+		|| ScrollbarY().Contains(where))
 		return hit;
 	const Song& song = fStudio->GetSong();
 	hit.area = kHitArrange;
@@ -148,7 +185,7 @@ ArrangeView::DrawWave(const Clip& clip, BRect body)
 
 	const Song& song = fStudio->GetSong();
 	float bpm = song.bpm > 1.f ? song.bpm : 120.f;
-	float beatWidth = song.beatWidth > 1.f ? song.beatWidth : 1.f;
+	float beatWidth = song.beatWidth > 0.01f ? song.beatWidth : 0.01f;
 	double samplesPerBeat = (double)rate * 60.0 / (double)bpm;
 	float waveBeats = clip.waveBeats > 0 ? clip.waveBeats : clip.lengthBeats;
 
@@ -589,6 +626,8 @@ ArrangeView::PaintArrange()
 		float y = song.TrackTop(i);
 		if (y > laneBottom)
 			break;
+		if (y + song.TrackExtent(i) < laneTop)
+			continue;
 		float clipBottom = y + song.trackHeight - 1;
 		if (clipBottom > laneBottom)
 			clipBottom = laneBottom;
@@ -628,17 +667,23 @@ ArrangeView::PaintArrange()
 
 	float songBeats = song.SongBeats() + song.beatsPerBar;
 	fDraw->SetFontSize(10);
-	for (float beat = 0; beat <= songBeats; beat += 1) {
+	// Zoomed out, single beats go first, then bars thin out to 2, 4, 8...
+	int perBar = song.beatsPerBar > 0 ? song.beatsPerBar : 4;
+	int labelBars = 1;
+	while (labelBars < 4096 && labelBars * perBar * song.beatWidth < 28.f)
+		labelBars *= 2;
+	int step = song.beatWidth >= 4.f ? 1 : labelBars * perBar;
+	for (int beat = 0; beat <= (int)songBeats; beat += step) {
 		float x = BeatToX(beat);
 		if (x < -2 || x > bounds.Width() + 2)
 			continue;
-		bool bar = ((int)beat % song.beatsPerBar) == 0;
+		bool bar = (beat % perBar) == 0;
 		fDraw->SetHighColor(bar ? ui_rgb(78, 78, 88) : ui_rgb(44, 44, 50));
 		fDraw->StrokeLine(BPoint(x, laneTop), BPoint(x, laneBottom));
-		if (bar) {
+		if (beat % (labelBars * perBar) == 0) {
 			char label[16];
 			snprintf(label, sizeof(label), "%d",
-				(int)(beat / song.beatsPerBar) + 1);
+				beat / perBar + 1);
 			ui_text(fDraw, BPoint(x + 3, 12), label, ui_dim(), 10);
 		}
 	}
@@ -686,6 +731,9 @@ ArrangeView::PaintArrange()
 			ui_rgb(40, 70, 100));
 	}
 
+	// Rows scroll under the ruler, so nothing on a row may paint over it.
+	fDraw->PushState();
+	fDraw->ClipToRect(BRect(0, laneTop, bounds.Width(), laneBottom));
 	for (size_t i = 0; i < song.clips.size(); i++)
 		DrawClip(song.clips[i], (int)i);
 
@@ -715,6 +763,7 @@ ArrangeView::PaintArrange()
 		fDraw->StrokeRect(ghost);
 		fDraw->SetPenSize(1);
 	}
+	fDraw->PopState();
 
 	if (song.showMarkers) {
 		for (size_t i = 0; i < song.marks.size(); i++) {
@@ -760,6 +809,11 @@ ArrangeView::PaintArrange()
 		thumbX = (fStudio->ScrollX() / maxScroll) * travel;
 	ui_fill(fDraw, BRect(thumbX, bar.top + 2, thumbX + thumb, bar.bottom - 2),
 		ui_rgb(90, 90, 100));
+	BRect barY = ScrollbarY();
+	if (barY.IsValid()) {
+		ui_fill(fDraw, barY, ui_rgb(18, 18, 20));
+		ui_fill(fDraw, ThumbY(), ui_rgb(90, 90, 100));
+	}
 }
 
 static void
@@ -803,6 +857,15 @@ ArrangeView::MouseDown(BPoint where)
 		SetMouseEventMask(B_POINTER_EVENTS);
 		drag.kind = kDragArrangeScroll;
 		drag.grab = fStudio->ScrollX();
+		drag.origin = ConvertToScreen(where);
+		drag.moved = true;
+		return;
+	}
+
+	if (ScrollbarY().Contains(where)) {
+		SetMouseEventMask(B_POINTER_EVENTS);
+		drag.kind = kDragArrangeScrollY;
+		drag.grab = song.scrollY;
 		drag.origin = ConvertToScreen(where);
 		drag.moved = true;
 		return;
@@ -1142,6 +1205,14 @@ ArrangeView::MouseMoved(BPoint where, uint32 transit, const BMessage* message)
 		return;
 	}
 
+	if (drag.kind == kDragArrangeScrollY) {
+		float travel = ScrollbarY().Height() - ThumbY().Height();
+		if (travel > 1)
+			fStudio->SetScrollY(drag.grab
+				+ (screen.y - drag.origin.y) * (MaxScrollY() / travel));
+		return;
+	}
+
 	if (drag.kind == kDragRange) {
 		Song& song = fStudio->GetSong();
 		song.rangeEnd = song.Snap(XToBeat(where.x));
@@ -1218,6 +1289,28 @@ ArrangeView::MouseUp(BPoint where)
 		open.AddInt32("track", openTrack);
 		Window()->PostMessage(&open);
 	}
+}
+
+void
+ArrangeView::MessageReceived(BMessage* message)
+{
+	if (message->what == B_MOUSE_WHEEL_CHANGED) {
+		float dx = 0;
+		float dy = 0;
+		message->FindFloat("be:wheel_delta_x", &dx);
+		message->FindFloat("be:wheel_delta_y", &dy);
+		// Shift turns the wheel sideways, along the song.
+		if ((modifiers() & B_SHIFT_KEY) != 0 && dx == 0.f) {
+			dx = dy;
+			dy = 0;
+		}
+		if (dx != 0.f)
+			fStudio->SetScrollX(fStudio->ScrollX() + dx * 60.f);
+		if (dy != 0.f)
+			fStudio->SetScrollY(fStudio->GetSong().scrollY + dy * 36.f);
+		return;
+	}
+	BView::MessageReceived(message);
 }
 
 void

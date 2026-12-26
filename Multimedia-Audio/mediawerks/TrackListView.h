@@ -22,6 +22,7 @@ public:
 
 	virtual	void				Draw(BRect updateRect);
 	virtual	void				MouseDown(BPoint where);
+	virtual	void				MessageReceived(BMessage* message);
 
 			BRect				ButtonRect(int track, int which) const;
 			int					IndexAt(BPoint where) const;
