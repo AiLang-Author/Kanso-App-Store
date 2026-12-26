@@ -252,10 +252,14 @@ if(TARGET Kasen)
 		set_target_properties(kanso_bin_Kasen PROPERTIES
 			INSTALL_RPATH "\$ORIGIN/../lib/kanso/apps")
 	endif()
+	get_filename_component(kasen_tools "${CMAKE_READELF}" DIRECTORY)
+	find_program(KASEN_PATCHELF patchelf HINTS "${kasen_tools}" REQUIRED
+		NO_CMAKE_FIND_ROOT_PATH)
 	set(KASEN_BUNDLE_DIR "${CMAKE_CURRENT_BINARY_DIR}/bundle")
 	execute_process(
 		COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/pack-libs.py"
 			"${KASEN_LIBS_PREFIX}" "${KASEN_BUNDLE_DIR}" "${CMAKE_READELF}"
+			"${KASEN_PATCHELF}"
 		RESULT_VARIABLE KASEN_BUNDLE_RC
 		ERROR_VARIABLE KASEN_BUNDLE_ERR)
 	if(NOT KASEN_BUNDLE_RC EQUAL 0)
