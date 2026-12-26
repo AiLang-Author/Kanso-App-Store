@@ -17,7 +17,7 @@ ARCHITECTURES="all"
 SECONDARY_ARCHITECTURES="!x86"
 
 PROVIDES="
-	TrackRunner = $portVersion
+	trackrunner = $portVersion
 	app:TrackRunner
 	"
 REQUIRES="

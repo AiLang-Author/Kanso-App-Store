@@ -475,15 +475,7 @@ ThemeManager::LoadThemes()
 {
 	FENTRY;
 	directory_which dirs[] = {
-#ifdef __HAIKU__
-		/* find system settings dir */
-		B_SYSTEM_DATA_DIRECTORY,
-		B_SYSTEM_NONPACKAGED_DATA_DIRECTORY,
-		/* find user data / settings dir */
-		B_USER_DATA_DIRECTORY,
-#else
 		B_BEOS_ETC_DIRECTORY,
-#endif
 		B_USER_SETTINGS_DIRECTORY
 	};
 	int dircount = sizeof(dirs) / sizeof(dirs[0]);

@@ -10,7 +10,7 @@ fi
 
 . test-env.sh
 
-export LD_PRELOAD=/home/carl/src/libfakejack/libjack.so
+export LD_PRELOAD="${LIBFAKEJACK:-libfakejack/libjack.so}"
 # session='32tracks'
 
 p=$1

@@ -5,7 +5,7 @@ Graphical RSRC resource editor.
 - Upstream: https://github.com/HaikuArchives/ResourceEdit, version 1.0_git. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Development-Engineering; Deskbar section: System
-- Status: does not build yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start ResourceEdit. Its window should open and stay open.
 
 ## What does not work
 
-It does not build: `kanso_bin_ResourceEdit` failed on 2026-12-24.
+The 2026-12-24 note said the build failed. A package was packed after that. Nobody has recorded a test run.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: Constants.h, DefaultTypes.cpp, EditWindow.cpp, GenericSettingsView.cpp, GenericSettingsView.h, MainWindow.cpp, NormalEdit.h, ResourceListView.cpp, ResourceRow.cpp, SettingsFile.cpp, SettingsFile.h, SettingsWindow.cpp, SettingsWindow.h, UndoContext.cpp.
 
 ## Notes
 

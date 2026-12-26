@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+: "${KANSO_BUILD_TMP:=$(mktemp -d)}"
 # verify.sh — one-shot build verification across both Assistant trees.
 #
 # Usage:
@@ -84,7 +85,7 @@ if [[ $DO_BUILD -eq 1 ]]; then
             bad "build $(label "$t"): build.sh missing"
             continue
         fi
-        logf="/tmp/verify_build_$(label "$t").log"
+        logf="${KANSO_BUILD_TMP}/verify_build_$(label "$t").log"
         if (cd "$t" && ./build.sh "${BUILD_FLAGS[@]}") >"$logf" 2>&1; then
             ok "build $(label "$t")"
         else

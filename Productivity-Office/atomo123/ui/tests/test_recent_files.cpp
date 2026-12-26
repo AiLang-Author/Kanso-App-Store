@@ -91,9 +91,9 @@ int main()
 
 	gPrefs = new CPreferences("test_recent_files_prefs");
 
-	const char* path1 = "/tmp/test_recent_1.ascd";
-	const char* path2 = "/tmp/test_recent_2.ascd";
-	const char* path3 = "/tmp/test_recent_3.ascd";
+	const char* path1 = "tests/test_recent_1.ascd";
+	const char* path2 = "tests/test_recent_2.ascd";
+	const char* path3 = "tests/test_recent_3.ascd";
 	WriteTestFile(path1, "Uno");
 	WriteTestFile(path2, "Due");
 	WriteTestFile(path3, "Tre");
@@ -135,9 +135,9 @@ int main()
 	// Cinque file distinti in piu' (oltre ai due gia' in elenco):
 	// l'elenco resta troncato a 5, il piu' vecchio esce.
 	const char* extra[5] = {
-		"/tmp/test_recent_x1.ascd", "/tmp/test_recent_x2.ascd",
-		"/tmp/test_recent_x3.ascd", "/tmp/test_recent_x4.ascd",
-		"/tmp/test_recent_x5.ascd"
+		"tests/test_recent_x1.ascd", "tests/test_recent_x2.ascd",
+		"tests/test_recent_x3.ascd", "tests/test_recent_x4.ascd",
+		"tests/test_recent_x5.ascd"
 	};
 	for (int i = 0; i < 5; i++)
 	{

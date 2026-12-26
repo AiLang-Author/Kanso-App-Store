@@ -5,7 +5,7 @@ RSS and ATOM feeds reader.
 - Upstream: https://pulkomandy/projects/fRiSS, version 0.9.0. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Internet-Networking; Deskbar section: Internet & Networking
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start friss. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: fr_app.cpp, fr_fstringitem.cpp, fr_ftextview.cpp, fr_pref.cpp, fr_view.cpp, fr_view.h, parse_atom.cpp, parse_ics.cpp, parse_rss.cpp, xmlnode.cpp.
 
 ## Notes
 

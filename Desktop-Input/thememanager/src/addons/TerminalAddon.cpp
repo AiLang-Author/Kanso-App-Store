@@ -281,11 +281,7 @@ TerminalThemesAddon::ApplyTheme(BMessage &theme, uint32 flags)
 status_t
 TerminalThemesAddon::MakeTheme(BMessage &theme, uint32 flags)
 {
-#ifdef __HAIKU__
-	return MakeThemeHaiku(theme, flags);
-#else
 	return MakeThemeR5(theme, flags);
-#endif
 }
 
 
@@ -661,12 +657,7 @@ TerminalThemesAddon::LoadHaikuTerminalSettings(BMessage &into)
 	
 	if (find_directory(B_USER_SETTINGS_DIRECTORY, &pTermPref) < B_OK)
 		return EINVAL;
-#ifdef __HAIKU__
-	pTermPref.Append("Terminal");
-	pTermPref.Append("Default");
-#else
 	pTermPref.Append("HaikuTerminal_settings");
-#endif
 	// cf PrefHandler.cpp
 	file = fopen(pTermPref.Path(), "r");
 	if (file == NULL)
@@ -698,12 +689,7 @@ TerminalThemesAddon::SaveHaikuTerminalSettings(BMessage &from)
 	
 	if (find_directory(B_USER_SETTINGS_DIRECTORY, &pTermPref) < B_OK)
 		return EINVAL;
-#ifdef __HAIKU__
-	pTermPref.Append("Terminal");
-	pTermPref.Append("Default");
-#else
 	pTermPref.Append("HaikuTerminal_settings");
-#endif
 
 	BFile file(pTermPref.Path(), B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
 	BString buffer;

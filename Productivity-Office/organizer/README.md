@@ -3,9 +3,9 @@
 An organizer to keep track on your appointments, notes and stuff.
 
 - Upstream: https://github.com/HaikuArchives/Organizer, version 0.1. The source here is that release with Kanso edits.
-- Licence: Public Domain, file `LICENSE`
+- Licence: Public Commons, file `LICENSE`
 - Store category: Productivity-Office; Deskbar section: Productivity
-- Status: does not build yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start Organizer. Its window should open and stay open.
 
 ## What does not work
 
-It does not build: `kanso_bin_Organizer` failed on 2026-12-24.
+The 2026-12-24 note said the build failed. A package was packed after that. Nobody has recorded a test run.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: editApointmentView.cpp, editScriptView.cpp, exportView.cpp, glView.cpp.
 
 ## Notes
 

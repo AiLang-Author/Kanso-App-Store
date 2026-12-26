@@ -73,7 +73,7 @@ int main()
 		catch (CErr&) { }
 	}
 
-	const char* path = "/tmp/test_recalc_dirty_cells.ascd";
+	const char* path = "tests/test_recalc_dirty_cells.ascd";
 
 	// Foglio "Dati": centinaia di celle puramente letterali (il caso
 	// reale che rende utile l'ottimizzazione -- un elenco di dati senza

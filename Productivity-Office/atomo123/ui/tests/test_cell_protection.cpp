@@ -284,13 +284,13 @@ int main()
 	// BAlert bloccante ("Le modifiche non salvate andranno perse") --
 	// stesso motivo del ramo NEGATO della guardia sopra, mai invocato
 	// davvero in un test headless.
-	WriteProtectedFixtureXlsx("/tmp/test_protection_fixture.xlsx");
+	WriteProtectedFixtureXlsx("tests/test_protection_fixture.xlsx");
 
 	MainWindow* win2 = new MainWindow();
 	win2->Show();
 	win2->Lock();
 
-	BEntry entry("/tmp/test_protection_fixture.xlsx");
+	BEntry entry("tests/test_protection_fixture.xlsx");
 	entry_ref ref;
 	entry.GetRef(&ref);
 	win2->OpenFile(ref);
@@ -307,7 +307,7 @@ int main()
 	SaveViaRealMessage(win2, "/tmp", "test_protection_roundtrip.xlsx");
 	win2->Unlock();
 
-	Check(FileContains("/tmp/test_protection_roundtrip.xlsx", "sheetProtection"),
+	Check(FileContains("tests/test_protection_roundtrip.xlsx", "sheetProtection"),
 		"risalvando come .xlsx, <sheetProtection/> e' ancora presente");
 	// NON basta cercare "protection locked=\"0\"" da solo: xl/styles.xml
 	// scritto da WriteXLSX contiene SEMPRE quella stringa nella seconda
@@ -316,7 +316,7 @@ int main()
 	// dimostrerebbe nulla. "B1 s=\"1\"" invece compare SOLO se WriteXLSX
 	// ha davvero riconosciuto B1 come sbloccata e le ha assegnato quella
 	// voce di stile.
-	Check(FileContains("/tmp/test_protection_roundtrip.xlsx", "r=\"B1\" s=\"1\""),
+	Check(FileContains("tests/test_protection_roundtrip.xlsx", "r=\"B1\" s=\"1\""),
 		"risalvando come .xlsx, B1 referenzia davvero la voce di stile sbloccata (s=\"1\")");
 
 	// 6) Password VERA (Path to full Excel parity): proteggere con una

@@ -2,6 +2,7 @@ From 1961fc86eb83ba59e95c651cffaa39bf6d2c3d9a Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?J=C3=A9r=C3=B4me=20Duval?= <jerome.duval@gmail.com>
 Date: Wed, 22 Oct 2025 21:42:17 +0200
 Subject: fix build on newer gcc
+Why: newer GCC rejects the Jam rules WonderBrush 2.1.2 shipped, so the build rules are adjusted.
 
 
 diff --git a/build/BuildServiceRules b/build/BuildServiceRules

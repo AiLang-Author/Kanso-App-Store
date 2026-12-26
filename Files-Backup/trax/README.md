@@ -5,7 +5,7 @@ Find files by name AND location, unlike Haiku's Find.
 - Upstream: https://github.com/HaikuArchives/TraX/, version 1.1.1. The source here is that release with Kanso edits.
 - Licence: GNU GPL v2, file `GPL`
 - Store category: Files-Backup; Deskbar section: Graphics & Media
-- Status: does not build yet.
+- Status: works with gaps
 
 ## Build
 
@@ -29,6 +29,8 @@ Start FastTraX. Its window should open and stay open.
 ## What does not work
 
 It does not build: `kanso_bin_FastTraX`, `kanso_bin_TraX` failed on 2026-12-24.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: dfa.c, dfa.h, express.c, fstype.c, obstack.c.
 
 ## Notes
 

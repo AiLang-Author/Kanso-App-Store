@@ -52,8 +52,9 @@ These are store packages of kind `app`. A GPL package ships its source tarball b
 ## Native applications
 
 The source of each is in its own folder, with Kanso edits. The licence is the
-one its README names. An app whose licence nobody has established is not listed
-here, and can't be published until it is.
+one its README names. "Public Commons" marks an app whose
+author published it with no licence. It is not a public-domain dedication: the
+author can claim the work at any time, and that claim controls.
 
 | Port | Version | License |
 |---|---|---|
@@ -62,11 +63,11 @@ here, and can't be published until it is.
 | a_book | 1.1 | MIT. The text is `Productivity-Office/a_book/LICENSE`. https://github.com/HaikuArchives/A-Book |
 | aesaddon | 0.3.1 | MIT. The text is `Files-Backup/aesaddon/LICENSE`. https://github.com/HaikuArchives/AESAddOn |
 | alivejournal | 1.61 | GNU GPL v2. The text is `Internet-Networking/alivejournal/LICENSE`. https://github.com/grahams/alivejournal |
-| amc | 1.14.0 | Public Domain. The text is `Multimedia-Audio/amc/LICENSE`. https://github.com/HaikuArchives/AMC |
+| amc | 1.14.0 | Public Commons. The text is `Multimedia-Audio/amc/LICENSE`. https://github.com/HaikuArchives/AMC |
 | app2png | 1.0.0 | MIT. The text is `Development-Engineering/app2png/LICENSE`. https://github.com/HaikuArchives/app2png |
 | attrify | 1.0.2 | BSD (3-clause). The text is `Files-Backup/attrify/LICENSE`. https://github.com/DigitalBox98/Attrify |
 | auralillusion | 4.0 | BSD style, with an acknowledgment in the documentation. The text is `Multimedia-Audio/auralillusion/licenses/AuralIllusion`. http://www.blachford.info/blachtech/ai4.html |
-| babybe | 2.2~git | Public Domain. The text is `Games/babybe/LICENSE`. https://github.com/HaikuArchives/BabyBe |
+| babybe | 2.2~git | Public Commons. The text is `Games/babybe/LICENSE`. https://github.com/HaikuArchives/BabyBe |
 | backup | 0.0.1 | MIT. The text is `Files-Backup/backup/LICENSE`. https://codeberg.org/kallisti5/haiku-backup |
 | bafx | 0.2.3 | MIT. The text is `Files-Backup/bafx/LICENSE`. https://github.com/marbocub/BAfx |
 | bamkeys | 1.0.0 | MIT. The text is `Desktop-Input/bamkeys/LICENSE`. https://github.com/bvarner/bamkeys |
@@ -74,12 +75,13 @@ here, and can't be published until it is.
 | bdhcalc | 1.1 | Zlib. The text is `Productivity-Office/bdhcalc/LICENSE.txt`. https://github.com/HaikuArchives/BDH-Calc |
 | bdirectconnect | 0.5.0~git | BSD (3-clause). The text is `Internet-Networking/bdirectconnect/LICENSE`. https://github.com/HaikuArchives/BeDC |
 | bebattle | 1.0.0 | MIT. The text is `Games/bebattle/LICENSE`. https://github.com/HaikuArchives/BeBattle/ |
-| bebuilder | 0.5.2~git | Public Domain. The text is `Development-Engineering/bebuilder/LICENSE`. https://github.com/HaikuArchives/BeBuilder |
+| bebuilder | 0.5.2~git | Be Sample Code License. The text is `Development-Engineering/bebuilder/LICENSE`. https://github.com/HaikuArchives/BeBuilder |
 | becheckers | 1.0.1 | MIT. The text is `Games/becheckers/LICENSE`. https://github.com/HaikuArchives/BeCheckers |
-| befar | 4.2_beta | Public Domain. The text is `Files-Backup/befar/LICENSE`. https://github.com/HaikuArchives/BeFar |
+| befar | 4.2_beta | Public Commons. FtpPanel is Be sample code. The text is `Files-Backup/befar/LICENSE`. https://github.com/HaikuArchives/BeFar |
 | bemines | 1.2.1 | MIT. The text is `Games/bemines/LICENSE`. https://github.com/HaikuArchives/BeMines |
 | benettris | 0.2 | GNU GPL v2. The text is `Games/benettris/LICENSE`. https://github.com/HaikuArchives/BeNetTris |
 | beostilink | 0~git | GNU GPL v2. The text is `System-Utilities/beostilink/LICENSE.rtf`. https://github.com/HaikuArchives/BeOSTiLink |
+| beshare | 3.04 | Public Commons for the BeShare sources, file `Internet-Networking/beshare/LICENSE`. MUSCLE is BSD, file `muscle/LICENSE`. Santa keeps `santa/LICENSE.md`. http://web.ncf.ca/au829/BeOS/BeShare_3.04.zip |
 | bespider | 0.1.1 | MIT. The text is `Games/bespider/COPYING`. https://github.com/HaikuArchives/BeSpider/ |
 | betex | 20220223 | MIT. The text is `Productivity-Office/betex/LICENSE`. https://github.com/HaikuArchives/BeTeX |
 | bevexed | 20141224 | MIT. The text is `Games/bevexed/LICENSE`. https://github.com/HaikuArchives/BeVexed |
@@ -92,7 +94,7 @@ here, and can't be published until it is.
 | catkeyseditor | 0.1.2 | MIT. The text is `Development-Engineering/catkeyseditor/LICENSE`. https://github.com/puckipedia/BeLocalized |
 | cdplayer | 1.0 | Be Sample Code License. The text is `Multimedia-Audio/cdplayer/LICENSE`. https://github.com/HaikuArchives/CDPlayer |
 | colors | 2.3 | MIT. The text is `Graphics-Design/colors/LICENSE`. https://github.com/jscipione/Colors |
-| commandtimer | 0.3.1 | Public Domain. The text is `System-Utilities/commandtimer/LICENSE`. https://github.com/HaikuArchives/CommandTimer |
+| commandtimer | 0.3.1 | MIT. The text is `System-Utilities/commandtimer/LICENSE`. https://github.com/HaikuArchives/CommandTimer |
 | connect4 | 1.0.0 | GNU GPL v2. The text is `Games/connect4/LICENSE`. https://github.com/HaikuArchives/Connect4 |
 | conway | 0.9 | GNU GPL v2. The text is `Games/conway/COPYING`. https://github.com/HaikuArchives/Conway |
 | copynametoclipboard | 1.0.1 | MIT. The text is `Files-Backup/copynametoclipboard/LICENSE`. https://github.com/HaikuArchives/CopyNameToClipboard |
@@ -105,7 +107,7 @@ here, and can't be published until it is.
 | filwip | 2.0.0 | Somebody Public License: modified versions must say so; commercial bundling needs the author. The text is `Files-Backup/filwip/licenses/SPL`. https://github.com/HaikuArchives/FilWip |
 | finance | 1.0.0 | GNU GPL v2. The text is `Productivity-Office/finance/LICENSE`. https://github.com/HaikuArchives/Finance |
 | flyingtroll | 0.0.1~git | MIT. The text is `Development-Engineering/flyingtroll/LICENSE`. https://github.com/HaikuArchives/FlyingTroll |
-| foldershaper | 1.0 | Public Domain. The text is `Files-Backup/foldershaper/LICENSE`. https://github.com/HaikuArchives/FolderShaper |
+| foldershaper | 1.0 | Public Commons. The text is `Files-Backup/foldershaper/LICENSE`. https://github.com/HaikuArchives/FolderShaper |
 | fontboy | 0.9.8 | Artistic. The text is `Graphics-Design/fontboy/LICENSE`. https://github.com/HaikuArchives/FontBoy |
 | fortuna | 1.0.0 | MIT. The text is `Games/fortuna/LICENSE`. http://darkwyrm.beemulated.net/apps/fortuna.htm |
 | freerdp | 2.11.7 | Apache v2. The text is `Unfinished/freerdp/LICENSE`. https://freerdp.com |
@@ -124,6 +126,7 @@ here, and can't be published until it is.
 | imagetoicon | 1.0 | GNU GPL v2. The text is `Graphics-Design/imagetoicon/License.rst`. https://github.com/augiedoggie/ImageToIcon |
 | jammin | 0.1.0 | MIT. The text is `Development-Engineering/jammin/LICENSE`. https://github.com/HaikuArchives/JamMin |
 | joystickutilizer | 2.0.1 | MIT. The text is `Desktop-Input/joystickutilizer/LICENSE`. https://github.com/HaikuArchives/JoystickUtilizer |
+| kasen | 1.0.0 | MIT. The text is `Multimedia-Audio/kasen/LICENSE`. https://github.com/rations/kasen |
 | keycursor | 1.2 | Be Sample Code License. The text is `Desktop-Input/keycursor/LICENSE`. https://github.com/HaikuArchives/KeyCursor |
 | lightsoff | 1.1 | MIT. The text is `Games/lightsoff/LICENSE`. https://github.com/HaikuArchives/$APP |
 | mailhound | 160.0 | MPL v2, the text comes with the upstream source. https://www.thunderbird.net |
@@ -140,11 +143,11 @@ here, and can't be published until it is.
 | nightandday | 0.1.2 | GNU GPL v2. The text is `Desktop-Input/nightandday/License`. https://github.com/HaikuArchives/NightAndDay |
 | niue | 20140701 | Non-commercial use and redistribution only. The text is `Development-Engineering/niue/licenses/Niue`. https://github.com/HaikuArchives/Niue |
 | openoriginpackage | 1.1.3 | MIT. The text is `Files-Backup/openoriginpackage/LICENSE`. https://github.com/humdingerb/OpenOriginPackage |
-| organizer | 0.1 | Public Domain. The text is `Productivity-Office/organizer/LICENSE`. https://github.com/HaikuArchives/Organizer |
+| organizer | 0.1 | Public Commons. Some files under `lib/` keep the Be Sample Code License or the Open Tracker license. The text is `Productivity-Office/organizer/LICENSE`. https://github.com/HaikuArchives/Organizer |
 | pecorename | 2.1.2 | MIT. The text is `Files-Backup/pecorename/LICENSE`. https://github.com/HaikuArchives/PecoRename |
 | peek | 20140206 | BSD (3-clause). The text is `Graphics-Design/peek/license`. https://github.com/HaikuArchives/Peek |
 | peggy | 0.7.5 | MIT. The text is `Games/peggy/LICENSE`. https://codeberg.org/andimachovec/Peggy |
-| phantomlimb | 1 | Public Domain. The text is `Multimedia-Audio/phantomlimb/LICENSE`. https://github.com/HaikuArchives/PhantomLimb |
+| phantomlimb | 1 | Public Commons. The text is `Multimedia-Audio/phantomlimb/LICENSE`. https://github.com/HaikuArchives/PhantomLimb |
 | ponpokodiff | 0.5.2 | MIT. The text is `Development-Engineering/ponpokodiff/LICENSE`. https://github.com/HaikuArchives/PonpokoDiff |
 | qemu | 8.2.2 | GNU GPL v2, the text comes with the upstream source. https://www.qemu.org/ |
 | quicklaunch | 1.9 | MIT. The text is `Desktop-Input/quicklaunch/LICENSE`. https://codeberg.org/humdinger/quicklaunch |
@@ -152,6 +155,7 @@ here, and can't be published until it is.
 | rawaes | 1.1 | Free to distribute, only with its source. The text is `Files-Backup/rawaes/licenses/Rawaes`. https://github.com/bbjimmy/rawaes |
 | rename | 3.9.0 | Public Domain. The text is `Files-Backup/rename/License`. https://github.com/bbjimmy/ReName_for_HAIKU |
 | resourceedit | 1.0_git | MIT. The text is `Development-Engineering/resourceedit/LICENSE`. https://github.com/HaikuArchives/ResourceEdit |
+| resourcer | 3.0 | BSD (3-clause). The text is `Development-Engineering/resourcer/LICENSE`. https://github.com/HaikuArchives/Resourcer |
 | rktuner | 0.5.0 | MIT. The text is `Multimedia-Audio/rktuner/LICENSE`. https://github.com/rations/rktuner |
 | romannumbers | 1.0~git | MIT. The text is `Productivity-Office/romannumbers/LICENSE`. https://github.com/cnelmortimer/RomanNumbers |
 | runprogram | 1.0rc1 | MIT. The text is `System-Utilities/runprogram/LICENSE`. https://github.com/HaikuArchives/RunProgram/ |
@@ -181,13 +185,14 @@ here, and can't be published until it is.
 | transplus | 0.6 | GNU GPL v2. The text is `Unfinished/transplus/LICENSE`. https://github.com/HaikuArchives/TransPlus |
 | trax | 1.1.1 | GNU GPL v2. The text is `Files-Backup/trax/GPL`. https://github.com/HaikuArchives/TraX/ |
 | universalscroller | 4.0.1~20171227 | GNU GPL v2. The text is `Desktop-Input/universalscroller/LICENSE.txt`. https://github.com/HaikuArchives/UniversalScroller |
-| virtualbelive | 20140718 | Public Domain. The text is `Multimedia-Audio/virtualbelive/LICENSE`. https://github.com/HaikuArchives/VirtualBeLive |
+| virtualbelive | 20140718 | Public Commons. Two interface files are Be sample code. The text is `Multimedia-Audio/virtualbelive/LICENSE`. https://github.com/HaikuArchives/VirtualBeLive |
 | vision | 0.10.6 | MPL v1.1. The text is `Internet-Networking/vision/LICENSE`. https://github.com/HaikuArchives/Vision/ |
 | vncviewer | 3.3.1r6 | GNU GPL v2. The text is `Internet-Networking/vncviewer/LICENCE.TXT`. https://github.com/HaikuArchives/VNCViewer |
 | vwget | 20141229 | GNU GPL v2. The text is `Internet-Networking/vwget/COPYING`. https://github.com/HaikuArchives/VWGet |
 | wakeup | 1.0 | MIT. The text is `Productivity-Office/wakeup/LICENSE`. https://github.com/HaikuArchives/WakeUp |
 | weather | 1.2 | MIT. The text is `Internet-Networking/weather/LICENSE`. https://github.com/HaikuArchives/Weather |
 | wine | 11.8 | LGPL v2.1 or later, the text comes with the upstream source. https://www.winehq.org |
+| wonderbrush | 2.1.2 | MIT. The text is `Graphics-Design/wonderbrush/LICENSE`. https://github.com/stippi/WonderBrush-v2 |
 | wordclock | 0.1.1 | MIT. The text is `Productivity-Office/wordclock/LICENSE`. https://github.com/Janus2/WordClock |
 | zookeeper | 2.1.1 | Public Domain. The text is `Development-Engineering/zookeeper/License`. https://github.com/HaikuArchives/ZooKeeper |
 

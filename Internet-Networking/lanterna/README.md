@@ -7,15 +7,17 @@ Results are stored on BFS attributes so they survive across runs; a
 periodic auto-scan keeps the inventory live, and BNotifications fire when
 a new device joins or a known one drops off the LAN.
 
-<p align="center">
-  <img src="img/screenshot01.jpg" alt="Main window" width="640" /><br/>
-  <em>Main window — slate HeaderView with state dot on top, device table
-  with per-column live filters, coloured action rows for SSH / HTTP /
-  SMB, and the live scan status in the bottom bar.</em>
-</p>
+![Main window](img/screenshot01.jpg)
+
+Main window: slate header, device table, and the live scan status.
 
 If LANterna saves you time, consider supporting development: [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-atomozero-yellow?logo=buymeacoffee)](https://buymeacoffee.com/atomozero)
 
+
+- Upstream: https://github.com/atomozero/LANterna, version 1.0.0
+- Licence: MIT, file `LICENSE`
+- Store category: Internet-Networking; Deskbar section: Internet
+- Status: works with gaps
 
 ## Features
 
@@ -276,3 +278,19 @@ docs/          Design notes for the L0 discovery layer and the
 ## Support
 
 If you find this project useful, you can buy me a coffee: [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-atomozero-yellow?logo=buymeacoffee)](https://buymeacoffee.com/atomozero)
+
+## Dependencies
+
+`kanso_base >= 2026.4`.
+
+## Test
+
+Start LANterna on a network with another host. The scan list should gain a row.
+
+## What does not work
+
+A test run has not been recorded.
+
+## Notes
+
+The description below is the upstream readme.

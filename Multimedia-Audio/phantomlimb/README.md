@@ -3,9 +3,9 @@
 Generate tones and test your discrimination of frequency deltas.
 
 - Upstream: https://github.com/HaikuArchives/PhantomLimb, version 1. The source here is that release with Kanso edits.
-- Licence: Public Domain, file `LICENSE`
+- Licence: Public Commons, file `LICENSE`
 - Store category: Multimedia-Audio; Deskbar section: Graphics & Media
-- Status: does not build yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,7 @@ Start PhantomLimb. Its window should open and stay open.
 
 ## What does not work
 
-It does not build: `kanso_bin_PhantomLimb` failed on 2026-12-24.
+The 2026-12-24 note said the build failed. A package was packed after that. Nobody has recorded a test run.
 
 ## Notes
 

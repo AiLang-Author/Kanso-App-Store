@@ -55,7 +55,7 @@ for f in "$GUI" "$SERVER" "$CLI"; do
 done
 
 # Stage the package tree.
-STAGE=$(mktemp -d /tmp/sotoportego-pkg.XXXXXX)
+STAGE=$(mktemp -d -t sotoportego-pkg.XXXXXX)
 trap 'rm -rf "$STAGE"' EXIT
 
 mkdir -p "$STAGE/apps/Sotoportego"

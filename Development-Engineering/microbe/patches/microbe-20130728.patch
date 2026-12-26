@@ -1,3 +1,6 @@
+What: build Microbe's main view with the current text view constructor.
+Why: the constructor in the 2013 source does not match the Kanso Interface Kit.
+
 diff --git a/MainView.cpp b/MainView.cpp
 index 098027d..dc122bf 100644
 --- a/MainView.cpp

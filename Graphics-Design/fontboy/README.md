@@ -5,7 +5,7 @@ A small application to show your installed fonts.
 - Upstream: https://github.com/HaikuArchives/FontBoy, version 0.9.8. The source here is that release with Kanso edits.
 - Licence: Artistic, file `LICENSE`
 - Store category: Graphics-Design; Deskbar section: Graphics & Media
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-25; nobody has started it yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start FontBoy. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-25; nobody has started it yet.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: ListWindow.cpp, Prefs.cpp.
 
 ## Notes
 

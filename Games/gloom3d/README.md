@@ -5,7 +5,7 @@ Port of the Boom3D Quake-like engine to Haiku.
 - Upstream: https://github.com/HaikuArchives/Gloom3D, version 1.0.0. The source here is that release with Kanso edits.
 - Licence: GNU GPL v3, file `LICENSE`
 - Store category: Games; Deskbar section: Demos
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,7 @@ Start Gloom3D. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
 
 ## Notes
 

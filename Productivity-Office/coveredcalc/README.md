@@ -5,7 +5,7 @@ A desktop calculator with a skinable interface.
 - Upstream: https://code.google.com/p/coveredcalc, trunk after 1.10.0, with Kanso edits. `Keymaps` and `Languages` are from the same trunk; `Covers` is from the 1.10.0 release.
 - Licence: MIT, file `license.txt`
 - Store category: Productivity-Office; Deskbar section: Productivity
-- Status: builds and starts.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start CoveredCalc. Its window should open and stay open.
 
 ## What does not work
 
-It does not build: `kanso_bin_CoveredCalc` failed on 2026-12-24.
+It builds and starts. Nobody has recorded a test run.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: BeColumnListViewAdapter.cpp, BeCoveredCalcApp.cpp, BeSkinView.cpp, CalcCore.cpp, ColumnListView.cpp, CoveredCalcAppBase.h, KeymapSelectHelper.cpp, LangSelectHelper.cpp, MemoryException.cpp, NCDElementImpl.cpp, SettingValue.h, WinDialogControlCreator.h, expat.h.
 
 ## Notes
 

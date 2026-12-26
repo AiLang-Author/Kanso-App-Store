@@ -43,16 +43,10 @@
 #include "Functions.h"
 #include "Formatter.h"
 #include "Utils.h"
-#if __BEOS__ || __HAIKU__
 #include "utf-support.h"
 #include <cstdio>
 #include <cstring>
 #include <cctype>
-#else
-#	define mstrlen strlen
-#	define mstrcpy strncpy
-#	define moffset(s,i)	((s) + i)
-#endif
 
 void ASCFunction(Value *stack, int argCnt, CContainer *cells)
 {

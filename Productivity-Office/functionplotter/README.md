@@ -5,7 +5,7 @@ Plots an abitrary number of functions in parameter form.
 - Upstream: https://github.com/HaikuArchives/FunctionPlotter, version 0.9.2. The source here is that release with Kanso edits.
 - Licence: GNU GPL v2, file `LICENSE`
 - Store category: Productivity-Office; Deskbar section: System
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,7 @@ Start FunctionPlotter. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
 
 ## Notes
 

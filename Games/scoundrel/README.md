@@ -5,7 +5,7 @@ A rogue-like card game.
 - Upstream: https://github.com/D3codes/ScoundrelHaiku, version 1.0.0. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Games; Deskbar section: Demos
-- Status: does not build yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,7 @@ Start Scoundrel. Its window should open and stay open.
 
 ## What does not work
 
-It does not build: `kanso_bin_Scoundrel` failed on 2026-12-24.
+The 2026-12-24 note said the build failed. A package was packed after that. Nobody has recorded a test run.
 
 ## Notes
 

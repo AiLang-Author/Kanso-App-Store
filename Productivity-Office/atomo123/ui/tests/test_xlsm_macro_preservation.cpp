@@ -134,13 +134,13 @@ int main()
 {
 	BApplication app("application/x-vnd.Atomo-TestXlsmMacroPreservation");
 
-	WriteFixtureXlsm("/tmp/test_xlsm_fixture.xlsm");
+	WriteFixtureXlsm("tests/test_xlsm_fixture.xlsm");
 
 	MainWindow* win = new MainWindow();
 	win->Show();
 	win->Lock();
 
-	BEntry entry("/tmp/test_xlsm_fixture.xlsm");
+	BEntry entry("tests/test_xlsm_fixture.xlsm");
 	entry_ref ref;
 	entry.GetRef(&ref);
 	win->OpenFile(ref);
@@ -157,18 +157,18 @@ int main()
 	SaveViaRealMessage(win, "/tmp", "test_xlsm_roundtrip.xlsx");
 	win->Unlock();
 
-	Check(FileContains("/tmp/test_xlsm_roundtrip.xlsm", "xl/vbaProject.bin"),
+	Check(FileContains("tests/test_xlsm_roundtrip.xlsm", "xl/vbaProject.bin"),
 		"risalvando come .xlsm il file contiene ancora xl/vbaProject.bin");
-	Check(FileContains("/tmp/test_xlsm_roundtrip.xlsm", kVbaMarker),
+	Check(FileContains("tests/test_xlsm_roundtrip.xlsm", kVbaMarker),
 		"risalvando come .xlsm i byte del progetto VBA sono identici all'originale");
-	Check(FileContains("/tmp/test_xlsm_roundtrip.xlsm", "macroEnabled"),
+	Check(FileContains("tests/test_xlsm_roundtrip.xlsm", "macroEnabled"),
 		"risalvando come .xlsm il tipo MIME del foglio principale segnala le macro (Excel lo richiede per fidarsene)");
-	Check(FileContains("/tmp/test_xlsm_roundtrip.xlsm", "relationships/vbaProject"),
+	Check(FileContains("tests/test_xlsm_roundtrip.xlsm", "relationships/vbaProject"),
 		"risalvando come .xlsm la relazione verso vbaProject.bin e' presente");
 
-	Check(!FileContains("/tmp/test_xlsm_roundtrip.xlsx", kVbaMarker),
+	Check(!FileContains("tests/test_xlsm_roundtrip.xlsx", kVbaMarker),
 		"risalvando esplicitamente come .xlsx le macro vengono spogliate, come fa Excel stesso");
-	Check(!FileContains("/tmp/test_xlsm_roundtrip.xlsx", "xl/vbaProject.bin"),
+	Check(!FileContains("tests/test_xlsm_roundtrip.xlsx", "xl/vbaProject.bin"),
 		"il file .xlsx non contiene affatto xl/vbaProject.bin");
 
 	printf("\n%s\n", gFailures == 0 ? "TUTTI I TEST SONO PASSATI" : "ALCUNI TEST SONO FALLITI");

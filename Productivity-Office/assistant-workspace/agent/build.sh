@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+: "${KANSO_BUILD_TMP:=$(mktemp -d)}"
 # build.sh — rebuild Assistant and its cc_tools.
 #
 # Usage:
@@ -6,10 +7,10 @@
 #   ./build.sh --no-tools          # rebuild just the main binary (fast iteration)
 #   ./build.sh --tools-only        # rebuild only the cc_*_ipc tools
 #   ./build.sh --quiet             # suppress per-file [ok] output
-#   ./build.sh --no-copy           # build to /tmp only, don't touch project root
+#   ./build.sh --no-copy           # build to ${KANSO_BUILD_TMP} only, don't touch project root
 #
 # Behavior:
-#   - All ailang.x compiles go to /tmp first.
+#   - All ailang.x compiles go to ${KANSO_BUILD_TMP} first.
 #   - Fails fast if any compile fails (the rest are skipped).
 #   - On success, atomically copies all built binaries to project root.
 #   - "Atomic" here means: either every binary updates, or none does.
@@ -64,7 +65,7 @@ export AILANG_LIB_PATH="$AILANG_ROOT/Librarys"
 # Tool list: bare names, expanded both for source and binary
 TOOLS=(read head ls write bash webfetch edit find grep git)
 
-# ---- build phase: everything goes to /tmp first ----------------------------
+# ---- build phase: everything goes to ${KANSO_BUILD_TMP} first ----------------------------
 log() { [[ $QUIET -eq 1 ]] || echo "$@"; }
 
 build_one() {
@@ -72,7 +73,7 @@ build_one() {
     local out="$2"
     local label="$3"
     local cwd="${4:-$ROOT}"
-    local logf="/tmp/build_${label}.log"
+    local logf="${KANSO_BUILD_TMP}/build_${label}.log"
 
     if (cd "$cwd" && $AILANG "$src" "$out") >"$logf" 2>&1; then
         log "  [ok]  $label"
@@ -91,7 +92,7 @@ build_app() {
     local main_src="$2"    # e.g. Applications/ClaudeCode/ClaudeCode.ailang
     local main_bin="$3"    # e.g. ClaudeCode.x
     local tools_dir="$4"   # e.g. Applications/ClaudeCode/cc_tools
-    local tmp_prefix="$5"  # e.g. cc  (produces /tmp/cc_bash_ipc.x)
+    local tmp_prefix="$5"  # e.g. cc  (produces ${KANSO_BUILD_TMP}/cc_bash_ipc.x)
 
     local install_dir="$app_dir"
 
@@ -100,43 +101,43 @@ build_app() {
         local t local_tools=("${TOOLS[@]}")
         for t in "${local_tools[@]}"; do
             build_one "${tools_dir}/cc_${t}_ipc.ailang" \
-                      "/tmp/${tmp_prefix}_cc_${t}_ipc.x" \
+                      "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_${t}_ipc.x" \
                       "${tmp_prefix}_cc_${t}_ipc"
         done
         if [[ -f "${tools_dir}/cc_relmem_ipc.ailang" ]]; then
             build_one "${tools_dir}/cc_relmem_ipc.ailang" \
-                      "/tmp/${tmp_prefix}_cc_relmem_ipc.x" \
+                      "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_relmem_ipc.x" \
                       "${tmp_prefix}_cc_relmem_ipc"
             local_tools+=(relmem)
         fi
         if [[ -f "${tools_dir}/cc_pgmem_ipc.ailang" ]]; then
             build_one "${tools_dir}/cc_pgmem_ipc.ailang" \
-                      "/tmp/${tmp_prefix}_cc_pgmem_ipc.x" \
+                      "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_pgmem_ipc.x" \
                       "${tmp_prefix}_cc_pgmem_ipc"
             local_tools+=(pgmem)
         fi
     if [[ -f "${tools_dir}/cc_agent_ipc.ailang" ]]; then
         build_one "${tools_dir}/cc_agent_ipc.ailang" \
-                  "/tmp/${tmp_prefix}_cc_agent_ipc.x" \
+                  "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_agent_ipc.x" \
                   "${tmp_prefix}_cc_agent_ipc"
         local_tools+=(agent)
     fi
     if [[ -f "${tools_dir}/cc_js_ipc.ailang" ]]; then
         build_one "${tools_dir}/cc_js_ipc.ailang" \
-                  "/tmp/${tmp_prefix}_cc_js_ipc.x" \
+                  "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_js_ipc.x" \
                   "${tmp_prefix}_cc_js_ipc"
         local_tools+=(js)
     fi
     if [[ -f "${tools_dir}/cc_mcp_ipc.ailang" ]] && [[ -s "${tools_dir}/cc_mcp_ipc.ailang" ]]; then
         build_one "${tools_dir}/cc_mcp_ipc.ailang" \
-                  "/tmp/${tmp_prefix}_cc_mcp_ipc.x" \
+                  "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_mcp_ipc.x" \
                   "${tmp_prefix}_cc_mcp_ipc"
         local_tools+=(mcp)
     fi
     for _opt in stat wc du diff olympus sleep skills ailang ailang_lsp packager vision undo; do
         if [[ -f "${tools_dir}/cc_${_opt}_ipc.ailang" ]]; then
             build_one "${tools_dir}/cc_${_opt}_ipc.ailang" \
-                      "/tmp/${tmp_prefix}_cc_${_opt}_ipc.x" \
+                      "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_${_opt}_ipc.x" \
                       "${tmp_prefix}_cc_${_opt}_ipc"
             local_tools+=($_opt)
         fi
@@ -146,7 +147,7 @@ build_app() {
 
     if [[ $BUILD_MAIN -eq 1 ]]; then
         log "Building ${main_bin}..."
-        build_one "$main_src" "/tmp/${main_bin}" "${main_bin%.x}" "$AILANG_ROOT"
+        build_one "$main_src" "${KANSO_BUILD_TMP}/${main_bin}" "${main_bin%.x}" "$AILANG_ROOT"
     fi
 
     if [[ $COPY -eq 1 ]]; then
@@ -174,12 +175,12 @@ build_app() {
 
         if [[ $BUILD_TOOLS -eq 1 ]]; then
             for t in "${_BUILT_TOOLS[@]}"; do
-                cp "/tmp/${tmp_prefix}_cc_${t}_ipc.x" "${install_dir}/cc_${t}_ipc.x.new"
+                cp "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_${t}_ipc.x" "${install_dir}/cc_${t}_ipc.x.new"
                 mv "${install_dir}/cc_${t}_ipc.x.new" "${install_dir}/cc_${t}_ipc.x"
             done
         fi
         if [[ $BUILD_MAIN -eq 1 ]]; then
-            cp "/tmp/${main_bin}" "${install_dir}/${main_bin}.new"
+            cp "${KANSO_BUILD_TMP}/${main_bin}" "${install_dir}/${main_bin}.new"
             mv "${install_dir}/${main_bin}.new" "${install_dir}/${main_bin}"
         fi
     fi

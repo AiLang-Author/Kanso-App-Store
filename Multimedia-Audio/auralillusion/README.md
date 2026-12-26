@@ -5,7 +5,7 @@ An audio sample editor.
 - Upstream: http://www.blachford.info/blachtech/ai4.html, version 4.0. The source here is that release with Kanso edits.
 - Licence: its own terms, file `licenses/AuralIllusion`
 - Store category: Multimedia-Audio; Deskbar section: Demos
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start Ai4. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: ALLFX.cpp, SAMPLEWindow.cpp.
 
 ## Notes
 

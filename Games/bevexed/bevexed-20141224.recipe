@@ -18,7 +18,7 @@ USER_SETTINGS_FILES="
 	"
 
 PROVIDES="
-	BeVexed = $portVersion
+	bevexed = $portVersion
 	app:BeVexed = $portVersion
 	"
 REQUIRES="

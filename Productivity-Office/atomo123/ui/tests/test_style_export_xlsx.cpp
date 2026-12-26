@@ -116,24 +116,24 @@ int main()
 	SaveViaRealMessage(win, "/tmp", "test_style_export.xlsx");
 	win->Unlock();
 
-	Check(FileContains("/tmp/test_style_export.xlsx", "PK"),
+	Check(FileContains("tests/test_style_export.xlsx", "PK"),
 		"il file .xlsx con celle formattate e' un vero archivio ZIP");
-	Check(FileContains("/tmp/test_style_export.xlsx", "xl/styles.xml"),
+	Check(FileContains("tests/test_style_export.xlsx", "xl/styles.xml"),
 		"il file .xlsx contiene xl/styles.xml");
-	Check(FileContains("/tmp/test_style_export.xlsx", "<b/>"),
+	Check(FileContains("tests/test_style_export.xlsx", "<b/>"),
 		"lo stile grassetto (A1) esporta un vero <b/> in <fonts>, non piu' scartato");
-	Check(FileContains("/tmp/test_style_export.xlsx", "FFFFC800"),
+	Check(FileContains("tests/test_style_export.xlsx", "FFFFC800"),
 		"il colore di sfondo (A2, 255/200/0) esporta il vero colore in <fills>, non piu' scartato");
-	Check(FileContains("/tmp/test_style_export.xlsx", "FFC80000"),
+	Check(FileContains("tests/test_style_export.xlsx", "FFC80000"),
 		"il colore del bordo (A3, 200/0/0) esporta il vero colore in <borders>, non piu' scartato");
-	Check(FileContains("/tmp/test_style_export.xlsx", "style=\"thin\""),
+	Check(FileContains("tests/test_style_export.xlsx", "style=\"thin\""),
 		"il bordo superiore di A3 esporta uno spessore reale (thin), non solo un colore senza bordo");
 
 	// Reimport round-trip: apre lo stesso file appena esportato e
 	// verifica che i tre stili tornino indietro come CellStyle veri,
 	// non solo che l'XML grezzo li contenga.
 	entry_ref reopenRef;
-	BEntry reopenEntry("/tmp/test_style_export.xlsx");
+	BEntry reopenEntry("tests/test_style_export.xlsx");
 	reopenEntry.GetRef(&reopenRef);
 
 	MainWindow* win2 = new MainWindow();

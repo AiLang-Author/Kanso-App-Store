@@ -32,6 +32,8 @@ text and an OK button should open.
 
 Only `--info` has been tried. The other dialog types are not tested.
 
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: HDialog.cpp.
+
 ## Notes
 
 The `.recipe` names the original source address and checksum. The port notes are in `docs/plan/PORTS_STATUS.md`.

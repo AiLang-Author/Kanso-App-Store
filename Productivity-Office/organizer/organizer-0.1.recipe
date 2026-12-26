@@ -4,7 +4,7 @@ An organizer that helps you keep track on your appointments, notes and stuff.
 "
 HOMEPAGE="https://github.com/HaikuArchives/Organizer"
 COPYRIGHT="2013 Marius Stene"
-LICENSE="Public Domain"
+LICENSE="Public Commons"
 REVISION="3"
 srcGitRev="32196761f461afba90f240f328f0ffdc790f2af7"
 SOURCE_URI="https://github.com/HaikuArchives/Organizer/archive/$srcGitRev.tar.gz"

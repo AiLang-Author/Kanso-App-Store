@@ -2,6 +2,7 @@ From dce2576c1437244586aa5c503d300fb45d827e40 Mon Sep 17 00:00:00 2001
 From: Chris Roberts <cpr420@gmail.com>
 Date: Sun, 16 Jul 2023 19:49:08 -0600
 Subject: disable narrowing conversion warnings
+Why: the Kanso GCC treats the narrowing conversions as errors, so the warnings are disabled for this old editor.
 
 
 diff --git a/editors/makefile b/editors/makefile

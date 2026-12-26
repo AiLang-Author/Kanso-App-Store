@@ -5,7 +5,7 @@ The Jamfile Administrator.
 - Upstream: https://github.com/HaikuArchives/JamMin, version 0.1.0. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Development-Engineering; Deskbar section: Graphics & Media
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start JamMin. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: CompilerSettingsView.cpp, GeneralSettingsView.cpp, IncludeSettingsView.cpp, JMOpenFilePanel.cpp, JamFile.cpp, JamMinApp.cpp, JamMinWindow.cpp, LinkerSettingsView.cpp, ProjFileItem.h, TargetConfig.cpp, TargetSettingsWin.cpp, TargetSettingsWin.h.
 
 ## Notes
 

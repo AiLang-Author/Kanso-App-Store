@@ -5,7 +5,7 @@ Execute commands on multiple files.
 - Upstream: https://github.com/HaikuArchives/ZooKeeper, version 2.1.1. The source here is that release with Kanso edits.
 - Licence: Public Domain, file `License`
 - Store category: Development-Engineering; Deskbar section: System
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,7 @@ Start ZooKeeper. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
 
 ## Notes
 

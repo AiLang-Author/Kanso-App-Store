@@ -159,14 +159,9 @@ list_file (name, relname, statp, stream)
     }
   timebuf[16] = 0;
 
-#if defined(__BEOS__) || defined(__HAIKU__)
-  fprintf (stream, "%6Lu ", statp->st_ino);
-  fprintf (stream, "%4Lu ", convert_blocks (ST_NBLOCKS (statp),kilobytes));
-#else
   fprintf (stream, "%6lu ", statp->st_ino);
 
   fprintf (stream, "%4u ", convert_blocks (ST_NBLOCKS (statp), kilobytes));
-#endif
 
   /* The space between the mode and the number of links is the POSIX
      "optional alternate access method flag". */
@@ -183,11 +178,7 @@ list_file (name, relname, statp, stream)
     fprintf (stream, "         ");
 #endif
   else
-#if defined(__BEOS__) || defined(__HAIKU__)
-    fprintf (stream, "%8Lu ", statp->st_size);
-#else
     fprintf (stream, "%8lu ", statp->st_size);
-#endif
 
   fprintf (stream, "%s ", timebuf + 4);
 

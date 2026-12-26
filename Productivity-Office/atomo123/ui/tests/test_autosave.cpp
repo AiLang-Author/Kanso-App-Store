@@ -64,8 +64,8 @@ int main()
 {
 	BApplication app("application/x-vnd.Atomo-TestAutoSave");
 
-	BEntry("/tmp/test_autosave.ascd.bak").Remove();
-	BEntry("/tmp/test_autosave.xlsx.bak").Remove();
+	BEntry("tests/test_autosave.ascd.bak").Remove();
+	BEntry("tests/test_autosave.xlsx.bak").Remove();
 
 	// --- Un documento nuovo/mai salvato: il timer non e' mai armato ---
 	{
@@ -106,7 +106,7 @@ int main()
 		// deve scrivere nulla (niente da salvare, il backup precedente
 		// -- se esistesse -- resterebbe gia' accurato).
 		win->AutoSaveBackup();
-		Check(!FileExists("/tmp/test_autosave.ascd.bak"),
+		Check(!FileExists("tests/test_autosave.ascd.bak"),
 			"AutoSaveBackup() senza modifiche pendenti non scrive nessun backup");
 
 		// Una nuova modifica dopo il salvataggio: ORA il backup si scrive.
@@ -119,7 +119,7 @@ int main()
 		view->ClearSelection();
 
 		win->AutoSaveBackup();
-		Check(FileExists("/tmp/test_autosave.ascd.bak"),
+		Check(FileExists("tests/test_autosave.ascd.bak"),
 			"AutoSaveBackup() con modifiche pendenti scrive \"<nome>.ascd.bak\"");
 
 		// Il file ORIGINALE non e' mai toccato dal backup automatico: la
@@ -127,7 +127,7 @@ int main()
 		MainWindow* reopenedOriginal = new MainWindow();
 		reopenedOriginal->Show();
 		reopenedOriginal->Lock();
-		BEntry origEntry("/tmp/test_autosave.ascd");
+		BEntry origEntry("tests/test_autosave.ascd");
 		entry_ref origRef;
 		origEntry.GetRef(&origRef);
 		reopenedOriginal->OpenFile(origRef);
@@ -141,7 +141,7 @@ int main()
 		MainWindow* reopenedBackup = new MainWindow();
 		reopenedBackup->Show();
 		reopenedBackup->Lock();
-		BEntry backupEntry("/tmp/test_autosave.ascd.bak");
+		BEntry backupEntry("tests/test_autosave.ascd.bak");
 		entry_ref backupRef;
 		backupEntry.GetRef(&backupRef);
 		reopenedBackup->OpenFile(backupRef);
@@ -191,7 +191,7 @@ int main()
 		win->AutoSaveBackup();
 		win->Unlock();
 
-		BFile backup("/tmp/test_autosave.xlsx.bak", B_READ_ONLY);
+		BFile backup("tests/test_autosave.xlsx.bak", B_READ_ONLY);
 		char magic[2] = {0, 0};
 		backup.Read(magic, 2);
 		Check(magic[0] == 'P' && magic[1] == 'K',

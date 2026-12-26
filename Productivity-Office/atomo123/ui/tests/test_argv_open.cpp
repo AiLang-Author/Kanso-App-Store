@@ -71,8 +71,8 @@ int main()
 {
 	App app;
 
-	const char* path1 = "/tmp/test_argv_open_1.ascd";
-	const char* path2 = "/tmp/test_argv_open_2.ascd";
+	const char* path1 = "tests/test_argv_open_1.ascd";
+	const char* path2 = "tests/test_argv_open_2.ascd";
 
 	CContainer* doc1 = new CContainer(NULL, NULL);
 	TryToParseString("Primo argomento", cell(1, 1), doc1, true);
@@ -99,7 +99,7 @@ int main()
 	// finestra "vergine" da riusare, a prescindere da IsUntouched()).
 	{
 		char arg0[] = "/Magazzino/Atomo123/ui/Atomo123";
-		char arg1[] = "/tmp/test_argv_open_1.ascd";
+		char arg1[] = "tests/test_argv_open_1.ascd";
 		char* argv[] = { arg0, arg1 };
 		app.ArgvReceived(2, argv);
 	}
@@ -128,8 +128,8 @@ int main()
 	// test_multiwindow.cpp), il secondo ne apre una davvero nuova.
 	{
 		char arg0[] = "/Magazzino/Atomo123/ui/Atomo123";
-		char arg1[] = "/tmp/test_argv_open_1.ascd";
-		char arg2[] = "/tmp/test_argv_open_2.ascd";
+		char arg1[] = "tests/test_argv_open_1.ascd";
+		char arg2[] = "tests/test_argv_open_2.ascd";
 		char* argv[] = { arg0, arg1, arg2 };
 		app.ArgvReceived(3, argv);
 	}

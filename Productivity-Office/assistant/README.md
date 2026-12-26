@@ -6,6 +6,11 @@ The desk model calls tools itself. `Write` saves files in the user's `Assistant`
 
 Long URLs are drawn inside the speech bubble. The click uses the full address.
 
+- Upstream: native Kanso app
+- Licence: MIT, file `LICENSE`
+- Store category: Productivity-Office; Deskbar section: System
+- Status: works with gaps
+
 ## Layout
 
 - `desk/` is the host, the door, and the desk tools.
@@ -14,3 +19,23 @@ Long URLs are drawn inside the speech bubble. The click uses the full address.
 - `face/` is the animated face.
 
 `/usr/bin/Assistant` on a Kanso system is the mascot. The host binary is `assistant-host`.
+
+## Build
+
+The desk host is rebuilt with `desk/build.sh`. The mascot target in the Kanso OS tree is `kanso_bin_Assistant`. The compiler is the Kanso GCC 13.
+
+## Dependencies
+
+`kanso_base >= 2026.4`.
+
+## Test
+
+Start Assistant. The mascot should show, and the desk host should answer in its window.
+
+## What does not work
+
+A test run has not been recorded.
+
+## Notes
+
+`desk/` is the host. `mascot/` is the replicant.

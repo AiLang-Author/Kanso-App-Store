@@ -113,7 +113,7 @@ int main()
 		SaveViaRealMessage(win, "/tmp", "test_export_formats.xlsx");
 		win->Unlock();
 
-		Check(FileStartsWith("/tmp/test_export_formats.xlsx", "PK", 2),
+		Check(FileStartsWith("tests/test_export_formats.xlsx", "PK", 2),
 			"il file scritto per \".xlsx\" e' un vero archivio ZIP (\"PK\"), "
 			"non byte ASCD sotto un nome sbagliato");
 
@@ -121,7 +121,7 @@ int main()
 		reopened->Show();
 		reopened->Lock();
 
-		BEntry entry("/tmp/test_export_formats.xlsx");
+		BEntry entry("tests/test_export_formats.xlsx");
 		entry_ref ref;
 		entry.GetRef(&ref);
 		reopened->OpenFile(ref);
@@ -179,7 +179,7 @@ int main()
 		SaveViaRealMessage(win, "/tmp", "test_export_formats.ods");
 		win->Unlock();
 
-		Check(FileStartsWith("/tmp/test_export_formats.ods", "PK", 2),
+		Check(FileStartsWith("tests/test_export_formats.ods", "PK", 2),
 			"il file scritto per \".ods\" e' un vero archivio ZIP (\"PK\"), "
 			"non byte ASCD sotto un nome sbagliato");
 
@@ -187,7 +187,7 @@ int main()
 		reopened->Show();
 		reopened->Lock();
 
-		BEntry entry("/tmp/test_export_formats.ods");
+		BEntry entry("tests/test_export_formats.ods");
 		entry_ref ref;
 		entry.GetRef(&ref);
 		reopened->OpenFile(ref);

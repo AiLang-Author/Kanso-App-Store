@@ -1719,15 +1719,7 @@ void DOCUMENTFunction(Value *stack, int, CContainer *cells)
 	CCellView *thePane;
 	
 	if (cells && (thePane = cells->GetOwner()) != NULL)
-#if !__BEOS__ && !__HAIKU__ 
-	{
-		Str255 s;
-		thePane->Doc()->GetDescriptor(s);
-		stack[0] = p2cstr(s);
-	}
-#else
 		stack[0] = thePane->Window()->Title();
-#endif
 	else
 		stack[0] = gNANan;
 }

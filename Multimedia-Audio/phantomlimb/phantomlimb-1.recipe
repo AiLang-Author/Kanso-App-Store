@@ -11,7 +11,7 @@ between the 'phantom' sound and other, real sounds."
 HOMEPAGE="https://github.com/HaikuArchives/PhantomLimb"
 COPYRIGHT="2001 Ben Loftis
 	2013 Jeremy Friesner"
-LICENSE="Public Domain"
+LICENSE="Public Commons"
 REVISION="5"
 srcGitRev="2ad55873b4e9e6397d55cdedbf497117640716ee"
 SOURCE_URI="$HOMEPAGE/archive/$srcGitRev.tar.gz"

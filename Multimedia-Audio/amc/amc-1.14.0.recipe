@@ -3,7 +3,7 @@ DESCRIPTION="This is a great app for creating music with, it supports \
 keyboard and it creates MP3s and WAVE files"
 HOMEPAGE="https://github.com/HaikuArchives/AMC"
 COPYRIGHT="1989 Atsushi Moriwaki"
-LICENSE="Public Domain"
+LICENSE="Public Commons"
 REVISION="1"
 srcGitRev="451087418bc91f626ba7cb1b112816e3bac898f9"
 SOURCE_URI="https://github.com/HaikuArchives/AMC/archive/$srcGitRev.tar.gz"

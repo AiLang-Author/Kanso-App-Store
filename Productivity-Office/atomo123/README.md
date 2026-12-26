@@ -9,6 +9,11 @@ OpenOffice/LibreOffice through Translation Kit conversion add-ons.
 
 If Atomo123 saves you time, consider supporting development: [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-atomozero-yellow?logo=buymeacoffee)](https://buymeacoffee.com/atomozero)
 
+- Upstream: https://github.com/atomozero/Atomo123, version 0.9.1
+- Licence: MIT for the interface, file `LICENSE`. The spreadsheet engine is BSD 4-clause, from Sum-It.
+- Store category: Productivity-Office; Deskbar section: Productivity
+- Status: works with gaps
+
 ## Status
 
 **v0.2.6 released; v0.2.7 in progress** — see [ROADMAP.md](ROADMAP.md) for the phased plan
@@ -180,3 +185,21 @@ honor the advertising clause.
 ## Support
 
 If you find this project useful, you can buy me a coffee: [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-atomozero-yellow?logo=buymeacoffee)](https://buymeacoffee.com/atomozero)
+
+## Dependencies
+
+`kanso_base >= 2026.4`.
+
+## Test
+
+Start Atomo123, open a sheet, and confirm a cell calculates.
+
+## What does not work
+
+A test run has not been recorded. The engine's translator add-ons are not linked into this build.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: EngineViewStub.h, FileFormat.h, MainWindow.cpp, ProgressStub.h, test_toolbar_view.cpp.
+
+## Notes
+
+The interface is MIT, Andrea Bernardi. The engine is from Sum-It, Hekkelman Programmatuur, and the package notice carries that line.

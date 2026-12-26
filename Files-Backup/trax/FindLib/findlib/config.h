@@ -69,11 +69,7 @@
 /* For 64bit filesystems, we need to put 'L' in printf, rather than a 'l' */
 #undef FS_IS_64BIT
 
-#if __BEOS__ || __HAIKU__
-	#define FS_IS_64BIT 1
-#else
-	#define FS_IS_64BIT 0
-#endif
+#define FS_IS_64BIT 0
 
 /* Needed to get the proper code paths */
 #if __HAIKU__

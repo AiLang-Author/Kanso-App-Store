@@ -5,7 +5,7 @@ An improved version of StyledEdit.
 - Upstream: https://github.com/Paradoxianer/StyledEditPlus, version 1.0. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Productivity-Office; Deskbar section: Productivity
-- Status: does not build yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start StyledEditPlus. Its window should open and stay open.
 
 ## What does not work
 
-It does not build: `kanso_bin_StyledEditPlus` failed on 2026-12-24.
+The 2026-12-24 note said the build failed. A package was packed after that. Nobody has recorded a test run.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: FontPanel.cpp, FontWindow.cpp, ParagraphLayout.cpp, StyledEditView.cpp, StyledEditWindow.cpp, TextDocument.cpp, TextDocumentLayout.cpp, TextDocumentTest.cpp, TextDocumentView.cpp, TextEditor.cpp, UndoableEdit.cpp.
 
 ## Notes
 

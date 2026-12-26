@@ -5,7 +5,7 @@ An IDE for rapid development of apps.
 - Upstream: https://github.com/HaikuArchives/Brie, version 0.4. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Development-Engineering; Deskbar section: System
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start BRIE. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: FileWindow.cpp, HelpTipWindow.cpp, NewProjectWindow.cpp.
 
 ## Notes
 

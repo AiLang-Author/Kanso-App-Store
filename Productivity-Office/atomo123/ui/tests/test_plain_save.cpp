@@ -82,7 +82,7 @@ int main()
 		// octet-stream", senza applicazione preferita -- vedi il
 		// commento su kAtomoNativeMimeType in MainWindow.cpp.
 		{
-			BFile typeCheck("/tmp/test_plain_save.ascd", B_READ_ONLY);
+			BFile typeCheck("tests/test_plain_save.ascd", B_READ_ONLY);
 			BNodeInfo nodeInfo(&typeCheck);
 			char mimeType[B_MIME_TYPE_LENGTH] = { 0 };
 			nodeInfo.GetType(mimeType);
@@ -95,7 +95,7 @@ int main()
 		win->Show();
 		win->Lock();
 
-		BEntry entry("/tmp/test_plain_save.ascd");
+		BEntry entry("tests/test_plain_save.ascd");
 		entry_ref ref;
 		entry.GetRef(&ref);
 		win->OpenFile(ref);
@@ -109,7 +109,7 @@ int main()
 		MainWindow* reopened = new MainWindow();
 		reopened->Show();
 		reopened->Lock();
-		BEntry reEntry("/tmp/test_plain_save.ascd");
+		BEntry reEntry("tests/test_plain_save.ascd");
 		entry_ref reRef;
 		reEntry.GetRef(&reRef);
 		reopened->OpenFile(reRef);
@@ -164,7 +164,7 @@ int main()
 		win->Save(); // deve riscrivere lo STESSO .xlsx, non un .ascd
 		win->Unlock();
 
-		BFile check("/tmp/test_plain_save_after_saveas.xlsx", B_READ_ONLY);
+		BFile check("tests/test_plain_save_after_saveas.xlsx", B_READ_ONLY);
 		char magic[2] = {0, 0};
 		check.Read(magic, 2);
 		Check(magic[0] == 'P' && magic[1] == 'K',
@@ -173,7 +173,7 @@ int main()
 		MainWindow* reopened = new MainWindow();
 		reopened->Show();
 		reopened->Lock();
-		BEntry entry("/tmp/test_plain_save_after_saveas.xlsx");
+		BEntry entry("tests/test_plain_save_after_saveas.xlsx");
 		entry_ref ref;
 		entry.GetRef(&ref);
 		reopened->OpenFile(ref);

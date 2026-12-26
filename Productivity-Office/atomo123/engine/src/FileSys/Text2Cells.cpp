@@ -119,7 +119,6 @@ int CTextConverter::GetNextChar()
 {
 	char c, d;
 	
-#if __BEOS__ || __HAIKU__
 	if (fText.Read(&c, 1) != 1)
 		c = kEndIndicator;
 	
@@ -130,23 +129,6 @@ int CTextConverter::GetNextChar()
 		if (d != '\n' && read == 1)
 			Retract();
 	}
-
-#else
-	if (fText.AtEnd())
-		c = kEndIndicator;
-	else
-	{
-		fText >> c;
-		
-		if (c == '\r' && !fText.AtEnd () )
-		{
-			fText >> d;
-
-			if (d != '\n')
-				Retract();
-		}
-	}
-#endif
 		
 	if (c == '\n' || c == '\r')
 		c = fRecordSeparator;
@@ -156,11 +138,7 @@ int CTextConverter::GetNextChar()
 
 void CTextConverter::Retract()
 {
-#if __BEOS__ || __HAIKU__
 	fText.Seek(-1, SEEK_CUR);
-#else
-	fText.SetMarker(-1, streamFrom_Marker);
-#endif
 } /* Retract() */
 
 bool CTextConverter::GetNextField (char *s)
@@ -269,13 +247,9 @@ void CTextConverter::ConvertFromText(range& range, CCellView *inView,
 		StWriteLock lock(fContainer);
 		size_t size;
 		
-#if __BEOS__ || __HAIKU__
 		fText.Seek(0, SEEK_END);
 		size = fText.Position();
 		fText.Seek(0, SEEK_SET);
-#else
-		size = fText.GetLength();
-#endif
 		
 		if (inView)
 			progress = new StProgress(inView, size, pColorYellow, false);
@@ -326,11 +300,7 @@ void CTextConverter::ConvertFromText(range& range, CCellView *inView,
 			}
 
 			if (progress)
-#if __BEOS__ || __HAIKU__
 				progress->Step(fText.Position());
-#else
-				progress->Step(fText.GetMarker());
-#endif
 		}
 		
 		if (progress) delete progress;
@@ -399,11 +369,7 @@ void CTextConverter::ConvertToText(range *sRange, CCellView *inView)
 		if (fQuoteTextFields && v.fType == eTextData)
 			*bp++ = '"';
 		
-#if __BEOS__ || __HAIKU__
 		CHECKWRITE(fText, buffer, bp - buffer);
-#else
-		fText.WriteBlock(buffer, bp - buffer);
-#endif
 		prevLoc = c;
 	}
 } /* Cells2Text */

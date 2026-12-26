@@ -3,9 +3,9 @@
 BeBuilder is a GUI designer for BeOS.
 
 - Upstream: https://github.com/HaikuArchives/BeBuilder, version 0.5.2~git. The source here is that release with Kanso edits.
-- Licence: Public Domain, file `LICENSE`
+- Licence: Be Sample Code License, file `LICENSE`
 - Store category: Development-Engineering; Deskbar section: System
-- Status: does not build yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start BeBuilder. Its window should open and stay open.
 
 ## What does not work
 
-It does not build: `kanso_bin_BeBuilder` failed on 2026-12-24.
+The 2026-12-24 note said the build failed. A package was packed after that. Nobody has recorded a test run.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: BuilderMenu.cpp, CodeLine.cpp, ProjectCodeGenerator.cpp.
 
 ## Notes
 

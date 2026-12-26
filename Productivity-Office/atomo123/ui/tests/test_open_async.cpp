@@ -52,7 +52,7 @@ int main()
 {
 	BApplication app("application/x-vnd.Atomo-TestOpenAsync");
 
-	const char* path = "/tmp/test_open_async.ascd";
+	const char* path = "tests/test_open_async.ascd";
 
 	CContainer* doc1 = new CContainer(NULL, NULL);
 	TryToParseString("100", cell(1, 1), doc1, true);

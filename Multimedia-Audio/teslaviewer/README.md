@@ -6,6 +6,11 @@ Drop in the contents of a `TeslaCam/SentryClips` (or `SavedClips`) folder from a
 
 If TeslaViewer for Haiku saves you time, consider supporting development: [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-atomozero-yellow?logo=buymeacoffee)](https://buymeacoffee.com/atomozero)
 
+- Upstream: https://github.com/atomozero/TeslaViewer, version 1.1.1
+- Licence: MIT, file `LICENSE`
+- Store category: Multimedia-Audio; Deskbar section: Video
+- Status: works with gaps
+
 ## Screenshot
 
 ![TeslaViewer v1.1](screenshots/TeslaViewer_V.1.1.png)
@@ -173,3 +178,15 @@ Sample `event.json`:
 ## Support
 
 If you find this project useful, you can buy me a coffee: [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-atomozero-yellow?logo=buymeacoffee)](https://buymeacoffee.com/atomozero)
+
+## Dependencies
+
+`kanso_base >= 2026.4`.
+
+## Test
+
+Start TeslaViewer and open a folder of camera clips. The viewer should show a frame.
+
+## What does not work
+
+A test run has not been recorded.

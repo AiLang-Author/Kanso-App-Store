@@ -14,7 +14,7 @@ SOURCE_DIR="BeCheckers-$srcGitRev"
 ARCHITECTURES="all ?x86"
 
 PROVIDES="
-	BeCheckers = $portVersion
+	becheckers = $portVersion
 	app:BeCheckers = $portVersion
 	"
 REQUIRES="

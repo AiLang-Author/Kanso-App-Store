@@ -56,7 +56,7 @@ int main()
 {
 	BApplication app("application/x-vnd.Atomo-TestXSheetFormulas");
 
-	const char *path = "/tmp/test_xsheet_formulas.ascd";
+	const char *path = "tests/test_xsheet_formulas.ascd";
 
 	CContainer *detail = new CContainer(NULL, NULL);
 	CContainer *summary = new CContainer(NULL, NULL);

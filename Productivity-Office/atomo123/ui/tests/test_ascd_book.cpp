@@ -62,14 +62,14 @@ int main()
 	sheet2.doc = doc2;
 	sheets.push_back(sheet2);
 
-	BFile file("/tmp/test_ascd_book.tmp", B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
+	BFile file("tests/test_ascd_book.tmp", B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
 	Check(file.InitCheck() == B_OK, "creazione del file di test riuscita");
 
 	status_t saveErr = SaveASCDBook(sheets, &file);
 	Check(saveErr == B_OK, "SaveASCDBook riesce");
 
 	file.Unset();
-	BFile reopened("/tmp/test_ascd_book.tmp", B_READ_ONLY);
+	BFile reopened("tests/test_ascd_book.tmp", B_READ_ONLY);
 	Check(reopened.InitCheck() == B_OK, "riapertura del file salvato riuscita");
 
 	Check(IsASCDBookFile(&reopened),
@@ -109,11 +109,11 @@ int main()
 	CContainer* legacyDoc = new CContainer(NULL, NULL);
 	TryToParseString("42", cell(1, 1), legacyDoc, true);
 
-	BFile legacyFile("/tmp/test_ascd_legacy.tmp", B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
+	BFile legacyFile("tests/test_ascd_legacy.tmp", B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
 	SaveASCD(legacyDoc, &legacyFile);
 	legacyFile.Unset();
 
-	BFile reopenedLegacy("/tmp/test_ascd_legacy.tmp", B_READ_ONLY);
+	BFile reopenedLegacy("tests/test_ascd_legacy.tmp", B_READ_ONLY);
 	Check(!IsASCDBookFile(&reopenedLegacy),
 		"un vecchio file .ascd a un solo foglio non viene riconosciuto come cartella di lavoro");
 	Check(IsASCDFile(&reopenedLegacy),

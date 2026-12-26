@@ -121,13 +121,8 @@ bool CFormula::RefersToName(const char *name) const
 			{
 				char *s = (char *)(fString + indx);
 				
-#if __BEOS__ || __HAIKU__
 				if (name == NULL || strcasecmp(name, s) == 0)
 					return true;
-#else
-				if (name == NULL || ::relstring(name, s, false, true))
-					return true;
-#endif
 				
 				l = 1 + strlen(s);
 				if (l & kPFAlignBits)

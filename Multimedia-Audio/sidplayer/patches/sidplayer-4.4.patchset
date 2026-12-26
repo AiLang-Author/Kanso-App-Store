@@ -2,6 +2,7 @@ From 8ecbf89a347696b0efd505062d758538c5e25a27 Mon Sep 17 00:00:00 2001
 From: Adrien Destugues <pulkomandy@pulkomandy.tk>
 Date: Sat, 16 May 2020 10:46:58 +0200
 Subject: Haiku support.
+Why: the BeOS makefile does not build on Kanso without the Haiku layout changes in this patch.
 
 
 diff --git a/Makefile.BeOS b/Makefile.BeOS

@@ -5,6 +5,11 @@ Kasen (歌仙, said "kah-sen", after the 36-verse form of renku poetry) is a nat
 Interface Kit. It plays and records through the RenkuOS media services (Media Kit, MIDI
 Kit), or as a JACK client.
 
+- Upstream: https://github.com/rations/kasen
+- Licence: MIT, file `LICENSE`. VST is a trademark of Steinberg.
+- Store category: Multimedia-Audio; Deskbar section: Audio
+- Status: works with gaps
+
 ## Features
 
 - Audio and MIDI tracks, recording (normal or punch in/out), and a timeline with clips and
@@ -70,3 +75,25 @@ assignment, so it ignores CC by design.) Reports welcome.
 
 MIT (see [LICENSE](LICENSE)). Includes portions of the Steinberg VST3 SDK (MIT). Links
 JACK's `libjack` (LGPL v2.1). VST is a trademark of Steinberg Media Technologies GmbH.
+
+## Build
+
+Built from this folder with the Kanso OS tree and the Kanso GCC 13. The program target is `kanso_bin_Kasen`.
+
+## Dependencies
+
+`kanso_base >= 2026.4`.
+
+## Test
+
+Start Kasen. The arrange window should open.
+
+## What does not work
+
+A test run has not been recorded. Recording modes and some plug-in hosts are named in the source comments.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: MainWindow.cpp, message.h, pluginhost.cpp, pluginhost.h, pluginhost_vst2.cpp.
+
+## Notes
+
+Kasen needs the Kanso sound server. Windows plug-ins need vstbridge, which is not part of this package.

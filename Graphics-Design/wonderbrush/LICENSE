@@ -1,6 +1,12 @@
 The MIT License
 
-Copyright (c) <year> <copyright holders>
+Copyright (c) Stephan Assmus
+
+The copy of this file published with WonderBrush 2.1.2 left the year and the
+copyright holder blank. WonderBrush is Stephan Assmus's program. Other files
+in this tree name their own holders, and those notices stay in the files:
+Ingo Weinhold (2003), Be Incorporated (1991-2000), and the Free Software
+Foundation (1988) in libwarpsharp.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

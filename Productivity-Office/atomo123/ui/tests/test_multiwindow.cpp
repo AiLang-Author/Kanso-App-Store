@@ -103,8 +103,8 @@ int main()
 {
 	App app;
 
-	const char* path1 = "/tmp/test_multiwindow_1.ascd";
-	const char* path2 = "/tmp/test_multiwindow_2.ascd";
+	const char* path1 = "tests/test_multiwindow_1.ascd";
+	const char* path2 = "tests/test_multiwindow_2.ascd";
 
 	CContainer* doc1 = new CContainer(NULL, NULL);
 	TryToParseString("Primo file", cell(1, 1), doc1, true);

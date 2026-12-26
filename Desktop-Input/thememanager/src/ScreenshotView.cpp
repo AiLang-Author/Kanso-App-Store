@@ -46,13 +46,7 @@ ScreenshotView::UpdateScreenshot()
 	ClearViewBitmap();
 
 	if (fBitmap) {
-#ifdef __HAIKU__
-		SetViewBitmap(fBitmap, fBitmap->Bounds(), Bounds(), B_FOLLOW_ALL,
-			B_FILTER_BITMAP_BILINEAR);
-
-#else
 		SetViewBitmap(fBitmap, fBitmap->Bounds(), Bounds());
-#endif
 	}
 
 	Invalidate();

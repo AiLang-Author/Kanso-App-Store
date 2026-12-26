@@ -3,7 +3,7 @@ DESCRIPTION="VirtualBeLive is a software for video editing. It supports basic \
 transitions, cutting and a few effects."
 HOMEPAGE="https://github.com/HaikuArchives/VirtualBeLive"
 COPYRIGHT="Public Domain"
-LICENSE="Public Domain"
+LICENSE="Public Commons"
 REVISION="1"
 srcGitRev="23bea51c5848d3c4a4e65b316eb016ed839151f3"
 SOURCE_URI="https://github.com/HaikuArchives/VirtualBeLive/archive/$srcGitRev.tar.gz"

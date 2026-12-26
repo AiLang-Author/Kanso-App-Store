@@ -102,15 +102,15 @@ int main()
 	SaveViaRealMessage(win, "/tmp", "test_chart_export.xlsx");
 	win->Unlock();
 
-	Check(FileContains("/tmp/test_chart_export.xlsx", "PK"),
+	Check(FileContains("tests/test_chart_export.xlsx", "PK"),
 		"il file .xlsx con un grafico e' un vero archivio ZIP");
-	Check(FileContains("/tmp/test_chart_export.xlsx", "xl/charts/chart1.xml"),
+	Check(FileContains("tests/test_chart_export.xlsx", "xl/charts/chart1.xml"),
 		"il file .xlsx contiene davvero xl/charts/chart1.xml (non solo i dati delle celle)");
-	Check(FileContains("/tmp/test_chart_export.xlsx", "xl/drawings/drawing1.xml"),
+	Check(FileContains("tests/test_chart_export.xlsx", "xl/drawings/drawing1.xml"),
 		"il file .xlsx contiene davvero xl/drawings/drawing1.xml (il grafico e' ancorato al foglio)");
-	Check(FileContains("/tmp/test_chart_export.xlsx", "c:barChart"),
+	Check(FileContains("tests/test_chart_export.xlsx", "c:barChart"),
 		"il grafico esportato e' davvero un grafico a barre (c:barChart), come inserito");
-	Check(FileContains("/tmp/test_chart_export.xlsx", "Foglio1!$A$1:$A$3"),
+	Check(FileContains("tests/test_chart_export.xlsx", "Foglio1!$A$1:$A$3"),
 		"il grafico esportato referenzia le celle vere del foglio (Foglio1!$A$1:$A$3)");
 
 	printf("\n%s\n", gFailures == 0 ? "TUTTI I TEST SONO PASSATI" : "ALCUNI TEST SONO FALLITI");

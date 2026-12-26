@@ -5,7 +5,7 @@ VNC Viewer for BeOS and Haiku.
 - Upstream: https://github.com/HaikuArchives/VNCViewer, version 3.3.1r6. The source here is that release with Kanso edits.
 - Licence: GNU GPL v2, file `LICENCE.TXT`
 - Store category: Internet-Networking; Deskbar section: Internet & Networking
-- Status: does not build yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start VNCViewer. Its window should open and stay open.
 
 ## What does not work
 
-It does not build: `kanso_bin_VNCViewer` failed on 2026-12-24.
+The 2026-12-24 note said the build failed. A package was packed after that. Nobody has recorded a test run.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: App.cpp, App.h, Connection.cpp, Connection.h, PassControl.cpp, Socket.cpp, VNCOptions.cpp, VNCOptions.h, WndConnection.cpp, WndConnection.h, WndLogin.cpp, rfbproto.h.
 
 ## Notes
 

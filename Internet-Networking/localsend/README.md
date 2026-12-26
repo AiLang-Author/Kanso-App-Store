@@ -8,6 +8,11 @@ running LocalSend — no internet, no accounts, no third-party servers.
 
 If LocalSend for Haiku saves you time, consider supporting development: [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-atomozero-yellow?logo=buymeacoffee)](https://buymeacoffee.com/atomozero)
 
+- Upstream: https://github.com/atomozero/LocalSend, version 1.6.0
+- Licence: MIT, file `LICENSE`. libqrencode 4.1.1 is GNU LGPL v2.1, file `third_party/libqrencode/COPYING`.
+- Store category: Internet-Networking; Deskbar section: Internet
+- Status: works with gaps
+
 ## Features
 
 * Native Haiku GUI and CLI clients — no Flutter, no runtime, just the system kits
@@ -295,3 +300,21 @@ LocalSend project; interoperates with it via the published v2.2 protocol.
 ## Support
 
 If you find this project useful, you can buy me a coffee: [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-atomozero-yellow?logo=buymeacoffee)](https://buymeacoffee.com/atomozero)
+
+## Dependencies
+
+`kanso_base >= 2026.4`.
+
+## Test
+
+Start LocalSend on two machines on the same network. One should see the other.
+
+## What does not work
+
+A test run has not been recorded.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: qrencode.c.
+
+## Notes
+
+The description below is the project readme.

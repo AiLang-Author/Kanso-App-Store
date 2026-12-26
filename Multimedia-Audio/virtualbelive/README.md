@@ -3,7 +3,7 @@
 A basic video editing software.
 
 - Upstream: https://github.com/HaikuArchives/VirtualBeLive, version 20140718. The source here is that release with Kanso edits.
-- Licence: Public Domain, file `LICENSE`
+- Licence: Public Commons, file `LICENSE`
 - Store category: Multimedia-Audio; Deskbar section: Demos
 - Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
 

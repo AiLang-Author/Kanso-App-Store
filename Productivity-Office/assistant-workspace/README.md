@@ -5,7 +5,7 @@ The Assistant's work window.
 - Upstream: native Kanso app
 - Licence: MIT, file `LICENSE`
 - Store category: Productivity-Office
-- Status: works. It is part of the system image.
+- Status: works
 
 ## Build
 
@@ -28,5 +28,7 @@ Open it from the Assistant.
 Nothing recorded.
 
 ## Notes
+
+It is part of the system image.
 
 The Assistant itself is in `../assistant`.

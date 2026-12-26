@@ -1785,10 +1785,10 @@ clean:
 		tests/test_ascd_book tests/test_ascd_book.o tests/AscdIO_book.o \
 		tests/test_multisheet tests/test_multisheet.o \
 		tests/test_recent_files tests/test_recent_files.o \
-		tests/test_xsheet_formulas tests/test_xsheet_formulas.o /tmp/test_xsheet_formulas.ascd \
+		tests/test_xsheet_formulas tests/test_xsheet_formulas.o tests/test_xsheet_formulas.ascd \
 		tests/test_sheet_tabs tests/test_sheet_tabs.o \
 		tests/test_multiwindow tests/test_multiwindow.o tests/App_test.o \
-		/tmp/test_multiwindow_1.ascd /tmp/test_multiwindow_2.ascd \
+		tests/test_multiwindow_1.ascd tests/test_multiwindow_2.ascd \
 		tests/test_names tests/test_names.o \
 		tests/test_paste_special tests/test_paste_special.o \
 		tests/test_goto tests/test_goto.o \
@@ -1806,11 +1806,11 @@ clean:
 		tests/test_format tests/test_format.o \
 		tests/test_preferences tests/test_preferences.o \
 		tests/test_persistence tests/test_persistence.o tests/AscdIO_persistence.o \
-		/tmp/test_persistence.ascd /tmp/test_persistence_old.ascd \
+		tests/test_persistence.ascd tests/test_persistence_old.ascd \
 		tests/test_borders tests/test_borders.o \
 		tests/test_locale_catalog tests/test_locale_catalog.o \
 		tests/test_export_formats tests/test_export_formats.o \
-		/tmp/test_export_formats.xlsx /tmp/test_export_formats.ods \
+		tests/test_export_formats.xlsx tests/test_export_formats.ods \
 		examples/generate_demo examples/generate_demo.o examples/AscdIO_demo.o \
 		examples/atomo123_demo.ascd \
 		$(CATKEYS_DIR)/atomo123.pre $(CATKEYS_DIR)/it.catkeys

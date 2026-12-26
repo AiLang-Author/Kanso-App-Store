@@ -51,7 +51,7 @@ int main()
 	// Prepara una cartella di lavoro di prova con tre fogli su disco,
 	// stesso formato "ASCB" che MainWindow::OpenFile riconosce per un
 	// file nativo multi-foglio.
-	const char* path = "/tmp/test_multisheet.ascd";
+	const char* path = "tests/test_multisheet.ascd";
 
 	CContainer* doc1 = new CContainer(NULL, NULL);
 	TryToParseString("Primo foglio", cell(1, 1), doc1, true);

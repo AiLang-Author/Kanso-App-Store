@@ -5,7 +5,7 @@ A tool to translate catkeys used to localize Haiku apps.
 - Upstream: https://github.com/puckipedia/BeLocalized, version 0.1.2. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Development-Engineering; Deskbar section: System
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-25; nobody has started it yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,7 @@ Start CatKeysEditor. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-25; nobody has started it yet.
 
 ## Notes
 

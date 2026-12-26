@@ -2,6 +2,7 @@ From 0806ff8212b4afe24103d9f98daf24f64f0c3ec2 Mon Sep 17 00:00:00 2001
 From: begasus <begasus@gmail.com>
 Date: Fri, 27 May 2022 19:44:08 +0200
 Subject: Fix build for 32bit
+Why: the Makefile did not build for 32-bit, so the flags are adjusted.
 
 
 diff --git a/Makefile b/Makefile

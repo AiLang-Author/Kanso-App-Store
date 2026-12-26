@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+: "${KANSO_BUILD_TMP:=$(mktemp -d)}"
 # =============================================================================
 # Assistant — One-Shot Setup
 # Copyright (c) 2026 Sean Collins, 2 Paws Machine and Engineering
@@ -258,7 +259,7 @@ else
         cd "$OLYMPUS_DIR"
         set -a; source .env; set +a
         nohup uvicorn olympusrepo.web.app:app --host 0.0.0.0 --port 8000 \
-          > /tmp/olympusrepo.log 2>&1 &
+          > ${KANSO_BUILD_TMP}/olympusrepo.log 2>&1 &
         sleep 2
         cd "$SCRIPT_DIR"
         if curl -sf http://localhost:8000/ &>/dev/null 2>&1; then
@@ -266,7 +267,7 @@ else
           OLYMPUS_URL="http://localhost:8000"
           OLYMPUS_OK=1
         else
-          warn "OlympusRepo didn't respond after start. Check /tmp/olympusrepo.log."
+          warn "OlympusRepo didn't respond after start. Check ${KANSO_BUILD_TMP}/olympusrepo.log."
           warn "Start manually:  cd $OLYMPUS_DIR && source .env && uvicorn olympusrepo.web.app:app --port 8000"
         fi
       fi

@@ -10,6 +10,11 @@ Fork of [Moe](https://github.com/HaikuArchives/Moe), a classic BeOS window sitte
 
 ---
 
+- Upstream: https://github.com/atomozero/Moe-AI, version 2.0.0. The 2001 mascot is by Okada Jun.
+- Licence: GNU GPL v2, file `COPYING`
+- Store category: Desktop-Input; Deskbar section: System
+- Status: works with gaps
+
 ## What is Moe-AI?
 
 Moe-AI is a cute mascot that lives on your active window. But unlike the original Moe, this one can **talk back**. Double-click the mascot and a speech bubble appears where you can chat with an AI assistant powered by Claude. Moe can answer questions, help with tasks, and even control your Haiku system.
@@ -196,3 +201,25 @@ Incomplete, needs attention. Opened from the menu it shows its packaged mascot,
 
 - Chat does not call Claude in this build.
 - Speech has not been tested.
+
+## Build
+
+Built from this folder with the Kanso OS tree and the Kanso GCC 13. The program target is the Moe window.
+
+## Dependencies
+
+`kanso_base >= 2026.4`.
+
+## Test
+
+Start Moe. The mascot should sit on a window.
+
+## What does not work
+
+A test run has not been recorded. This build does not call Claude. The Haiku HTTP client is not linked.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: MoeAppUtils.cpp.
+
+## Notes
+
+The description below is the upstream readme.

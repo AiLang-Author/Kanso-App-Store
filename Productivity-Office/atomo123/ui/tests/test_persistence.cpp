@@ -60,7 +60,7 @@ int main()
 {
 	BApplication app("application/x-vnd.Atomo-TestPersistence");
 
-	const char* path = "/tmp/test_persistence.ascd";
+	const char* path = "tests/test_persistence.ascd";
 
 	CContainer* doc = new CContainer(NULL, NULL);
 	TryToParseString("10", cell(1, 1), doc, true); // A1
@@ -463,7 +463,7 @@ int main()
 	// questa fase) resta leggibile: nessuna sezione, nessun errore,
 	// il chiamante che chiede i nuovi campi riceve semplicemente i
 	// valori "nessun blocco/nessuna riga personalizzata".
-	const char* oldPath = "/tmp/test_persistence_old.ascd";
+	const char* oldPath = "tests/test_persistence_old.ascd";
 	CContainer* oldStyleDoc = new CContainer(NULL, NULL);
 	TryToParseString("5", cell(1, 1), oldStyleDoc, true);
 	{
@@ -533,7 +533,7 @@ int main()
 	// il testo originale spariva silenziosamente. Il byte "kind" (Fase
 	// 15, versione 2 del formato) toglie l'ambiguita' scrivendo se la
 	// cella era davvero una formula prima ancora di serializzarla.
-	const char* ambigPath = "/tmp/test_persistence_ambiguous_text.ascd";
+	const char* ambigPath = "tests/test_persistence_ambiguous_text.ascd";
 	CContainer* ambigDoc = new CContainer(NULL, NULL);
 	// NewCell diretto, MAI TryToParseString: e' esattamente cosi' che i
 	// tre translator (XLSX/ODS/CSV) scrivono un valore TESTO importato

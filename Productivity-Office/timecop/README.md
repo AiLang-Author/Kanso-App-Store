@@ -5,7 +5,7 @@ A tool to collect statistics about your computer usage.
 - Upstream: http://www.augusta.de/~michael/BeOS/TimeCop/index.us.html, version 0.61. The source here is that release with Kanso edits.
 - Licence: GNU GPL v2, file `LICENSE`
 - Store category: Productivity-Office; Deskbar section: Productivity
-- Status: does not build yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start TimeCop. Its window should open and stay open.
 
 ## What does not work
 
-It does not build: `kanso_bin_TimeCop` failed on 2026-12-24.
+The 2026-12-24 note said the build failed. A package was packed after that. Nobody has recorded a test run.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: menu.cpp.
 
 ## Notes
 

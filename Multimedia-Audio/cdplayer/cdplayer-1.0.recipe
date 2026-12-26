@@ -21,7 +21,7 @@ CHECKSUM_SHA256="571cafe47ce1e74eae92db87477a7f3604b6ba8fe7e124265055636eea24e80
 ARCHITECTURES="all"
 
 PROVIDES="
-	CDPlayer = $portVersion
+	cdplayer = $portVersion
 	app:CDPlayer = $portVersion
 	"
 REQUIRES="

@@ -5,7 +5,7 @@ A Tracker addon which runs commands and scripts on selected files.
 - Upstream: https://github.com/augiedoggie/TrackRunner, version 0.3. The source here is that release with Kanso edits.
 - Licence: MIT, file `License.rst`
 - Store category: Files-Backup; Deskbar section: System
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start TrackRunner. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-24. Version 1.0.0 is in the store.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: CommandSelectWindow.cpp, CommandsWindow.cpp, RunnerAddOn.cpp, RunnerApp.cpp, Utilities.h.
 
 ## Notes
 

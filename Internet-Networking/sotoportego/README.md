@@ -14,15 +14,19 @@ backends plug into one seam:
   data plane with rekey, DERP relay, disco NAT traversal, MagicDNS, subnet
   routes, exit nodes and a live tailnet map.
 
-<p align="center">
-  <img src="img/screenshot01.png" alt="Connection tab" width="640" /><br/>
-  <em>Connection tab — profiles on the left, server details and Tunnel IP on the right.</em>
-</p>
+![Connection tab](img/screenshot01.png)
+
+Connection tab: profiles on the left, server details and tunnel address on the right.
 
 If Sotoportego saves you time, consider supporting development:
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-atomozero-yellow?logo=buymeacoffee)](https://buymeacoffee.com/atomozero)
 · [Community forum](https://forum.desktoponfire.com/d/17-sotoportego-a-native-vpn-client-for-haiku/)
 
+
+- Upstream: https://github.com/atomozero/Sotoportego, version 0.3.0
+- Licence: MIT, file `LICENSE`
+- Store category: Internet-Networking; Deskbar section: Internet
+- Status: works with gaps
 
 ## Features
 
@@ -218,3 +222,21 @@ scripts/       make-hpkg.sh, verify-tunnel.sh
 
 > **Developer's note**: this software may contain traces of peanuts and LLM. It
 > has been developed with passion for the Haiku platform.
+
+## Dependencies
+
+`kanso_base >= 2026.4`.
+
+## Test
+
+Start Sotoportego. The connection window should open. The store package is the window. The tunnel daemon is not in the package.
+
+## What does not work
+
+A test run has not been recorded. The tunnel daemon is not shipped.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: TSMagicDns.h, TailscaleBackend.h, WireGuardBackend.cpp, WireGuardBackend.h, WireGuardRoutes.h.
+
+## Notes
+
+The description below is the project readme.

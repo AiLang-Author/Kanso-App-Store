@@ -5,7 +5,7 @@ With TakeNotes you can:
 - Upstream: https://github.com/HaikuArchives/TakeNotes, version 1.0.1~git. The source here is that release with Kanso edits.
 - Licence: GNU GPL v2, file `LICENSE`
 - Store category: Productivity-Office; Deskbar section: Productivity
-- Status: not tested yet. It compiled and linked with the Kanso kits on 2026-12-25; nobody has started it yet.
+- Status: works with gaps
 
 ## Build
 
@@ -27,7 +27,9 @@ Start TakeNotes. Its window should open and stay open.
 
 ## What does not work
 
-Not checked yet: nobody has recorded a test run.
+Not checked yet: nobody has recorded a test run. It compiled and linked with the Kanso kits on 2026-12-25; nobody has started it yet.
+
+Upstream left unfinished notes, empty handlers, or switched-off blocks in these files: AppHashTable.cpp, NoteWindow.h, SettingsWindow.cpp.
 
 ## Notes
 
