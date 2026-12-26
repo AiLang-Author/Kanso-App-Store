@@ -280,7 +280,7 @@ void KeyNameDB::generateKeyName(KeyEventParameter::KeyCode keyCode, MBCString& k
 	}	
 #endif
 	
-	sntprintf(buf, sizeof(buf)/sizeof(AChar), ALITERAL("(Keycode-%02lX)"), keyCode);
+	sntprintf(buf, sizeof(buf)/sizeof(AChar), ALITERAL("(Keycode-%02X)"), keyCode);
 	keyName = buf;
 }
 

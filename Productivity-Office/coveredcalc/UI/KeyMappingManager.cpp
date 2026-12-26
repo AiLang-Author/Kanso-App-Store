@@ -165,7 +165,7 @@ void KeyMappingManager::WriteOut(KeyMappings* keyMappings, ConstUTF8Str category
 	for (index = 0; index < length; index++)
 	{
 		UTF8Char buf[16];
-		sprintf(TypeConv::AsASCII(buf), "%02lX", mapping[index].KeyEventParam.GetKeyCode());
+		sprintf(TypeConv::AsASCII(buf), "%02X", mapping[index].KeyEventParam.GetKeyCode());
 		keyCode = buf;
 		makeModifierMask(mapping[index].KeyEventParam.GetModifiers(), modifiers);
 		keyFuncOperation->KeyFuncToFuncName(mapping[index].Function, function);

@@ -123,7 +123,7 @@ void SettingValue::SetValue(ConstAStr value)
 void SettingValue::SetValue(SInt32 value)
 {
 	UTF8Char buf[16];
-	snprintf(TypeConv::AsASCII(buf), sizeof(buf)/sizeof(UTF8Char), "%ld", value);
+	snprintf(TypeConv::AsASCII(buf), sizeof(buf)/sizeof(UTF8Char), "%d", value);
 	buf[sizeof(buf)/sizeof(UTF8Char) - 1] = '\0';
 	this->value = buf;
 }
@@ -134,7 +134,7 @@ void SettingValue::SetValue(SInt32 value)
 void SettingValue::SetValue(UInt32 value)
 {
 	UTF8Char buf[16];
-	snprintf(TypeConv::AsASCII(buf), sizeof(buf)/sizeof(UTF8Char), "%lu", value);
+	snprintf(TypeConv::AsASCII(buf), sizeof(buf)/sizeof(UTF8Char), "%u", value);
 	buf[sizeof(buf)/sizeof(SChar) - 1] = '\0';
 	this->value = buf;
 }
@@ -194,7 +194,7 @@ SInt32 SettingValue::AsSInt32() const
 {
 	SInt32 retValue;
 	
-	if (1 != sscanf(TypeConv::AsASCII(value), "%ld", &retValue))
+	if (1 != sscanf(TypeConv::AsASCII(value), "%d", &retValue))
 	{
 		retValue = 0;
 	}
@@ -212,7 +212,7 @@ UInt32 SettingValue::AsUInt32() const
 {
 	UInt32 retValue;
 	
-	if (1 != sscanf(TypeConv::AsASCII(value), "%lu", &retValue))
+	if (1 != sscanf(TypeConv::AsASCII(value), "%u", &retValue))
 	{
 		retValue = 0;
 	}
