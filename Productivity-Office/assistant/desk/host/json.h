@@ -65,6 +65,55 @@ json_skip_value(const char *p)
 	return p;
 }
 
+/* Four hex digits, or -1. */
+static long
+json_hex4(const char *s, size_t n)
+{
+	long v = 0;
+	int i;
+	if (n < 4)
+		return -1;
+	for (i = 0; i < 4; i++) {
+		char c = s[i];
+		v <<= 4;
+		if (c >= '0' && c <= '9')
+			v |= c - '0';
+		else if (c >= 'a' && c <= 'f')
+			v |= c - 'a' + 10;
+		else if (c >= 'A' && c <= 'F')
+			v |= c - 'A' + 10;
+		else
+			return -1;
+	}
+	return v;
+}
+
+static size_t
+json_put_utf8(char *out, long v)
+{
+	if (v < 0x80) {
+		out[0] = (char)v;
+		return 1;
+	}
+	if (v < 0x800) {
+		out[0] = (char)(0xC0 | (v >> 6));
+		out[1] = (char)(0x80 | (v & 0x3F));
+		return 2;
+	}
+	if (v < 0x10000) {
+		out[0] = (char)(0xE0 | (v >> 12));
+		out[1] = (char)(0x80 | ((v >> 6) & 0x3F));
+		out[2] = (char)(0x80 | (v & 0x3F));
+		return 3;
+	}
+	out[0] = (char)(0xF0 | (v >> 18));
+	out[1] = (char)(0x80 | ((v >> 12) & 0x3F));
+	out[2] = (char)(0x80 | ((v >> 6) & 0x3F));
+	out[3] = (char)(0x80 | (v & 0x3F));
+	return 4;
+}
+
+/* The result is never longer than the input. */
 static char *
 json_unescape(const char *s, size_t n)
 {
@@ -82,7 +131,26 @@ json_unescape(const char *s, size_t n)
 				out[w++] = '\r';
 			else if (c == 't')
 				out[w++] = '\t';
-			else
+			else if (c == 'b' || c == 'f')
+				out[w++] = ' ';
+			else if (c == 'u' && json_hex4(s + i + 2, n - i - 2) >= 0) {
+				long v = json_hex4(s + i + 2, n - i - 2);
+				i += 6;
+				if (v >= 0xD800 && v < 0xDC00 && i + 1 < n
+					&& s[i] == '\\' && s[i + 1] == 'u') {
+					long lo = json_hex4(s + i + 2, n - i - 2);
+					if (lo >= 0xDC00 && lo < 0xE000) {
+						v = 0x10000 + ((v - 0xD800) << 10) + (lo - 0xDC00);
+						i += 6;
+					}
+				}
+				/* Half of a pair is not a character. */
+				if (v >= 0xD800 && v < 0xE000)
+					v = 0xFFFD;
+				if (v != 0)
+					w += json_put_utf8(out + w, v);
+				continue;
+			} else
 				out[w++] = c;
 			i += 2;
 			continue;
@@ -105,6 +173,8 @@ json_escape(const char *s)
 	for (p = s; *p; p++) {
 		if (*p == '"' || *p == '\\' || *p == '\n' || *p == '\r')
 			n += 2;
+		else if ((unsigned char)*p < 32)
+			n += 6;
 		else
 			n += 1;
 	}
@@ -122,6 +192,8 @@ json_escape(const char *s)
 		} else if (*p == '\r') {
 			*w++ = '\\';
 			*w++ = 'r';
+		} else if ((unsigned char)*p < 32) {
+			w += sprintf(w, "\\u%04x", (unsigned char)*p);
 		} else {
 			*w++ = *p;
 		}

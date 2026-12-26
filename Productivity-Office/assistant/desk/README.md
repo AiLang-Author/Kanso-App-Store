@@ -51,6 +51,20 @@ assistant
 
 Does **not** touch leftover `assistant-agent --mcp` processes.
 
+## Helper agents in the desktop Assistant
+
+`assistant-host` has an Agent tool. The Assistant can hand a longer job, such
+as research or reading several files, to a helper with its own conversation. A
+helper can search the web and read and find files under the home folder, with
+the same limits as the Assistant: not `.ssh`, not the Assistant's settings and
+keys. It cannot change files, start programs or start another helper. One chat
+turn runs at most 3 helpers of 6 model calls each, within the chat's time.
+
+This is separate from the `assistant-agent` program below, which is a terminal
+agent with more tools. Both follow the same setting. `assistant-host` reads the
+`upstream` form of `agents.conf`; a `provider` line works in `assistant-agent`
+only.
+
 ## Which model the helper agents use
 
 By default a helper agent runs on the same provider, model and key as the

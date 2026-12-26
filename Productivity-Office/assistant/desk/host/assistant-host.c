@@ -963,6 +963,7 @@ static const char *k_desk_prompt =
 	"Write saves a file in the user's Assistant folder. "
 	"Read reads a file. Find looks for a file by name in the home directory. "
 	"Launch starts a program by its file name. Open opens a file in StyledEdit. "
+	"Agent gives a longer job to a helper and returns its result; use it for research or for work on several files, not for small questions. "
 	"Use a tool when the job needs it, then say what you did and the path. "
 	"A whole application or a long project is too big. One file is fine. Say so and offer a starting point. "
 	"If you still cannot tell, ask one short follow-up.";
@@ -1230,7 +1231,37 @@ static const char *k_desk_tools =
 	"{\"type\":\"function\",\"function\":{\"name\":\"Open\","
 	"\"description\":\"Open a file in StyledEdit.\","
 	"\"parameters\":{\"type\":\"object\",\"properties\":{"
-	"\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}}]";
+	"\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}},"
+	"{\"type\":\"function\",\"function\":{\"name\":\"Agent\","
+	"\"description\":\"Give a longer job to a helper agent: research, reading several files, a review, a draft. It can search the web and read and find files, not change them. It does not see this chat, so put everything it needs in task. It returns its result.\","
+	"\"parameters\":{\"type\":\"object\",\"properties\":{"
+	"\"task\":{\"type\":\"string\"}},\"required\":[\"task\"]}}}]";
+
+/* What a helper agent gets. Nothing here changes a file or starts a
+ * program, and there is no Agent, so a helper cannot start another. */
+static const char *k_agent_tools =
+	"[{\"type\":\"function\",\"function\":{\"name\":\"WebSearch\","
+	"\"description\":\"Search Google.\","
+	"\"parameters\":{\"type\":\"object\",\"properties\":{"
+	"\"query\":{\"type\":\"string\"}},\"required\":[\"query\"]}}},"
+	"{\"type\":\"function\",\"function\":{\"name\":\"Read\","
+	"\"description\":\"Read a text file under the user home.\","
+	"\"parameters\":{\"type\":\"object\",\"properties\":{"
+	"\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}},"
+	"{\"type\":\"function\",\"function\":{\"name\":\"Find\","
+	"\"description\":\"Find files by name under the user home.\","
+	"\"parameters\":{\"type\":\"object\",\"properties\":{"
+	"\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}}}]";
+static const char *k_agent_prompt =
+	"You are a helper agent on Kanso. Another assistant gave you one task. "
+	"Use the tools when the task needs them. You cannot ask questions. "
+	"Reply with the finished result only, in plain text, as short as the task allows.";
+static const int k_agent_rounds = 6;
+static const int k_agent_max = 3;	/* helpers in one chat: each one costs money */
+static const long k_agent_secs = 240;
+static const long k_answer_secs = 90;	/* kept for the answer after a helper */
+/* desk_run_calls keeps 20000 bytes. Three results have to fit. */
+static const size_t k_agent_bytes = 6000;
 
 static char *
 desk_with_search(const char *msgs, const char *results)
@@ -1671,12 +1702,34 @@ desk_open_file(const char *home, const char *path)
 	}
 }
 
+/* Who runs the tools: the chat, or a helper agent of that chat. */
+struct desk_ctx {
+	const char *home;
+	const char *settings;
+	const struct cfg *cfg;
+	int helper;
+	int agents;
+};
+
+static char *desk_agent(struct desk_ctx *ctx, const char *task);
+
 static char *
-desk_exec(const char *home, const char *name, const char *obj)
+desk_exec(struct desk_ctx *ctx, const char *name, const char *obj)
 {
+	const char *home = ctx->home;
 	char *a;
 	char *b;
 	char *out;
+	/* A model can name a tool that it was not offered. */
+	if (ctx->helper && strcmp(name, "WebSearch") != 0
+		&& strcmp(name, "Read") != 0 && strcmp(name, "Find") != 0)
+		return strdup("a helper agent does not have that tool");
+	if (strcmp(name, "Agent") == 0) {
+		a = desk_arg(obj, "task");
+		out = desk_agent(ctx, a);
+		free(a);
+		return out != NULL ? out : strdup("the helper agent could not start");
+	}
 	if (strcmp(name, "WebSearch") == 0) {
 		a = desk_arg(obj, "query");
 		out = websearch_ask(a);
@@ -1745,7 +1798,7 @@ desk_cut_off(const char *resp)
 }
 
 static char *
-desk_run_calls(const char *home, const char *resp)
+desk_run_calls(struct desk_ctx *ctx, const char *resp)
 {
 	const char *p;
 	char *joined = NULL;
@@ -1764,7 +1817,7 @@ desk_run_calls(const char *home, const char *resp)
 		size_t add;
 		if (!desk_next_call(&p, name, sizeof name, &obj))
 			break;
-		one = desk_exec(home, name, obj);
+		one = desk_exec(ctx, name, obj);
 		free(obj);
 		if (one == NULL)
 			one = strdup("tool failed");
@@ -1796,6 +1849,158 @@ desk_run_calls(const char *home, const char *resp)
 		return NULL;
 	}
 	return joined;
+}
+
+/* The model for helper agents. agents.conf is the user's choice and has the
+ * lines of server.conf. Without it a helper runs on the chat's own model
+ * and key. The chat's key never goes to another provider. */
+static int
+agent_config(struct cfg *a, const struct cfg *chat, const char *settings,
+	char *why, size_t n)
+{
+	char path[512];
+	FILE *f;
+	snprintf(path, sizeof path, "%s/agents.conf", settings);
+	f = fopen(path, "r");
+	if (f == NULL) {
+		if (errno == ENOENT) {
+			*a = *chat;
+			return 1;
+		}
+		snprintf(why, n, "agents.conf cannot be read");
+		return 0;
+	}
+	{
+		char line[1024];
+		int wants_key = 0;
+		memset(a, 0, sizeof *a);
+		while (fgets(line, sizeof line, f) != NULL) {
+			if (strncmp(line, "api_key_file", 12) == 0)
+				wants_key = 1;
+			apply_line(a, line);
+		}
+		fclose(f);
+		strip_slash(a->upstream);
+		if (!upstream_ok(a->upstream) || a->model[0] == '\0') {
+			snprintf(why, n, "agents.conf needs an upstream and a model line. "
+				"Choose the agents' model in Assistant settings");
+			return 0;
+		}
+		if (wants_key && a->key[0] == '\0') {
+			snprintf(why, n, "there is no key for the agents' provider. "
+				"Add it in Assistant settings");
+			return 0;
+		}
+	}
+	return 1;
+}
+
+/* Run one task in its own conversation and return the result as text. */
+static char *
+desk_agent(struct desk_ctx *ctx, const char *task)
+{
+	struct desk_ctx sub;
+	struct cfg a;
+	char why[400];
+	char *msgs = NULL;
+	char *resp = NULL;
+	char *out = NULL;
+	char *sys_esc;
+	char *task_esc;
+	char *content = NULL;
+	long code = 0;
+	time_t chat_deadline = g_deadline;
+	time_t now = mono_now();
+	int ran_tools = 0;
+	int round;
+	if (task == NULL || task[0] == '\0')
+		return strdup("the helper agent needs a task");
+	if (ctx->agents >= k_agent_max)
+		return strdup("no more helper agents in this chat turn. Answer with what you have");
+	if (chat_deadline - now < k_answer_secs + 20)
+		return strdup("no time left for a helper agent. Answer with what you have");
+	ctx->agents++;
+	why[0] = '\0';
+	if (!agent_config(&a, ctx->cfg, ctx->settings, why, sizeof why)) {
+		out = malloc(strlen(why) + 48);
+		if (out != NULL)
+			sprintf(out, "The helper agent did not run: %s", why);
+		memset(a.key, 0, sizeof a.key);
+		return out;
+	}
+	fprintf(stderr, "assistant-host: helper agent on %s\n", a.model);
+	memset(&sub, 0, sizeof sub);
+	sub.home = ctx->home;
+	sub.settings = ctx->settings;
+	sub.cfg = &a;
+	sub.helper = 1;
+	g_deadline = chat_deadline - k_answer_secs;
+	if (g_deadline > now + k_agent_secs)
+		g_deadline = now + k_agent_secs;
+	sys_esc = json_escape(k_agent_prompt);
+	task_esc = json_escape(task);
+	if (sys_esc != NULL && task_esc != NULL) {
+		size_t cap = strlen(sys_esc) + strlen(task_esc) + 96;
+		msgs = malloc(cap);
+		if (msgs != NULL)
+			snprintf(msgs, cap, "[{\"role\":\"system\",\"content\":\"%s\"},"
+				"{\"role\":\"user\",\"content\":\"%s\"}]", sys_esc, task_esc);
+	}
+	free(sys_esc);
+	free(task_esc);
+	snprintf(g_call_err, sizeof g_call_err, "out of memory");
+	for (round = 0; msgs != NULL && round < k_agent_rounds; round++) {
+		int last = round == k_agent_rounds - 1;
+		char *body = build_request(msgs, a.model, last ? NULL : k_agent_tools,
+			!last, 0, desk_window(&a));
+		char *ran;
+		char *next;
+		free(resp);
+		resp = body != NULL ? call_upstream(&a, body, &code) : NULL;
+		free(body);
+		if (resp == NULL || code < 200 || code >= 300)
+			break;
+		{
+			/* reply_content has one buffer, and the chat is using it. */
+			const char *at = strstr(resp, "\"message\"");
+			content = json_string_field(at != NULL ? at : resp, "content");
+		}
+		ran = last ? NULL : desk_run_calls(&sub, resp);
+		if (ran == NULL)
+			break;
+		ran_tools = 1;
+		free(content);
+		content = NULL;
+		next = desk_with_search(msgs, ran);
+		free(ran);
+		free(msgs);
+		msgs = next;
+	}
+	if (content != NULL && content[0] != '\0') {
+		size_t len = strlen(content);
+		if (len > k_agent_bytes) {
+			len = k_agent_bytes;
+			while (len > 0 && ((unsigned char)content[len] & 0xC0) == 0x80)
+				len--;
+		}
+		out = malloc(len + 32);
+		if (out != NULL) {
+			memcpy(out, content, len);
+			strcpy(out + len, content[len] != '\0' ? "\n[the rest was cut]" : "");
+		}
+	} else {
+		fail_text(resp, code, ran_tools, why, sizeof why);
+		fprintf(stderr, "assistant-host: helper agent: %s\n", why);
+		out = malloc(strlen(why) + 48);
+		if (out != NULL)
+			sprintf(out, "The helper agent did not finish. %s", why);
+	}
+	free(content);
+	free(msgs);
+	free(resp);
+	memset(a.key, 0, sizeof a.key);
+	g_deadline = chat_deadline;
+	return out;
 }
 
 /* The second call drops the thinking mode or the tools. That can help an
@@ -1927,6 +2132,7 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 	resp = body != NULL ? call_upstream(&c, body, &code) : NULL;
 	content = (resp != NULL && code >= 200 && code < 300) ? reply_content(resp) : NULL;
 	if (desk) {
+		struct desk_ctx ctx = {home, settings, &c, 0, 0};
 		int round;
 		for (round = 0; round < 4; round++) {
 			char *ran;
@@ -1947,7 +2153,7 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 			if (cut && resp != NULL && strstr(resp, "\"tool_calls\"") != NULL)
 				ran = strdup("the tool call was cut off before it finished. Say the file is too big and offer a starting point.");
 			else
-				ran = desk_run_calls(home, resp);
+				ran = desk_run_calls(&ctx, resp);
 			if (ran == NULL)
 				break;
 			ran_tools = 1;
