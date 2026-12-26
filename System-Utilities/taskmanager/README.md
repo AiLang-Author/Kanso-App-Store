@@ -2,6 +2,8 @@
 
 Cool NT-like system and process monitor.
 
+**Needs repair.** It works through an add-on that a package cannot carry yet, so it is not in the store.
+
 - Upstream: https://github.com/HaikuArchives/TaskManager, version 0.1.7. The source here is that release with Kanso edits.
 - Licence: Apache v2, file `LICENSE.TXT`
 - Store category: System-Utilities; Deskbar section: System

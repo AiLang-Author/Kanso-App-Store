@@ -2,6 +2,8 @@
 
 Tracker add-on to take snapshots of files or folders.
 
+**Needs repair.** It works through an add-on that a package cannot carry yet, so it is not in the store.
+
 - Upstream: https://github.com/HaikuArchives/SnapShot, version 1.0. The source here is that release with Kanso edits.
 - Licence: BSD (3-clause), file `LICENSE`
 - Store category: Files-Backup; Deskbar section: Graphics & Media

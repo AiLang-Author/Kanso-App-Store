@@ -2,6 +2,8 @@
 
 Control your mouse with the keyboard.
 
+**Needs repair.** It works through an add-on that a package cannot carry yet, so it is not in the store.
+
 - Upstream: https://github.com/HaikuArchives/KeyCursor, version 1.2. The source here is that release with Kanso edits.
 - Licence: Be Sample Code License, file `LICENSE`
 - Store category: Desktop-Input; Deskbar section: Preferences

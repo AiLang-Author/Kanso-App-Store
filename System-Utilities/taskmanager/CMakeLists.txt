@@ -1,4 +1,5 @@
 kanso_port_program(TaskManager
+	NO_PACKAGE
 	PACKAGE_SECTION system
 	PACKAGE_CATEGORY System-Utilities
 	OUTPUT_NAME TaskManager

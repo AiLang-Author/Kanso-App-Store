@@ -1,4 +1,5 @@
 kanso_port_program(JoystickUtilizer
+	NO_PACKAGE
 	PACKAGE_SECTION preferences
 	PACKAGE_CATEGORY Desktop-Input
 	EXCLUDE input_device/InputDevice.cpp

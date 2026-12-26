@@ -2,6 +2,8 @@
 
 Tracker add-on which creates BeOS style bitmap icons from images.
 
+**Needs repair.** It works through an add-on that a package cannot carry yet, so it is not in the store.
+
 - Upstream: https://github.com/augiedoggie/ImageToIcon, version 1.0. The source here is that release with Kanso edits.
 - Licence: GNU GPL v2, file `License.rst`
 - Store category: Graphics-Design; Deskbar section: Graphics & Media

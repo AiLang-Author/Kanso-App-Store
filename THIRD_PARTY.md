@@ -86,7 +86,6 @@ here, and can't be published until it is.
 | binaryclock | 20141223 | GNU GPL v2. The text is `Productivity-Office/binaryclock/LICENSE`. https://github.com/HaikuArchives/BinaryClock |
 | bong | 1.4~git | Freeware, "do as you will". The text is `Games/bong/licenses/bong`. https://github.com/HaikuArchives/Bong |
 | brie | 0.4 | MIT. The text is `Development-Engineering/brie/LICENSE`. https://github.com/HaikuArchives/Brie |
-| bsap | 0.8 | GNU GPL v2. The text is `Productivity-Office/bsap/COPYING`. https://github.com/ytmytm/beos-bsap |
 | bshisen | 1.2 | MIT. The text is `Games/bshisen/LICENSE`. https://github.com/HaikuArchives/BShisen |
 | bsnow | 1.0.0 | MIT. The text is `Games/bsnow/LICENSE`. https://github.com/HaikuArchives/BSnow |
 | butterfly | 1.6.2 | MIT. The text is `Graphics-Design/butterfly/LICENSE`. http://oxben.free.fr/butterfly/Butterfly.html |
@@ -98,13 +97,10 @@ here, and can't be published until it is.
 | conway | 0.9 | GNU GPL v2. The text is `Games/conway/COPYING`. https://github.com/HaikuArchives/Conway |
 | copynametoclipboard | 1.0.1 | MIT. The text is `Files-Backup/copynametoclipboard/LICENSE`. https://github.com/HaikuArchives/CopyNameToClipboard |
 | coveredcalc | 1.10.0 | MIT. The text is `Productivity-Office/coveredcalc/license.txt`. https://code.google.com/p/coveredcalc |
-| debugmonitor | 0.1.1~20181227 | MIT. The text is `Development-Engineering/debugmonitor/LICENSE`. https://github.com/HaikuArchives/DebugMonitor |
 | deeperpeople | 1.0.0 | BSD (3-clause). The text is `Productivity-Office/deeperpeople/LICENSE`. https://github.com/HaikuArchives/$APP |
-| deskbareyes | 0.1.1 | Regarded as public domain, no licence was ever stated. The text is `Desktop-Input/deskbareyes/licenses/deskbareyes`. https://github.com/HaikuArchives/DeskbarEyes |
 | desknotes | 1.2.1 | BSD (3-clause). The text is `Productivity-Office/desknotes/LICENSE.txt`. https://github.com/HaikuArchives/DeskNotes |
 | dockbert | 1.0.2b1 | BSD (3-clause). The text is `Desktop-Input/dockbert/LICENSE`. https://github.com/HaikuArchives/DockBert |
 | drumku | 0.5.0 | MIT. The text is `Multimedia-Audio/drumku/LICENSE`. https://github.com/rations/DRUMku |
-| eventual | 1.0 | MIT. The text is `Productivity-Office/eventual/License.txt`. https://sourceforge.net/projects/eventual/ |
 | filecropper | 1 | MIT. The text is `Graphics-Design/filecropper/LICENSE`. https://github.com/HaikuArchives/FileCropper |
 | filwip | 2.0.0 | Somebody Public License: modified versions must say so; commercial bundling needs the author. The text is `Files-Backup/filwip/licenses/SPL`. https://github.com/HaikuArchives/FilWip |
 | finance | 1.0.0 | GNU GPL v2. The text is `Productivity-Office/finance/LICENSE`. https://github.com/HaikuArchives/Finance |
@@ -141,7 +137,6 @@ here, and can't be published until it is.
 | mrpeeps | 1.2 | MIT. The text is `Productivity-Office/mrpeeps/LICENSE`. https://github.com/HaikuArchives/MrPeeps |
 | namku | 0.5.0 | MIT. The text is `Multimedia-Audio/namku/LICENSE`. https://github.com/rations/NAMku |
 | namp | 0.8.0 | MIT. The text is `Multimedia-Audio/namp/LICENSE`. https://github.com/rations/NAMp-rations |
-| netpulse | 0.2.3 | MIT. The text is `Internet-Networking/netpulse/LICENSE`. https://github.com/HaikuArchives/NetPulse |
 | nightandday | 0.1.2 | GNU GPL v2. The text is `Desktop-Input/nightandday/License`. https://github.com/HaikuArchives/NightAndDay |
 | niue | 20140701 | Non-commercial use and redistribution only. The text is `Development-Engineering/niue/licenses/Niue`. https://github.com/HaikuArchives/Niue |
 | openoriginpackage | 1.1.3 | MIT. The text is `Files-Backup/openoriginpackage/LICENSE`. https://github.com/humdingerb/OpenOriginPackage |
@@ -151,13 +146,10 @@ here, and can't be published until it is.
 | peggy | 0.7.5 | MIT. The text is `Games/peggy/LICENSE`. https://codeberg.org/andimachovec/Peggy |
 | phantomlimb | 1 | Public Domain. The text is `Multimedia-Audio/phantomlimb/LICENSE`. https://github.com/HaikuArchives/PhantomLimb |
 | ponpokodiff | 0.5.2 | MIT. The text is `Development-Engineering/ponpokodiff/LICENSE`. https://github.com/HaikuArchives/PonpokoDiff |
-| ppviewer | 1.0.0 | MIT. The text is `Files-Backup/ppviewer/LICENSE`. https://github.com/HaikuArchives/PPViewer |
 | qemu | 8.2.2 | GNU GPL v2, the text comes with the upstream source. https://www.qemu.org/ |
-| querywatcher | 1.4 | Public Domain. The text is `Files-Backup/querywatcher/LICENSE`. https://github.com/HaikuArchives/QueryWatcher |
 | quicklaunch | 1.9 | MIT. The text is `Desktop-Input/quicklaunch/LICENSE`. https://codeberg.org/humdinger/quicklaunch |
 | randomizer | 1.2.2 | MIT. The text is `System-Utilities/randomizer/LICENSE`. https://github.com/HaikuArchives/Randomizer/ |
 | rawaes | 1.1 | Free to distribute, only with its source. The text is `Files-Backup/rawaes/licenses/Rawaes`. https://github.com/bbjimmy/rawaes |
-| remember | 1.0.0 | MIT. The text is `Productivity-Office/remember/LICENSE`. https://github.com/HaikuArchives/Remember |
 | rename | 3.9.0 | Public Domain. The text is `Files-Backup/rename/License`. https://github.com/bbjimmy/ReName_for_HAIKU |
 | resourceedit | 1.0_git | MIT. The text is `Development-Engineering/resourceedit/LICENSE`. https://github.com/HaikuArchives/ResourceEdit |
 | rktuner | 0.5.0 | MIT. The text is `Multimedia-Audio/rktuner/LICENSE`. https://github.com/rations/rktuner |
@@ -195,11 +187,8 @@ here, and can't be published until it is.
 | vwget | 20141229 | GNU GPL v2. The text is `Internet-Networking/vwget/COPYING`. https://github.com/HaikuArchives/VWGet |
 | wakeup | 1.0 | MIT. The text is `Productivity-Office/wakeup/LICENSE`. https://github.com/HaikuArchives/WakeUp |
 | weather | 1.2 | MIT. The text is `Internet-Networking/weather/LICENSE`. https://github.com/HaikuArchives/Weather |
-| webwatch | 1.0~git | MIT. The text is `Internet-Networking/webwatch/LICENSE`. https://github.com/HaikuArchives/WebWatch |
-| whereismymouse | 1.0 | MIT. The text is `Desktop-Input/whereismymouse/LICENSE`. https://github.com/HaikuArchives/WheresMyMouse |
 | wine | 11.8 | LGPL v2.1 or later, the text comes with the upstream source. https://www.winehq.org |
 | wordclock | 0.1.1 | MIT. The text is `Productivity-Office/wordclock/LICENSE`. https://github.com/Janus2/WordClock |
-| workspacenumber | 0.2 | MIT. The text is `Desktop-Input/workspacenumber/LICENSE`. https://github.com/HaikuArchives/WorkspaceNumber |
 | zookeeper | 2.1.1 | Public Domain. The text is `Development-Engineering/zookeeper/License`. https://github.com/HaikuArchives/ZooKeeper |
 
 ## System libraries

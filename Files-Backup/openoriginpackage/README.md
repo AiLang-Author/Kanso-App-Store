@@ -2,6 +2,8 @@
 
 A Tracker add-on to find the package a file originates from.
 
+**Needs repair.** It works through an add-on that a package cannot carry yet, so it is not in the store.
+
 - Upstream: https://github.com/humdingerb/OpenOriginPackage, version 1.1.3. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Files-Backup; Deskbar section: System

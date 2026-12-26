@@ -2207,3 +2207,34 @@ Reason for every line unless noted: HaikuPorts recipe; not in the store, not in 
 - x11-themes/adwaita-icon-theme
 - x11-themes/adwaita-icon-theme-legacy
 - x11-themes/haiku-svg-icon-theme
+
+## Dropped on 2026-12-25
+
+No solid use for the average person, or a fuller app already does it. The sources stay in the git history.
+
+- Productivity-Office/eventual
+- Desktop-Input/deskbareyes
+- Desktop-Input/whereismymouse
+- Desktop-Input/workspacenumber
+- Development-Engineering/debugmonitor
+- Files-Backup/ppviewer
+- Files-Backup/querywatcher
+- Internet-Networking/netpulse
+- Internet-Networking/webwatch
+- Productivity-Office/bsap
+- Productivity-Office/remember
+
+## Needs repair: not packaged
+
+These work through a Tracker or input-server add-on. A package cannot carry an add-on yet, so the app would install and do nothing. `NO_PACKAGE` in their `CMakeLists.txt` keeps them out of the store; remove it when add-ons can be packaged.
+
+- Desktop-Input/bamkeys
+- Desktop-Input/keycursor
+- Desktop-Input/universalscroller
+- Desktop-Input/joystickutilizer
+- System-Utilities/taskmanager
+- Files-Backup/aesaddon
+- Files-Backup/copynametoclipboard
+- Files-Backup/openoriginpackage
+- Graphics-Design/imagetoicon
+- Files-Backup/snapshot

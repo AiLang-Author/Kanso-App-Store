@@ -2,6 +2,8 @@
 
 Converts joystick signals to keyboard events.
 
+**Needs repair.** It works through an add-on that a package cannot carry yet, so it is not in the store.
+
 - Upstream: https://github.com/HaikuArchives/JoystickUtilizer, version 2.0.1. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Desktop-Input; Deskbar section: Preferences

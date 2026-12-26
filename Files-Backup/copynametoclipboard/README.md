@@ -2,6 +2,8 @@
 
 A Tracker add-on to get the path to a file quick and easy.
 
+**Needs repair.** It works through an add-on that a package cannot carry yet, so it is not in the store.
+
 - Upstream: https://github.com/HaikuArchives/CopyNameToClipboard, version 1.0.1. The source here is that release with Kanso edits.
 - Licence: MIT, file `LICENSE`
 - Store category: Files-Backup; Deskbar section: System

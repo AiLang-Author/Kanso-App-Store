@@ -2,6 +2,8 @@
 
 Enhanced input methods for BeOS and Haiku.
 
+**Needs repair.** It works through an add-on that a package cannot carry yet, so it is not in the store.
+
 - Upstream: https://github.com/HaikuArchives/UniversalScroller, version 4.0.1~20171227. The source here is that release with Kanso edits.
 - Licence: GNU GPL v2, file `LICENSE.txt`
 - Store category: Desktop-Input; Deskbar section: Preferences

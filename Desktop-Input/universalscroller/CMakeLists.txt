@@ -1,4 +1,5 @@
 kanso_port_program(UniversalScroller
+	NO_PACKAGE
 	PACKAGE_SECTION preferences
 	PACKAGE_CATEGORY Desktop-Input
 	OUTPUT_NAME Preferences

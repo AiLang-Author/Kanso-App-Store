@@ -1,5 +1,6 @@
 # Preflet. The shared object under src/ is the input_server add-on.
 kanso_port_program(KeyCursor
+	NO_PACKAGE
 	PACKAGE_SECTION preferences
 	PACKAGE_CATEGORY Desktop-Input
 	OUTPUT_NAME KeyCursor
