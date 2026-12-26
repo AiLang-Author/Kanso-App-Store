@@ -37,6 +37,7 @@ public:
 						SearchView(BRect frame);
 						SearchView(BMessage *data);
 						~SearchView();
+	virtual void		AttachedToWindow();
 	virtual void 		Draw(BRect);
 	virtual void 		MessageReceived(BMessage *msg);
 	static 				BArchivable *Instantiate(BMessage *archive);

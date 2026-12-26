@@ -3,6 +3,7 @@
  *  Distributed under the terms of the MIT license.
 */       
 #include "SearchView.h"
+#include "SearchService.h"
 #include <String.h>
 #include <TextView.h>
 #include <Button.h>
@@ -13,6 +14,7 @@
 #include <Volume.h>
 #include <Directory.h>
 #include <PopUpMenu.h>
+#include <Roster.h>
 #include <iostream>
 #include <cstdlib>
 #include <fstream>
@@ -22,6 +24,7 @@
 #define B_TRANSLATION_CONTEXT "Main view"
 
 const float kDraggerSize = 7;
+static const char* const kSearXNG = "SearXNG";
 
 
 SearchView_btn::SearchView_btn(BRect frame)
@@ -90,40 +93,27 @@ void
 SearchView::iLoad()
 {
 	// Load Configure
-	char buf[128];
-	memset(buf, 0, sizeof(char) * 128);
-	dev_t volume = dev_for_path("/boot");
-	status_t result = find_directory(B_USER_SETTINGS_DIRECTORY, volume, false, buf, 100);
-	sprintf(buf, "%s/%s", buf, HAIKU_WEBSEARCH_DIRECTORY);
-	result = create_directory(buf, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-	sprintf(buf, "%s/%s", buf, HAIKU_WEBSEARCH_ENGINES);
-	(void)result;
-	std::ifstream engines(buf);
+	BPath path;
+	std::ifstream engines;
+	if (find_directory(B_USER_SETTINGS_DIRECTORY, &path) == B_OK
+		&& path.Append(HAIKU_WEBSEARCH_DIRECTORY "/" HAIKU_WEBSEARCH_ENGINES) == B_OK)
+		engines.open(path.Path());
 	std::string title;
 	std::string link;
-	while(!engines.eof())
+	while(engines >> title >> link)
 	{
-		engines >> title >> link;
-		if(title == "" || link == "")
-			break;
 		for(size_t i = 0; i < title.size(); i++)
 			if(title[i] == '_')
-				title[i++] = ' ';
+				title[i] = ' ';
 		search_engines.insert(std::pair<std::string, std::string>(title, link));
 	}
-	if(search_engines.size() == 0 || search_engines.find("Good Search") == search_engines.end())
-		search_engines.insert(std::pair<std::string, std::string>("Good Search", 
-				"http://www.goodsearch.com/search-web?charityid=949749&keywords=%s"));
-	
-	iChangeEngine("Good Search");
+	// The address is looked up when a search is made.
+	search_engines[kSearXNG] = "";
+	iChangeEngine(kSearXNG);
 	
 	fPopupMenu = new BPopUpMenu("sel_menu");
 	for(std::map<std::string, std::string>::iterator it = search_engines.begin(); it!=search_engines.end(); ++it)
-	{
 		fPopupMenu->AddItem(new BMenuItem(it->first.c_str(), NULL));
-		std::cout << "Title: " << it->first << "; Link: " << it->second << std::endl;
-	}
-	std::cout << "Current Engine: " << current_engine << " (" << search_engines[current_engine] << ")" << std::endl;
 }
 
 
@@ -155,6 +145,15 @@ SearchView::SearchView(BMessage *archive)
 
 SearchView::~SearchView()
 {}
+
+
+void
+SearchView::AttachedToWindow()
+{
+	BView::AttachedToWindow();
+	// Enter searches. The window may be another program's.
+	subView->fTextControl->SetTarget(this);
+}
 
 
 void
@@ -203,7 +202,6 @@ SearchView::Archive(BMessage *archive, bool deep) const
 	BView::Archive(archive, deep);
 
 	archive->AddString("add_on", "application/x-vnd.Haiku-WebSearch");
-	archive->AddString("class", "WebSearch");
 	
 	archive->AddRect("bounds", Bounds());
 	
@@ -236,12 +234,21 @@ SearchView::iChangeEngine(std::string engine)
 void
 SearchView::iSearch()
 {
-	char buf[512];
-	memset(buf, 0, sizeof(char) * 512);
-	sprintf(buf,search_engines[current_engine].c_str(), subView->fTextControl->Text());
-	char cmd[512+16];
-	memset(cmd, 0, sizeof(char) * (512 + 16));
-	sprintf(cmd, "xdg-open \"%s\"", buf);
-	std::cout << cmd << std::endl;
-	system(cmd);
+	const char* query = subView->fTextControl->Text();
+	std::string pattern = search_engines[current_engine];
+	const char* problem = NULL;
+	if (query == NULL || query[0] == '\0')
+		return;
+	if (current_engine == kSearXNG)
+		pattern = find_searxng();
+	if (pattern.empty())
+		problem = "The search service (SearXNG) is not running on this PC.";
+	else if (be_roster->OpenURL(search_url(pattern, query).c_str()) != B_OK)
+		problem = "The web browser did not open.";
+	if (problem != NULL) {
+		BAlert* alert = new BAlert("search", problem, "OK", NULL, NULL,
+			B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+		alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+		alert->Go(NULL);
+	}
 }

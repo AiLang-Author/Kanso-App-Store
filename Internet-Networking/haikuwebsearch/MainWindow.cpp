@@ -43,14 +43,5 @@ MainWindow::QuitRequested()
 void
 MainWindow::MessageReceived(BMessage *msg)
 {
-	switch (msg->what) {
-		case MSG_SEARCH:
-		{
-			//sview->iSearch();
-			break;
-		}
-		default:
-			BWindow::MessageReceived(msg);
-			break;
-	}
+	BWindow::MessageReceived(msg);
 }
