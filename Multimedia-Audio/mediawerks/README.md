@@ -37,6 +37,21 @@ make ENGINE_OUT=$OUT                # build MediaWerks
 
 It needs the Kanso GCC 13 toolchain (`~/kanso-br`) and a Kanso OS checkout (`KANSO_OS_DIR`).
 
+## Where your files go
+
+Everything you make is in one folder, `MediaWerks`, in your home folder:
+
+| Folder | Holds |
+| --- | --- |
+| `Projects` | One folder per project, with its recordings and mixdowns |
+| `Files` | Any other audio you want to use |
+| `Samples` | Loops and one-shots. The Sounds tab lists these |
+| `Stems` | Stem packs, and the raw stems you export: one folder per song |
+| `MIDI` | MIDI files |
+| `VST` | Plug-ins of any format |
+
+The Files tab shows the open project's audio, then what is in these folders. `Projects` was named `Songs` before, and an old `Songs` folder is renamed at the next start. Kanso does not run programs from a home folder, so a plug-in in `VST` loads only where that is allowed. Plug-ins from the App Store always load.
+
 ## What is in `engine/`
 
 Ardour 9.11.0 without its GTK GUI: no `gtk2_ardour`, bundled GTK (`libs/tk`), canvas, widgets or control-surface plug-ins, all of which link GTK. The first commit of the folder has the upstream files unchanged, so `git log -- engine` shows every Kanso edit. Two of those are ALSA fixes made on the PC.

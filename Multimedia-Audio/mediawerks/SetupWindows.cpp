@@ -2636,9 +2636,9 @@ public:
 		fVst = add_text(locations, BRect(16, 136, 800, 158), "vst",
 			"Plug-in folders:", song.vstPath.String(), 160);
 		locations->AddChild(new BStringView(BRect(16, 180, 800, 200), "note",
-			paths_noexec(paths().effects)
+			paths_noexec(paths().vst)
 				? "Home folders cannot run programs here. Install plug-ins from the App Store."
-				: "Put a plug-in in Effects or Instruments, then apply Options to scan again."));
+				: "Put a plug-in in MediaWerks/VST, then apply Options to scan again."));
 		add_page(fTabs, locations);
 
 		BView* audio = make_page("Audio Setup");

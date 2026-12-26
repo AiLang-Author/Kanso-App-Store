@@ -3,6 +3,10 @@
 
 #include <Alert.h>
 #include <AppDefs.h>
+#include <Button.h>
+#include <MessageRunner.h>
+#include <OS.h>
+#include <StatusBar.h>
 #include <Application.h>
 #include <Entry.h>
 #include <FilePanel.h>
@@ -111,6 +115,16 @@ private:
 	BWindow*	fMain;
 	bool		fAllowQuit;
 };
+
+static BString
+leaf_name(const BString& path)
+{
+	BString leaf(path);
+	int32 slash = leaf.FindLast('/');
+	if (slash >= 0)
+		leaf.Remove(0, slash + 1);
+	return leaf;
+}
 
 class SplitterView : public BView {
 public:
@@ -327,6 +341,8 @@ MainWindow::MainWindow()
 	fMixerHeight(230),
 	fMixerOpen(true),
 	fMixerDetached(false),
+	fImporting(false),
+	fImportWindow(NULL),
 	fPlaying(false),
 	fShowTips(true),
 	fRunner(NULL),
@@ -342,13 +358,14 @@ MainWindow::MainWindow()
 	fMixerWindow(NULL),
 	fSplit(NULL),
 	fSessionName("Untitled"),
-	fSessionFolder((paths().songs + "/Untitled").c_str()),
+	fSessionFolder((paths().projects + "/Untitled").c_str()),
 	fDirty(false),
 	fSuspendUndo(false),
 	fCleanUndo(0),
 	fCleanLost(false),
 	fOpenPanel(NULL),
 	fImportPanel(NULL),
+	fExportPanel(NULL),
 	fNewDialog(NULL),
 	fRecentDialog(NULL),
 	fSaveAsDialog(NULL),
@@ -422,6 +439,8 @@ MainWindow::~MainWindow()
 	fRunner = NULL;
 	delete fOpenPanel;
 	delete fImportPanel;
+	delete fExportPanel;
+	be_app->PostMessage(kMsgWindowGone);
 }
 
 static bool
@@ -853,10 +872,8 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 	if (strcmp(action, "QuickExport") == 0 || strcmp(action, "ExportAudio") == 0
 		|| strcmp(action, "export-mixdown") == 0 || strcmp(action, "StemExport") == 0
 		|| strcmp(action, "export-stems") == 0) {
-		int mode = (strcmp(action, "StemExport") == 0
-			|| strcmp(action, "export-stems") == 0) ? 2 : 0;
-		char path[512];
-		engine_export(mode, NULL, path, (int)sizeof(path));
+		AskExport(strcmp(action, "StemExport") == 0
+			|| strcmp(action, "export-stems") == 0 ? kExportStems : kExportMix);
 		return;
 	}
 	if (strcmp(action, "ToggleClick") == 0) {
@@ -2107,9 +2124,8 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		return;
 	}
 	if (strcmp(action, "export-region") == 0) {
-		char path[512];
-		engine_export_region(fSong.clips[(size_t)index].regionId.String(),
-			path, (int)sizeof(path));
+		AskExport(kExportClip, fSong.clips[(size_t)index].regionId,
+			fSong.clips[(size_t)index].name);
 		return;
 	}
 	if (strcmp(action, "uncombine-regions") == 0) {
@@ -2268,11 +2284,9 @@ MainWindow::BuildMenus()
 	add_action(session, "Remove Video", "CloseVideo", kMsgMenuAction);
 	session->AddSeparatorItem();
 	BMenu* exportMenu = new BMenu("Export");
-	add_action(exportMenu, "Quick Audio Export...", "QuickExport",
+	add_action(exportMenu, "Mixdown to Audio File...", "QuickExport",
 		kMsgMenuAction);
-	add_action(exportMenu, "Export to Audio File(s)...", "ExportAudio",
-		kMsgMenuAction);
-	add_action(exportMenu, "Stem export...", "StemExport", kMsgMenuAction);
+	add_action(exportMenu, "Raw Stems (no faders or effects)...", "StemExport", kMsgMenuAction);
 	add_action(exportMenu, "Export to Video File...", "ExportVideo",
 		kMsgMenuAction);
 	session->AddItem(exportMenu);
@@ -2679,7 +2693,7 @@ MainWindow::BuildMenus()
 		kMsgMenuAction);
 	add_action(duplicate, "Fill Track", "region-fill-track", kMsgMenuAction);
 	region->AddItem(duplicate);
-	add_action(region, "Export...", "export-region", kMsgMenuAction);
+	add_action(region, "Export Raw Audio (no faders or effects)...", "export-region", kMsgMenuAction);
 	add_action(region, "Bounce (without processing)",
 		"bounce-regions-unprocessed", kMsgMenuAction);
 	add_action(region, "Bounce (with processing)", "bounce-regions-processed",
@@ -2696,7 +2710,7 @@ MainWindow::BuildMenus()
 	add_action(song, "Import Song Data...", "import-song-data", kMsgMenuAction);
 	song->AddSeparatorItem();
 	add_action(song, "Export Mixdown...", "export-mixdown", kMsgMenuAction, 'E');
-	add_action(song, "Export Stems...", "export-stems", kMsgMenuAction, 'E',
+	add_action(song, "Export Raw Stems (no faders or effects)...", "export-stems", kMsgMenuAction, 'E',
 		B_COMMAND_KEY | B_SHIFT_KEY);
 	song->AddSeparatorItem();
 	add_action(song, "Add to Project", "add-to-project", kMsgMenuAction);
@@ -3289,6 +3303,14 @@ MainWindow::FrameResized(float newWidth, float newHeight)
 bool
 MainWindow::QuitRequested()
 {
+	if (!SaveFirst())
+		return false;
+	// engine_shutdown() stops an import and waits for it.
+	fImports.clear();
+	engine_import_cancel();
+	if (fImportWindow != NULL && fImportWindow->Lock())
+		fImportWindow->Quit();
+	fImportWindow = NULL;
 	plugin_editors_shutdown();
 	delete fPluginRunner;
 	fPluginRunner = NULL;
@@ -3301,7 +3323,15 @@ MainWindow::QuitRequested()
 		fMixerWindow = NULL;
 		fMixerDetached = false;
 	}
-	be_app->PostMessage(B_QUIT_REQUESTED);
+	// A file panel only hides when it is asked to quit, and answers no, which
+	// would stop the whole application from quitting.
+	delete fOpenPanel;
+	fOpenPanel = NULL;
+	delete fImportPanel;
+	fImportPanel = NULL;
+	delete fExportPanel;
+	fExportPanel = NULL;
+	// ~MainWindow() tells the application, which then quits.
 	return true;
 }
 
@@ -3592,56 +3622,81 @@ MainWindow::MessageReceived(BMessage* message)
 			if (fPlaying)
 				Stop();
 			int track = SelectedAudioTrack();
-			float beat = fSong.Snap(fSong.playhead);
-			bool added = false;
-			for (size_t i = 0; i < paths.size(); i++) {
-				BString full = paths[i];
-				BString leaf(full);
-				int32 slash = leaf.FindLast('/');
-				if (slash >= 0)
-					leaf.Remove(0, slash + 1);
-				if (leaf.Length() == 0)
-					continue;
-				bool exists = false;
-				for (size_t n = 0; n < fSong.pool.size(); n++) {
-					if (fSong.pool[n].folder == kFolderMedia
-						&& fSong.pool[n].name == leaf) {
-						if (fSong.pool[n].path.Length() == 0)
-							fSong.pool[n].path = full;
-						exists = true;
+			StartImport(paths, track >= 0
+				? fSong.tracks[(size_t)track].name : BString(),
+				fSong.Snap(fSong.playhead));
+			break;
+		}
+		case kMsgImportFile:
+		{
+			const char* path = message->FindString("path");
+			const char* name = message->FindString("track");
+			void* data = NULL;
+			float beat = 0;
+			int32 peaks = -1;
+			message->FindPointer("read", &data);
+			message->FindFloat("beat", &beat);
+			message->FindInt32("peaks", &peaks);
+			fImporting = false;
+			EnginePlacement placed;
+			if (path != NULL && name != NULL && data != NULL
+				&& engine_import_place((EngineImport*)data, name, beat,
+					&placed)) {
+				PushUndo();
+				AddMedia(path);
+				for (int i = 0; i < (int)fSong.tracks.size(); i++) {
+					if (fSong.tracks[(size_t)i].name == name) {
+						AddPlacedClip(i, beat, placed, peaks);
 						break;
 					}
 				}
-				if (!exists) {
-					if (!added)
-						PushUndo();
-					PoolItem item;
-					item.name = leaf;
-					item.folder = kFolderMedia;
-					item.audio = true;
-					item.path = full;
-					fSong.pool.push_back(item);
-					added = true;
-				}
-				if (track < 0)
-					continue;
-				EnginePlacement placed;
-				if (!engine_import_file(full.String(),
-					fSong.tracks[(size_t)track].name.String(), beat, &placed))
-					continue;
-				if (!added)
-					PushUndo();
-				AddPlacedClip(track, beat, placed);
-				added = true;
-			}
-			if (added) {
-				if (fInspector != NULL)
-					fInspector->ShowFiles();
 				NoteDirty();
 				InvalidateSong();
-			}
+			} else if (path != NULL && !message->HasBool("cancelled"))
+				fImportFailed << leaf_name(path) << "\n";
+			NextImport();
 			break;
 		}
+		case kMsgExportChosen:
+			ExportChosen(message);
+			break;
+		case kMsgExportDone:
+		{
+			fImporting = false;
+			bool ok = false;
+			bool cancelled = false;
+			BString path;
+			int32 mode = kExportMix;
+			message->FindInt32("mode", &mode);
+			message->FindBool("ok", &ok);
+			message->FindBool("cancelled", &cancelled);
+			message->FindString("path", &path);
+			if (fInspector != NULL)
+				fInspector->RescanFolders();
+			NextImport();
+			if (cancelled)
+				break;
+			BString text;
+			if (ok) {
+				text << "Exported to:\n" << path;
+				if (mode == kExportStems) {
+					text << "\n\nStems are the clips of each audio track as they "
+						"are, without faders or effects.";
+				}
+			} else {
+				text = "The export failed.";
+				const char* why = message->FindString("why");
+				if (why != NULL && why[0] != '\0')
+					text << "\n\n" << why;
+			}
+			BAlert* alert = new BAlert("Export", text.String(), "OK");
+			alert->Go(NULL);
+			break;
+		}
+		case kMsgImportCancel:
+			fImports.clear();
+			engine_import_cancel();
+			break;
 		case kMsgSessionResult:
 		{
 			const char* name = message->FindString("name");
@@ -3653,7 +3708,8 @@ MainWindow::MessageReceived(BMessage* message)
 				break;
 			if (fPlaying)
 				Stop();
-			if (!engine_new_session(folder, name))
+			if (ImportBusy() || !SaveFirst()
+				|| !engine_new_session(folder, name))
 				break;
 			plugin_editors_shutdown();
 			fSong.beatTime = beat;
@@ -3687,7 +3743,7 @@ MainWindow::MessageReceived(BMessage* message)
 				Stop();
 			bool ok = false;
 			if (empty && switchTo) {
-				ok = engine_new_session(folder, name);
+				ok = !ImportBusy() && engine_new_session(folder, name);
 				if (ok)
 					plugin_editors_shutdown();
 			} else {
@@ -4612,13 +4668,7 @@ MainWindow::EndDrag(BPoint screen)
 		}
 	} else if (drag.kind == kDragFile && drag.moved && hit.area == kHitArrange
 		&& hit.track >= 0 && hit.track < (int)fSong.tracks.size()) {
-		const char* path = NULL;
-		for (size_t n = 0; n < fSong.pool.size(); n++) {
-			if (fSong.pool[n].name == drag.name && fSong.pool[n].path.Length() > 0) {
-				path = fSong.pool[n].path.String();
-				break;
-			}
-		}
+		const char* path = drag.path.Length() > 0 ? drag.path.String() : NULL;
 		if (path == NULL) {
 			fprintf(stderr, "engine: import refused, no path\n");
 		} else if (fSong.tracks[(size_t)hit.track].midi) {
@@ -4626,14 +4676,8 @@ MainWindow::EndDrag(BPoint screen)
 		} else {
 			if (fPlaying)
 				Stop();
-			float beat = fSong.Snap(hit.beat);
-			EnginePlacement placed;
-			if (engine_import_file(path,
-				fSong.tracks[(size_t)hit.track].name.String(), beat, &placed)) {
-				PushUndo();
-				AddPlacedClip(hit.track, beat, placed);
-				NoteDirty();
-			}
+			StartImport(std::vector<BString>(1, BString(path)),
+				fSong.tracks[(size_t)hit.track].name, fSong.Snap(hit.beat));
 		}
 	} else if (drag.kind == kDragEffect && drag.moved && hit.slot >= 0
 		&& hit.track >= 0) {
@@ -5282,6 +5326,19 @@ MainWindow::LoadArrangement(bool keep)
 	if (!keep) {
 		fSong.playhead = 0;
 		fSong.loop = false;
+		// The files of the session before this one, or none at all.
+		fSong.pool.clear();
+		std::vector<std::string> files;
+		engine_media_files(&files);
+		for (size_t i = 0; i < files.size(); i++) {
+			PoolItem item;
+			item.path = files[i].c_str();
+			item.name = files[i].substr(files[i].rfind('/') + 1).c_str();
+			item.name.ReplaceLast("%L.", ".");
+			fSong.pool.push_back(item);
+		}
+		if (fInspector != NULL)
+			fInspector->RescanFolders();
 	}
 	fSong.selectedTrack = tracks > 0 ? 0 : -1;
 	fSong.selectedClip = -1;
@@ -5527,8 +5584,381 @@ MainWindow::SelectedAudioTrack()
 	return -1;
 }
 
+namespace {
+
+// Says what is being imported and how far it is. It floats in the corner
+// and takes no focus, so the session stays usable under it.
+class ImportWindow : public BWindow {
+public:
+	ImportWindow(BRect over, BMessenger target)
+		:
+		BWindow(BRect(0, 0, 330, 58), "Importing", B_FLOATING_WINDOW_LOOK,
+			B_FLOATING_APP_WINDOW_FEEL, B_NOT_RESIZABLE | B_NOT_ZOOMABLE
+				| B_NOT_CLOSABLE | B_AVOID_FOCUS),
+		fTarget(target),
+		fTicks(0)
+	{
+		BView* back = new BView(Bounds(), "back", B_FOLLOW_ALL, B_WILL_DRAW);
+		back->SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+		AddChild(back);
+		fBar = new BStatusBar(BRect(10, 4, 240, 50), "bar", "Importing");
+		fBar->SetMaxValue(1.f);
+		back->AddChild(fBar);
+		fButton = new BButton(BRect(252, 22, 322, 48), "cancel", "Cancel",
+			new BMessage('cncl'));
+		back->AddChild(fButton);
+		MoveTo(over.right - 330 - 16, over.bottom - 58 - 16);
+		fRunner = new BMessageRunner(BMessenger(this), new BMessage('tick'),
+			150000);
+	}
+
+	~ImportWindow()
+	{
+		delete fRunner;
+	}
+
+	void MessageReceived(BMessage* message)
+	{
+		switch (message->what) {
+			case 'file':
+			{
+				SetTitle(message->FindString("title"));
+				BString text(message->FindString("text"));
+				// The name shares its line with the dots.
+				be_plain_font->TruncateString(&text, B_TRUNCATE_MIDDLE, 200.f);
+				fBar->Reset(text.String());
+				fBar->SetMaxValue(1.f);
+				break;
+			}
+			case 'tick':
+			{
+				// The dots move even when the bar has nothing new to show.
+				static const char* const dots[] = { ".", "..", "..." };
+				fBar->SetTo(engine_import_progress(), NULL,
+					dots[(fTicks++ / 3) % 3]);
+				break;
+			}
+			case 'cncl':
+				fButton->SetEnabled(false);
+				fTarget.SendMessage(kMsgImportCancel);
+				break;
+			default:
+				BWindow::MessageReceived(message);
+		}
+	}
+
+private:
+	BMessenger			fTarget;
+	BStatusBar*			fBar;
+	BButton*			fButton;
+	BMessageRunner*		fRunner;
+	int					fTicks;
+};
+
+struct ImportJob {
+	BString			path;
+	BString			track;
+	float			beat;
+	BMessenger		target;
+};
+
+// Everything slow happens here: decoding, writing, and the waveform.
+int32
+import_thread(void* data)
+{
+	ImportJob* job = (ImportJob*)data;
+	BMessage done(kMsgImportFile);
+	done.AddString("path", job->path);
+	done.AddString("track", job->track);
+	done.AddFloat("beat", job->beat);
+	EngineImport* read = engine_import_read(job->path.String());
+	if (read != NULL) {
+		std::string a;
+		std::string b;
+		engine_import_paths(read, &a, &b);
+		done.AddInt32("peaks", peaks_load(a.c_str(), b.empty() ? NULL : b.c_str()));
+		done.AddPointer("read", read);
+	} else if (engine_import_cancelled())
+		done.AddBool("cancelled", true);
+	job->target.SendMessage(&done);
+	delete job;
+	return 0;
+}
+
+struct ExportJob {
+	int				mode;
+	BString			region;
+	BString			path;
+	BMessenger		target;
+};
+
+int32
+export_thread(void* data)
+{
+	ExportJob* job = (ExportJob*)data;
+	bool ok = job->mode == kExportClip
+		? engine_export_region(job->region.String(), job->path.String())
+		: engine_export(job->mode, job->path.String());
+	BMessage done(kMsgExportDone);
+	done.AddBool("ok", ok);
+	done.AddBool("cancelled", engine_import_cancelled());
+	done.AddString("path", job->path);
+	done.AddInt32("mode", job->mode);
+	done.AddString("why", engine_export_error().c_str());
+	job->target.SendMessage(&done);
+	delete job;
+	return 0;
+}
+
+} // namespace
+
+// Every export asks for a name and a place first.
 void
-MainWindow::AddPlacedClip(int track, float beat, const EnginePlacement& placed)
+MainWindow::AskExport(int mode, const BString& region, const BString& clip)
+{
+	if (ImportBusy())
+		return;
+	BString folder(mode == kExportStems ? paths().stems.c_str()
+		: fExportFolder.Length() > 0 ? fExportFolder.String()
+		: engine_mixdown_folder().c_str());
+	create_directory(folder.String(), 0755);
+	const char* tail = mode == kExportStems ? " raw stems"
+		: mode == kExportClip ? " raw" : " mix";
+	const char* extension = mode == kExportStems ? "" : ".wav";
+	BString base(mode == kExportClip && clip.Length() > 0 ? clip : fSessionName);
+	base.ReplaceAll('/', '-');
+	base << tail;
+	// A name that is free, so nothing is replaced by just pressing Enter.
+	BString name(base);
+	name << extension;
+	for (int n = 2; n < 1000
+		&& BEntry((BString(folder) << "/" << name).String()).Exists(); n++) {
+		name = base;
+		name << " " << n << extension;
+	}
+	BMessage chosen(kMsgExportChosen);
+	chosen.AddInt32("mode", mode);
+	chosen.AddString("region", region);
+	if (fExportPanel == NULL) {
+		BMessenger self(this);
+		fExportPanel = new BFilePanel(B_SAVE_PANEL, &self, NULL,
+			B_DIRECTORY_NODE, false);
+	}
+	fExportPanel->SetMessage(&chosen);
+	fExportPanel->SetPanelDirectory(folder.String());
+	fExportPanel->SetSaveText(name.String());
+	fExportPanel->SetButtonLabel(B_DEFAULT_BUTTON, "Export");
+	if (fExportPanel->Window()->Lock()) {
+		fExportPanel->Window()->SetTitle(mode == kExportStems
+			? "Export Raw Stems: name the new folder"
+			: mode == kExportClip ? "Export Raw Audio" : "Export Mixdown");
+		// The panel only looks at the name again when it is typed.
+		BControl* button = dynamic_cast<BControl*>(
+			fExportPanel->Window()->FindView("default button"));
+		if (button != NULL)
+			button->SetEnabled(true);
+		fExportPanel->Window()->Unlock();
+	}
+	fExportPanel->Show();
+}
+
+void
+MainWindow::ExportChosen(BMessage* message)
+{
+	int32 mode = kExportMix;
+	message->FindInt32("mode", &mode);
+	BString path(message->FindString("path"));
+	entry_ref folder;
+	const char* name = message->FindString("name");
+	if (message->FindRef("directory", &folder) == B_OK && name != NULL
+		&& name[0] != '\0') {
+		BPath place(&folder);
+		if (place.InitCheck() != B_OK)
+			return;
+		path = place.Path();
+		if (mode != kExportStems)
+			fExportFolder = path;
+		path << "/" << name;
+	}
+	if (path.Length() == 0)
+		return;
+	if (mode != kExportStems && !path.IEndsWith(".wav")) {
+		path << ".wav";
+		// The panel only asked about the name without the ending.
+		if (BEntry(path.String()).Exists()) {
+			BString text("\"");
+			text << BPath(path.String()).Leaf()
+				<< "\" already exists there. Replace it?";
+			BAlert* alert = new BAlert("Export", text.String(), "Cancel",
+				"Replace", NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+			alert->SetShortcut(0, B_ESCAPE);
+			if (alert->Go() != 1)
+				return;
+		}
+	}
+	StartExport(mode, path, message->FindString("region"));
+}
+
+void
+MainWindow::StartExport(int mode, const BString& path, const char* region)
+{
+	if (ImportBusy())
+		return;
+	if (fPlaying)
+		Stop();
+	ExportJob* job = new ExportJob;
+	job->mode = mode;
+	job->path = path;
+	job->region = region;
+	job->target = BMessenger(this);
+	engine_import_allow();
+	thread_id thread = spawn_thread(export_thread, "export",
+		B_NORMAL_PRIORITY, job);
+	if (thread < 0) {
+		delete job;
+		return;
+	}
+	fImporting = true;
+	ShowProgress("Exporting", mode == kExportStems ? "Exporting raw stems"
+		: mode == kExportClip ? "Exporting raw audio" : "Exporting mixdown");
+	resume_thread(thread);
+}
+
+void
+MainWindow::ShowProgress(const char* title, const BString& text)
+{
+	if (fImportWindow == NULL) {
+		fImportWindow = new ImportWindow(Frame(), BMessenger(this));
+		fImportWindow->Show();
+	}
+	BMessage now('file');
+	now.AddString("title", title);
+	now.AddString("text", text);
+	fImportWindow->PostMessage(&now);
+}
+
+bool
+MainWindow::SaveFirst()
+{
+	SyncDirty();
+	if (!fDirty)
+		return true;
+	BString text("Save the changes to \"");
+	text << fSessionName << "\" first?";
+	BAlert* alert = new BAlert("Save", text.String(), "Cancel", "Don't save",
+		"Save", B_WIDTH_AS_USUAL, B_OFFSET_SPACING, B_WARNING_ALERT);
+	alert->SetShortcut(0, B_ESCAPE);
+	int32 choice = alert->Go();
+	if (choice == 1)
+		return true;
+	if (choice != 2)
+		return false;
+	if (engine_ok() && !engine_save()) {
+		alert = new BAlert("Save", "The project could not be saved.", "OK");
+		alert->Go(NULL);
+		return false;
+	}
+	MarkClean();
+	return true;
+}
+
+void
+MainWindow::StartImport(const std::vector<BString>& files,
+	const BString& track, float beat)
+{
+	if (files.empty())
+		return;
+	// No track to put them on: list them under Media, ready to drag.
+	if (track.Length() == 0) {
+		PushUndo();
+		for (size_t i = 0; i < files.size(); i++)
+			AddMedia(files[i]);
+		NoteDirty();
+		if (fInspector != NULL)
+			fInspector->ShowFiles();
+		InvalidateSong();
+		return;
+	}
+	for (size_t i = 0; i < files.size(); i++) {
+		ImportItem item;
+		item.path = files[i];
+		item.track = track;
+		item.beat = beat;
+		fImports.push_back(item);
+	}
+	if (!fImporting)
+		NextImport();
+}
+
+void
+MainWindow::NextImport()
+{
+	if (fImports.empty()) {
+		if (fImportWindow != NULL && fImportWindow->Lock())
+			fImportWindow->Quit();
+		fImportWindow = NULL;
+		if (fImportFailed.Length() > 0) {
+			BString text("These files could not be imported:\n\n");
+			text << fImportFailed;
+			fImportFailed = "";
+			BAlert* alert = new BAlert("Import", text.String(), "OK");
+			alert->Go(NULL);
+		}
+		return;
+	}
+	ImportItem item = fImports.front();
+	fImports.pop_front();
+	ImportJob* job = new ImportJob;
+	job->path = item.path;
+	job->track = item.track;
+	job->beat = item.beat;
+	job->target = BMessenger(this);
+	engine_import_allow();
+	thread_id thread = spawn_thread(import_thread, "import",
+		B_NORMAL_PRIORITY, job);
+	if (thread < 0) {
+		delete job;
+		fImportFailed << leaf_name(item.path) << "\n";
+		fImports.clear();
+		NextImport();
+		return;
+	}
+	fImporting = true;
+	BString text("Importing ");
+	text << leaf_name(item.path);
+	ShowProgress("Importing", text);
+	resume_thread(thread);
+}
+
+bool
+MainWindow::ImportBusy()
+{
+	if (!fImporting)
+		return false;
+	BAlert* alert = new BAlert("Import",
+		"An import or export is still running. Wait for it, or cancel it, "
+		"and try again.", "OK");
+	alert->Go(NULL);
+	return true;
+}
+
+// Media lists each file once, by its full path.
+void
+MainWindow::AddMedia(const BString& path)
+{
+	for (size_t i = 0; i < fSong.pool.size(); i++) {
+		if (fSong.pool[i].path == path)
+			return;
+	}
+	PoolItem item;
+	item.path = path;
+	item.name = leaf_name(path);
+	fSong.pool.push_back(item);
+}
+
+void
+MainWindow::AddPlacedClip(int track, float beat, const EnginePlacement& placed,
+	int peakId)
 {
 	if (track < 0 || track >= (int)fSong.tracks.size())
 		return;
@@ -5550,7 +5980,8 @@ MainWindow::AddPlacedClip(int track, float beat, const EnginePlacement& placed)
 	clip.sourceBeats = (float)placed.source_beats;
 	if (clip.sourceBeats < clip.lengthBeats)
 		clip.sourceBeats = clip.lengthBeats;
-	clip.peakId = peaks_load(placed.path[0],
+	// -2 is a file nobody has read for its waveform yet.
+	clip.peakId = peakId != -2 ? peakId : peaks_load(placed.path[0],
 		placed.path[1][0] != '\0' ? placed.path[1] : NULL);
 	if (clip.peakId >= 0) {
 		int stored = peaks_channels(clip.peakId);
@@ -5796,6 +6227,8 @@ MainWindow::OpenSession(const char* name, const char* folder)
 {
 	if (name == NULL || name[0] == '\0' || folder == NULL || folder[0] == '\0')
 		return;
+	if (ImportBusy() || !SaveFirst())
+		return;
 	if (fPlaying)
 		Stop();
 	if (!engine_open_session(folder, name))
@@ -5811,7 +6244,7 @@ MainWindow::ShowOpenPanel()
 	if (fOpenPanel == NULL) {
 		static SessionRefFilter filter;
 		entry_ref start;
-		BEntry entry(paths().songs.c_str());
+		BEntry entry(paths().projects.c_str());
 		BMessenger self(this);
 		BMessage* chosen = new BMessage(kMsgOpenChosen);
 		if (entry.GetRef(&start) == B_OK) {

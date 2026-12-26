@@ -65,7 +65,15 @@ enum {
 	// Unwired Ardour action. The "action" string is the Ardour action name.
 	kMsgMenuAction		= 'mact',
 	// Show the toolbar tip after the cursor rests.
-	kMsgShowTip			= 'tipw'
+	kMsgShowTip			= 'tipw',
+	// The import thread has read one file, or failed to.
+	kMsgImportFile		= 'impf',
+	kMsgImportCancel	= 'impc',
+	kMsgExportDone		= 'expd',
+	// A name and folder were picked in the export save panel.
+	kMsgExportChosen	= 'exch',
+	// Sent to the application when the main window has been closed.
+	kMsgWindowGone		= 'wgon'
 };
 
 #endif

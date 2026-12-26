@@ -39,6 +39,28 @@ program_prefix()
 	return path;
 }
 
+static bool
+is_folder(const std::string& path)
+{
+	struct stat st;
+	return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+// The projects folder. One from before the rename moves to the new name.
+// If it cannot, it stays in use, so no project drops out of sight.
+static std::string
+own_projects(const std::string& own)
+{
+	std::string now = own + "/Projects";
+	std::string old = own + "/Songs";
+	if (!is_folder(now) && is_folder(old)
+		&& rename(old.c_str(), now.c_str()) != 0) {
+		fprintf(stderr, "paths: cannot rename %s\n", old.c_str());
+		return old;
+	}
+	return now;
+}
+
 static Paths
 make_paths()
 {
@@ -47,11 +69,12 @@ make_paths()
 	std::string home = known_folder(B_USER_DIRECTORY,
 		env != NULL && env[0] == '/' ? env : "/tmp");
 	std::string own = home + "/MediaWerks";
-	p.songs = own + "/Songs";
+	p.projects = own_projects(own);
+	p.files = own + "/Files";
 	p.samples = own + "/Samples";
+	p.stems = own + "/Stems";
 	p.midi = own + "/MIDI";
-	p.effects = own + "/Effects";
-	p.instruments = own + "/Instruments";
+	p.vst = own + "/VST";
 
 	p.settings = known_folder(B_USER_SETTINGS_DIRECTORY,
 		(home + "/.config").c_str()) + "/MediaWerks";
@@ -99,16 +122,28 @@ void
 paths_create()
 {
 	const Paths& p = paths();
-	const std::string* all[] = { &p.songs, &p.samples, &p.midi, &p.effects,
-		&p.instruments, &p.settings, &p.data, &p.cache, &p.temp };
+	const std::string* all[] = { &p.projects, &p.files, &p.samples, &p.stems,
+		&p.midi, &p.vst, &p.settings, &p.data, &p.cache, &p.temp };
 	for (const std::string* path : all)
 		make_folder(*path);
+	// The plug-in folders from before VST. rmdir leaves one with files in it.
+	std::string own = p.vst.substr(0, p.vst.rfind('/'));
+	rmdir((own + "/Effects").c_str());
+	rmdir((own + "/Instruments").c_str());
 }
 
 std::string
 paths_user_plugins()
 {
-	return paths().effects + ":" + paths().instruments;
+	const std::string& vst = paths().vst;
+	std::string all = vst;
+	std::string own = vst.substr(0, vst.rfind('/'));
+	const char* old[] = { "/Effects", "/Instruments" };
+	for (const char* leaf : old) {
+		if (is_folder(own + leaf))
+			all += ":" + own + leaf;
+	}
+	return all;
 }
 
 std::string
@@ -150,6 +185,11 @@ paths_last_session(std::string* folder, std::string* name)
 		return false;
 	bool ok = read_line(file, folder) && read_line(file, name);
 	fclose(file);
+	// Written before Songs was renamed to Projects.
+	const std::string& now = paths().projects;
+	std::string old = now.substr(0, now.rfind('/')) + "/Songs/";
+	if (ok && folder->compare(0, old.size(), old) == 0 && !is_folder(*folder))
+		*folder = now + "/" + folder->substr(old.size());
 	return ok;
 }
 

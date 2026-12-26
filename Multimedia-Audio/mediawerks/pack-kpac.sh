@@ -91,6 +91,7 @@ exec /usr/lib/kanso/mediawerks/bin/MediaWerks "$@"
 END
 chmod 755 "$STAGE/usr/bin/MediaWerks"
 
+ICON=$(od -An -v -tx1 "$HERE/MediaWerks.hvif" | tr -d ' \n')
 SIG=$(printf %s application/x-vnd.kanso-mediawerks | od -An -tx1 | tr -d ' \n')
 META=$OUTDIR/$NAME-$VERSION.meta
 cat > "$META" <<END
@@ -104,7 +105,9 @@ provides $NAME = $VERSION
 requires kanso_base >= 2026.4
 applet	Graphics & Media	MediaWerks	/usr/bin/MediaWerks
 attr	usr/bin/MediaWerks	BEOS:APP_SIG	4d494d53	$SIG
+attr	usr/bin/MediaWerks	BEOS:ICON	5649434e	$ICON
 attr	usr/lib/kanso/mediawerks/bin/MediaWerks	BEOS:APP_SIG	4d494d53	$SIG
+attr	usr/lib/kanso/mediawerks/bin/MediaWerks	BEOS:ICON	5649434e	$ICON
 END
 "$STORE/appstore/kpac-deps.sh" --stage "$STAGE" --append "$META" \
 	--readelf "${CROSS}readelf" --private-dir usr/lib/kanso/mediawerks --origin "$HERE"

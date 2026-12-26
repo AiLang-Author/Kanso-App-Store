@@ -3,6 +3,8 @@
 
 #include <MessageRunner.h>
 #include <Window.h>
+#include <deque>
+#include <vector>
 
 #include "Song.h"
 
@@ -10,6 +12,13 @@ struct EnginePlacement;
 
 class ArrangeView;
 class BFilePanel;
+
+// What an export writes. The first and last are engine_export()'s modes.
+enum {
+	kExportMix = 0,
+	kExportClip = 1,
+	kExportStems = 2
+};
 class BMenuBar;
 class BMenuItem;
 class InspectorView;
@@ -109,8 +118,28 @@ private:
 			void				InsertTracks(int position, int count,
 									const char* name, int type,
 									const char* instrument, int channels);
+			// Queues files for the import thread. The window stays free, and
+			// each clip appears when its file is ready. An empty track only
+			// lists the files under Media.
+			void				StartImport(const std::vector<BString>& files,
+									const BString& track, float beat);
+			void				NextImport();
+			// Writes a mixdown (0) or stems (2) on a thread of its own.
+			void				AskExport(int mode,
+									const BString& region = BString(),
+									const BString& clip = BString());
+			void				ExportChosen(BMessage* message);
+			void				StartExport(int mode, const BString& path,
+									const char* region);
+			void				ShowProgress(const char* title,
+									const BString& text);
+			// Asks to save unsaved changes. False means stay here.
+			bool				SaveFirst();
+			// True, with an alert, while an import or export needs the session.
+			bool				ImportBusy();
+			void				AddMedia(const BString& path);
 			void				AddPlacedClip(int track, float beat,
-									const EnginePlacement& placed);
+									const EnginePlacement& placed, int peakId = -2);
 			int					SelectedAudioTrack();
 			void				LoadArrangement(bool keep = false);
 			void				ReloadKept();
@@ -127,6 +156,16 @@ private:
 			float				fMixerHeight;
 			bool				fMixerOpen;
 			bool				fMixerDetached;
+			struct ImportItem {
+				BString			path;
+				BString			track;
+				float			beat;
+			};
+			// Files waiting for the import thread, which has one at a time.
+			std::deque<ImportItem>	fImports;
+			bool				fImporting;
+			BString				fImportFailed;
+			BWindow*			fImportWindow;
 			bool				fPlaying;
 			bool				fShowTips;
 			BMessageRunner*		fRunner;
@@ -153,6 +192,8 @@ private:
 			std::vector<Song>	fRedo;
 			BFilePanel*			fOpenPanel;
 			BFilePanel*			fImportPanel;
+			BFilePanel*			fExportPanel;
+			BString				fExportFolder;
 			BWindow*			fNewDialog;
 			BWindow*			fRecentDialog;
 			BWindow*			fSaveAsDialog;

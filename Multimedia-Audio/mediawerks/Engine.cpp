@@ -20,6 +20,8 @@
 #include <glib.h>
 #include <glibmm.h>
 #include <limits.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
 #include <dirent.h>
@@ -39,6 +41,13 @@
 #include "ardour/audiofilesource.h"
 #include "ardour/dB.h"
 #include "ardour/file_source.h"
+#include "ardour/export_channel.h"
+#include "ardour/export_channel_configuration.h"
+#include "ardour/export_filename.h"
+#include "ardour/export_format_specification.h"
+#include "ardour/export_handler.h"
+#include "ardour/export_status.h"
+#include "ardour/export_timespan.h"
 #include "ardour/filename_extensions.h"
 #include "ardour/gain_control.h"
 #include "ardour/import_status.h"
@@ -978,9 +987,14 @@ engine_start(const char* session_dir, const char* snapshot)
 	return false;
 }
 
+void engine_import_wait();
+
 void
 engine_shutdown()
 {
+	// An import on another thread is using the session about to go.
+	engine_import_cancel();
+	engine_import_wait();
 	std::lock_guard<std::mutex> guard(gMu);
 	if (gPhase.load() == kIdle && !gInited)
 		return;
@@ -1032,7 +1046,9 @@ engine_roll()
 	if (gPhase.load() != kReady)
 		return;
 	std::lock_guard<std::mutex> guard(gMu);
-	if (gSession == NULL || gSession->transport_rolling())
+	// A mixdown moves the transport itself.
+	if (gSession == NULL || gSession->transport_rolling()
+		|| gSession->exporting())
 		return;
 	ensure_pool();
 	gSession->request_transport_speed(1.0, ARDOUR::TRS_UI);
@@ -1082,7 +1098,7 @@ engine_locate_beats(double beats)
 	if (gPhase.load() != kReady)
 		return;
 	std::lock_guard<std::mutex> guard(gMu);
-	if (gSession == NULL)
+	if (gSession == NULL || gSession->exporting())
 		return;
 	ensure_pool();
 	if (beats <= 0.0) {
@@ -2437,6 +2453,40 @@ engine_session_info(char* dir, int dirSize, char* snap, int snapSize)
 	return true;
 }
 
+std::string
+engine_mixdown_folder()
+{
+	ARDOUR::Session* session = borrow_session();
+	return session != NULL ? session->session_directory().export_path()
+		: std::string();
+}
+
+void
+engine_media_files(std::vector<std::string>* out)
+{
+	out->clear();
+	ARDOUR::Session* session = borrow_session();
+	if (session == NULL)
+		return;
+	std::set<std::string> found;
+	session->foreach_source([&found](std::shared_ptr<ARDOUR::Source> source) {
+		std::shared_ptr<ARDOUR::AudioFileSource> file
+			= std::dynamic_pointer_cast<ARDOUR::AudioFileSource>(source);
+		if (!file || file->empty())
+			return;
+		// name%L and name%R are one stereo sound, listed as its left half.
+		// engine_import_read() finds the right half again.
+		const std::string& path = file->path();
+		size_t dot = path.rfind('.');
+		if (dot != std::string::npos && dot >= 2 && path[dot - 2] == '%'
+			&& path[dot - 1] != 'L')
+			return;
+		if (access(path.c_str(), R_OK) == 0)
+			found.insert(path);
+	});
+	out->assign(found.begin(), found.end());
+}
+
 static bool
 restore_session(ARDOUR::AudioEngine* audio, const std::string& dir,
 	const std::string& snap)
@@ -3682,31 +3732,215 @@ fill_placement(const std::shared_ptr<ARDOUR::Region>& region, EnginePlacement* o
 		out->source_beats = out->length_beats;
 }
 
-bool
-engine_import_file(const char* path, const char* track, double beat,
-	EnginePlacement* out)
+struct EngineImport {
+	std::string			path;
+	ARDOUR::SourceList	sources;
+};
+
+// The read in progress. The lock keeps it alive while it is looked at.
+static std::mutex gImportMu;
+static ARDOUR::ImportStatus* gImport = NULL;
+static std::atomic<bool> gImportStop(false);
+static std::atomic<int> gImportReads(0);
+// 0..1 of an export, which runs in place of an import.
+static std::atomic<float> gExportDone(0.f);
+
+namespace {
+struct ImportWatch {
+	ImportWatch(ARDOUR::ImportStatus* status)
+	{
+		std::lock_guard<std::mutex> lock(gImportMu);
+		gImport = status;
+	}
+	~ImportWatch()
+	{
+		std::lock_guard<std::mutex> lock(gImportMu);
+		gImport = NULL;
+	}
+};
+
+struct ImportCount {
+	ImportCount() { gImportReads++; }
+	~ImportCount() { gImportReads--; }
+};
+}
+
+float
+engine_import_progress()
 {
-	if (out != NULL)
-		memset(out, 0, sizeof(*out));
-	if (path == NULL || path[0] == '\0' || track == NULL || track[0] == '\0'
-		|| out == NULL || !engine_ok()) {
+	std::lock_guard<std::mutex> lock(gImportMu);
+	return gImport != NULL ? (float)gImport->progress : gExportDone.load();
+}
+
+void
+engine_import_cancel()
+{
+	gImportStop.store(true);
+	std::lock_guard<std::mutex> lock(gImportMu);
+	if (gImport != NULL)
+		gImport->cancel = true;
+}
+
+bool
+engine_import_cancelled()
+{
+	return gImportStop.load();
+}
+
+void
+engine_import_allow()
+{
+	gImportStop.store(false);
+}
+
+void
+engine_import_wait()
+{
+	while (gImportReads.load() > 0)
+		usleep(10000);
+}
+
+// The sources of a file that is in the session already. A left half brings
+// the right half with it.
+static ARDOUR::SourceList
+session_sources(ARDOUR::Session* session, const std::string& path)
+{
+	std::string other;
+	size_t dot = path.rfind('.');
+	if (dot != std::string::npos && dot >= 2 && path.compare(dot - 2, 2, "%L") == 0) {
+		other = path;
+		other[dot - 1] = 'R';
+	}
+	std::shared_ptr<ARDOUR::Source> left;
+	std::shared_ptr<ARDOUR::Source> right;
+	session->foreach_source([&](std::shared_ptr<ARDOUR::Source> source) {
+		std::shared_ptr<ARDOUR::AudioFileSource> file
+			= std::dynamic_pointer_cast<ARDOUR::AudioFileSource>(source);
+		if (!file || file->empty() || !file->within_session())
+			return;
+		if (file->path() == path)
+			left = source;
+		else if (!other.empty() && file->path() == other)
+			right = source;
+	});
+	ARDOUR::SourceList sources;
+	if (left && (other.empty() || right)) {
+		sources.push_back(left);
+		if (right)
+			sources.push_back(right);
+	}
+	return sources;
+}
+
+EngineImport*
+engine_import_read(const char* path)
+{
+	static std::mutex one;
+	ImportCount count;
+	std::lock_guard<std::mutex> only(one);
+	if (path == NULL || path[0] == '\0' || gImportStop.load() || !engine_ok()) {
 		fprintf(stderr, "engine: import refused\n");
-		return false;
+		return NULL;
 	}
 	if (midi_file_path(path)) {
 		fprintf(stderr, "engine: import refused, midi\n");
-		return false;
+		return NULL;
 	}
 	ensure_pool();
-	ARDOUR::Session* session = NULL;
-	{
-		std::lock_guard<std::mutex> lock(gMu);
-		if (gPhase.load() != kReady || gSession == NULL) {
-			fprintf(stderr, "engine: import refused\n");
-			return false;
+	ARDOUR::Session* session = borrow_session();
+	if (session == NULL)
+		return NULL;
+	try {
+		ARDOUR::SourceList here = session_sources(session, path);
+		if (!here.empty()) {
+			EngineImport* read = new EngineImport;
+			read->path = path;
+			size_t half = read->path.rfind("%L.");
+			if (here.size() == 2 && half != std::string::npos)
+				read->path.erase(half, 2);
+			read->sources = here;
+			return read;
 		}
-		session = gSession;
+
+		ARDOUR::ImportStatus status;
+		status.paths.push_back(path);
+		status.quality = ARDOUR::SrcBest;
+		status.freeze = false;
+		status.replace_existing_source = false;
+		status.split_midi_channels = false;
+		status.import_markers = false;
+		status.midi_track_name_source = ARDOUR::SMFTrackName;
+		status.all_done = false;
+		status.current = 0;
+		status.total = 1;
+		// Tells progress and cancel where to look, and takes it back before
+		// status goes away.
+		ImportWatch watch(&status);
+		if (gImportStop.load())
+			return NULL;
+		session->import_files(status);
+		if (status.cancel || status.sources.empty()) {
+			fprintf(stderr, "engine: import failed %s\n", path);
+			return NULL;
+		}
+
+		ARDOUR::SourceList sources;
+		for (auto const& source : status.sources) {
+			if (!source || source->empty())
+				continue;
+			if (source->type() != ARDOUR::DataType::AUDIO)
+				continue;
+			sources.push_back(source);
+		}
+		if (sources.empty()) {
+			fprintf(stderr, "engine: import failed %s\n", path);
+			return NULL;
+		}
+
+		EngineImport* read = new EngineImport;
+		read->path = path;
+		read->sources = sources;
+		return read;
+	} catch (const std::exception& error) {
+		fprintf(stderr, "engine: import failed %s\n", error.what());
+		return NULL;
+	} catch (...) {
+		fprintf(stderr, "engine: import failed\n");
+		return NULL;
 	}
+}
+
+void
+engine_import_paths(const EngineImport* read, std::string* a, std::string* b)
+{
+	std::string* out[] = { a, b };
+	for (size_t i = 0; i < 2; i++) {
+		out[i]->clear();
+		if (read == NULL || i >= read->sources.size())
+			continue;
+		std::shared_ptr<ARDOUR::FileSource> file
+			= std::dynamic_pointer_cast<ARDOUR::FileSource>(read->sources[i]);
+		if (file)
+			*out[i] = file->path();
+	}
+}
+
+bool
+engine_import_place(EngineImport* read, const char* track, double beat,
+	EnginePlacement* out)
+{
+	std::unique_ptr<EngineImport> held(read);
+	if (out != NULL)
+		memset(out, 0, sizeof(*out));
+	if (read == NULL || track == NULL || track[0] == '\0' || out == NULL
+		|| !engine_ok())
+		return false;
+	const char* path = read->path.c_str();
+	const ARDOUR::SourceList& sources = read->sources;
+	ensure_pool();
+	ARDOUR::Session* session = borrow_session();
+	if (session == NULL)
+		return false;
 	try {
 		std::shared_ptr<ARDOUR::Playlist> playlist = playlist_named(session, track);
 		if (!playlist) {
@@ -3729,36 +3963,6 @@ engine_import_file(const char* path, const char* track, double beat,
 				if (item)
 					before.insert(item->id().to_s());
 			}
-		}
-
-		ARDOUR::ImportStatus status;
-		status.paths.push_back(path);
-		status.quality = ARDOUR::SrcBest;
-		status.freeze = false;
-		status.replace_existing_source = false;
-		status.split_midi_channels = false;
-		status.import_markers = false;
-		status.midi_track_name_source = ARDOUR::SMFTrackName;
-		status.all_done = false;
-		status.current = 0;
-		status.total = 1;
-		session->import_files(status);
-		if (status.cancel || status.sources.empty()) {
-			fprintf(stderr, "engine: import failed %s\n", path);
-			return false;
-		}
-
-		ARDOUR::SourceList sources;
-		for (auto const& source : status.sources) {
-			if (!source || source->empty())
-				continue;
-			if (source->type() != ARDOUR::DataType::AUDIO)
-				continue;
-			sources.push_back(source);
-		}
-		if (sources.empty()) {
-			fprintf(stderr, "engine: import failed %s\n", path);
-			return false;
 		}
 
 		std::string regionName = import_leaf(path);
@@ -3810,6 +4014,15 @@ engine_import_file(const char* path, const char* track, double beat,
 		fprintf(stderr, "engine: import failed\n");
 		return false;
 	}
+}
+
+bool
+engine_import_file(const char* path, const char* track, double beat,
+	EnginePlacement* out)
+{
+	// A cancel is for the window's import, not for this one.
+	engine_import_allow();
+	return engine_import_place(engine_import_read(path), track, beat, out);
 }
 
 bool
@@ -5913,9 +6126,114 @@ close_pieces(std::vector<MixPiece>& pieces)
 	}
 }
 
+// done is how much of the whole export came before this file, and share is
+// this file's part of it. A cancelled or failed file is removed.
+// Why the last export failed, in words for the user. Written by the export
+// thread, read by the same thread once the export has returned.
+static std::string gExportWhy;
+
+static bool
+export_failed(const std::string& why)
+{
+	if (gExportWhy.empty())
+		gExportWhy = why;
+	fprintf(stderr, "engine: export failed: %s\n", why.c_str());
+	return false;
+}
+
+std::string
+engine_export_error()
+{
+	return gExportWhy;
+}
+
+// Exports are rendered here first: the home folder is slow with many small
+// writes, and a cancelled export must not touch a file that was there before.
+struct ExportScratch {
+	std::string dir;
+	std::string file;
+
+	ExportScratch()
+	{
+		char name[] = "/var/tmp/mediawerks-XXXXXX";
+		if (mkdtemp(name) != NULL) {
+			dir = name;
+			file = dir + "/mix.wav";
+		} else
+			export_failed(std::string("No temporary folder could be made in "
+				"/var/tmp (") + strerror(errno) + ").");
+	}
+	~ExportScratch()
+	{
+		if (dir.empty())
+			return;
+		unlink(file.c_str());
+		rmdir(dir.c_str());
+	}
+};
+
+static bool
+place_export(const std::string& from, const std::string& to, float done,
+	float share)
+{
+	std::string part = to + ".part";
+	FILE* in = fopen(from.c_str(), "rb");
+	if (in == NULL)
+		return export_failed(std::string("The rendered audio could not be read "
+			"back (") + strerror(errno) + ").");
+	int out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (out < 0) {
+		export_failed(std::string("The file could not be created there (")
+			+ strerror(errno) + ").");
+		fclose(in);
+		return false;
+	}
+	struct stat info;
+	double total = fstat(fileno(in), &info) == 0 && info.st_size > 0
+		? (double)info.st_size : 1.;
+	double copied = 0.;
+	std::vector<char> block(1024 * 1024);
+	bool ok = true;
+	while (ok) {
+		size_t got = fread(block.data(), 1, block.size(), in);
+		if (got == 0) {
+			if (ferror(in) != 0) {
+				ok = export_failed(std::string("The rendered audio could not "
+					"be read back (") + strerror(errno) + ").");
+			}
+			break;
+		}
+		if (gImportStop.load())
+			ok = false;
+		for (size_t at = 0; ok && at < got;) {
+			ssize_t wrote = write(out, block.data() + at, got - at);
+			if (wrote > 0)
+				at += (size_t)wrote;
+			else if (wrote == 0 || errno != EINTR) {
+				ok = export_failed(std::string("The file could not be written (")
+					+ strerror(errno) + ").");
+			}
+		}
+		copied += (double)got;
+		gExportDone.store(done + share * (float)(copied / total));
+	}
+	fclose(in);
+	if (close(out) != 0 && ok) {
+		ok = export_failed(std::string("The file could not be written (")
+			+ strerror(errno) + ").");
+	}
+	if (ok && rename(part.c_str(), to.c_str()) != 0) {
+		ok = export_failed(std::string("The file could not be put in place (")
+			+ strerror(errno) + ").");
+	}
+	if (!ok)
+		unlink(part.c_str());
+	return ok;
+}
+
 static bool
 write_mix(const std::vector<MixPiece>& pieces, const std::string& path,
-	int64_t frames, int rate)
+	int64_t frames, int rate, float done, float share)
 {
 	SF_INFO info;
 	memset(&info, 0, sizeof(info));
@@ -5924,15 +6242,21 @@ write_mix(const std::vector<MixPiece>& pieces, const std::string& path,
 	info.format = SF_FORMAT_WAV | SF_FORMAT_FLOAT;
 	SNDFILE* out = sf_open(path.c_str(), SFM_WRITE, &info);
 	if (out == NULL) {
-		fprintf(stderr, "engine: export failed %s\n", path.c_str());
-		return false;
+		return export_failed(std::string("The temporary file could not be made (")
+			+ sf_strerror(NULL) + ").");
 	}
 	const int chunk = 16384;
 	std::vector<float> left((size_t)chunk);
 	std::vector<float> right((size_t)chunk);
 	std::vector<float> readBuf((size_t)chunk * 2);
 	std::vector<float> interleaved((size_t)chunk * 2);
+	bool whole = true;
 	for (int64_t pos = 0; pos < frames; pos += chunk) {
+		if (gImportStop.load()) {
+			whole = false;
+			break;
+		}
+		gExportDone.store(done + share * (float)pos / (float)frames);
 		int n = chunk;
 		if (pos + n > frames)
 			n = (int)(frames - pos);
@@ -5972,34 +6296,188 @@ write_mix(const std::vector<MixPiece>& pieces, const std::string& path,
 			interleaved[(size_t)i * 2] = left[(size_t)i];
 			interleaved[(size_t)i * 2 + 1] = right[(size_t)i];
 		}
-		sf_writef_float(out, interleaved.data(), n);
+		if (sf_writef_float(out, interleaved.data(), n) != n) {
+			whole = export_failed(std::string("The temporary file could not be "
+				"written (") + sf_strerror(out) + ").");
+			break;
+		}
 	}
-	sf_close(out);
+	if (sf_close(out) != 0)
+		whole = false;
+	if (!whole) {
+		unlink(path.c_str());
+		return false;
+	}
 	fprintf(stderr, "engine: export %s\n", path.c_str());
 	return true;
 }
 
-bool
-engine_export(int mode, const char* name, char* path_out, int path_size)
+static bool
+mixing_down()
 {
-	if (path_out != NULL && path_size > 0)
-		path_out[0] = '\0';
-	if (!engine_ok())
-		return false;
-	ARDOUR::Session* session = ready_session();
-	if (session == NULL)
-		return false;
-	std::string dir = session->session_directory().export_path();
-	if (dir.empty() || g_mkdir_with_parents(dir.c_str(), 0755) != 0) {
-		fprintf(stderr, "engine: export failed\n");
-		return false;
+	ARDOUR::Session* session = borrow_session();
+	return session != NULL && session->exporting();
+}
+
+// The end of the last region on any track, instruments included.
+static ARDOUR::samplepos_t
+session_length(ARDOUR::Session* session)
+{
+	ARDOUR::samplepos_t end = 0;
+	std::shared_ptr<ARDOUR::RouteList const> routes = session->get_routes();
+	for (auto const& route : *routes) {
+		std::shared_ptr<ARDOUR::Track> track
+			= std::dynamic_pointer_cast<ARDOUR::Track>(route);
+		std::shared_ptr<ARDOUR::Playlist> playlist
+			= track ? track->playlist() : std::shared_ptr<ARDOUR::Playlist>();
+		std::shared_ptr<ARDOUR::RegionList> listed
+			= playlist ? playlist->region_list()
+				: std::shared_ptr<ARDOUR::RegionList>();
+		if (!listed)
+			continue;
+		for (auto const& region : *listed) {
+			if (region && !region->whole_file())
+				end = std::max(end, region->position().samples()
+					+ region->length().samples());
+		}
 	}
-	Temporal::TempoMap::SharedPtr map = Temporal::TempoMap::read();
-	if (!map)
+	return end;
+}
+
+// Renders the session through the engine and writes what leaves the master:
+// faders, pan, mute, solo, automation, effects and instruments are all in it.
+// 24 bit WAV at the session's rate.
+static bool
+export_mixdown(ARDOUR::Session* session, const std::string& folder,
+	const std::string& leaf)
+{
+	std::shared_ptr<ARDOUR::Route> master = session->master_out();
+	ARDOUR::samplepos_t end = session_length(session);
+	if (!master || !master->output() || end <= 0) {
+		return export_failed(end <= 0 ? "There is nothing on the tracks."
+			: "The project has no master output.");
+	}
+	// Two seconds more, so a reverb or delay can ring out.
+	int rate = gRate > 0 ? gRate : 48000;
+	end += (ARDOUR::samplepos_t)rate * 2;
+
+	std::shared_ptr<ARDOUR::ExportHandler> handler
+		= session->get_export_handler();
+	ARDOUR::ExportTimespanPtr span = handler->add_timespan();
+	std::shared_ptr<ARDOUR::ExportChannelConfiguration> channels
+		= handler->add_channel_config();
+	std::shared_ptr<ARDOUR::ExportFilename> filename = handler->add_filename();
+	std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+		"<ExportFormatSpecification name=\"MediaWerks mixdown\" "
+		"id=\"5d0d6e0a-3a6e-4d0c-9b61-6d9f3f0c8a11\">"
+		"<Encoding id=\"F_WAV\" type=\"T_Sndfile\" extension=\"wav\" "
+		"name=\"WAV\" has-sample-format=\"true\" channel-limit=\"256\"/>"
+		"<SampleRate rate=\"" + std::to_string(rate) + "\"/>"
+		"<SRCQuality quality=\"SRC_SincBest\"/>"
+		"<EncodingOptions>"
+		"<Option name=\"sample-format\" value=\"SF_24\"/>"
+		"<Option name=\"dithering\" value=\"D_None\"/>"
+		"<Option name=\"tag-metadata\" value=\"true\"/>"
+		"<Option name=\"tag-support\" value=\"false\"/>"
+		"<Option name=\"broadcast-info\" value=\"false\"/>"
+		"</EncodingOptions>"
+		"<Processing><Normalize enabled=\"false\" target=\"0\"/><Silence>"
+		"<Start><Trim enabled=\"false\"/><Add enabled=\"false\">"
+		"<Duration format=\"Timecode\" hours=\"0\" minutes=\"0\" "
+		"seconds=\"0\" frames=\"0\"/></Add></Start>"
+		"<End><Trim enabled=\"false\"/><Add enabled=\"false\">"
+		"<Duration format=\"Timecode\" hours=\"0\" minutes=\"0\" "
+		"seconds=\"0\" frames=\"0\"/></Add></End>"
+		"</Silence></Processing></ExportFormatSpecification>";
+	XMLTree tree;
+	if (!tree.read_buffer(xml.c_str()))
 		return false;
-	int64_t cap = (int64_t)gRate * 180;
-	if (cap < 1)
-		cap = 48000 * 180;
+	std::shared_ptr<ARDOUR::ExportFormatSpecification> format
+		= handler->add_format(*tree.root());
+	format->set_soundcloud_upload(false);
+	span->set_range(0, end);
+	span->set_range_id("session");
+	span->set_name(leaf);
+	for (uint32_t n = 0; n < master->output()->n_ports().n_audio(); n++) {
+		ARDOUR::PortExportChannel* channel = new ARDOUR::PortExportChannel();
+		channel->add_port(master->output()->audio(n));
+		channels->register_channel(ARDOUR::ExportChannelPtr(channel));
+	}
+	filename->set_folder(folder);
+	filename->set_timespan(span);
+	filename->include_label = false;
+	handler->add_export_config(span, channels, format, filename,
+		ARDOUR::BroadcastInfoPtr());
+	std::shared_ptr<ARDOUR::ExportStatus> status = session->get_export_status();
+	bool started = false;
+	try {
+		started = handler->do_export() == 0;
+	} catch (const std::exception& error) {
+		fprintf(stderr, "engine: mixdown start %s\n", error.what());
+	}
+	if (!started) {
+		// The session drops this export, or the next one would begin with it.
+		status->finish(ARDOUR::TRS_UI);
+		return export_failed("The audio engine would not start the mixdown.");
+	}
+
+	ARDOUR::samplecnt_t last = -1;
+	int still = 0;
+	while (status->running()) {
+		ARDOUR::samplecnt_t now = status->processed_samples_current_timespan;
+		ARDOUR::samplecnt_t total = status->total_samples_current_timespan;
+		if (total > 0)
+			gExportDone.store(0.7f * (float)((double)now / (double)total));
+		// An audio device that stops calling would leave this here forever.
+		still = now == last ? still + 1 : 0;
+		last = now;
+		if (gImportStop.load() || still > 1200)
+		{
+			if (still > 1200)
+				export_failed("The audio device stopped responding.");
+			status->abort(still > 1200);
+		}
+		Glib::usleep(50000);
+	}
+	bool ok = !status->aborted();
+	if (!ok && !gImportStop.load())
+		export_failed("The audio engine stopped the mixdown.");
+	// Gives the session back to normal playback.
+	status->finish(ARDOUR::TRS_UI);
+	return ok;
+}
+
+bool
+engine_export(int mode, const char* target)
+{
+	ImportCount count;
+	gExportDone.store(0.f);
+	gExportWhy.clear();
+	if (!engine_ok() || gImportStop.load() || target == NULL
+		|| target[0] != '/')
+		return false;
+	// The session queues events from this thread when a mixdown ends, and
+	// Ardour aborts the program if the thread has no pool for them.
+	ARDOUR::SessionEvent::create_per_thread_pool("export", 512);
+	// Region times need this thread's copy of the tempo map.
+	Temporal::TempoMap::fetch();
+	ARDOUR::Session* session = ready_session();
+	ExportScratch scratch;
+	if (session == NULL || scratch.dir.empty())
+		return false;
+	if (mode != 2) {
+		bool ok = false;
+		try {
+			ok = export_mixdown(session, scratch.dir, "mix");
+		} catch (const std::exception& error) {
+			export_failed(std::string("The audio engine stopped the mixdown (")
+				+ error.what() + ").");
+		}
+		ok = ok && place_export(scratch.file, target, 0.7f, 0.3f);
+		fprintf(stderr, "engine: mixdown %s %s\n", ok ? "wrote" : "stopped",
+			target);
+		return ok;
+	}
 	struct Group {
 		std::string name;
 		std::vector<MixPiece> pieces;
@@ -6066,53 +6544,44 @@ engine_export(int mode, const char* name, char* path_out, int path_size)
 	} catch (const std::exception& error) {
 		for (size_t i = 0; i < groups.size(); i++)
 			close_pieces(groups[i].pieces);
-		fprintf(stderr, "engine: export failed %s\n", error.what());
-		return false;
+		return export_failed(std::string("The tracks could not be read (")
+			+ error.what() + ").");
 	}
 	if (groups.empty()) {
-		fprintf(stderr, "engine: export failed\n");
-		return false;
+		return export_failed("There are no audio clips on the tracks.");
 	}
-	bool wrote = false;
-	std::string first;
-	if (mode == 2) {
-		for (size_t i = 0; i < groups.size(); i++) {
-			int64_t frames = groups[i].frames;
-			if (frames > cap)
-				frames = cap;
-			std::string path = dir + "/" + export_leaf(groups[i].name) + ".wav";
-			if (write_mix(groups[i].pieces, path, frames, gRate)) {
-				if (first.empty())
-					first = path;
-				wrote = true;
-			}
-		}
-	} else {
-		Group mix;
-		mix.frames = 0;
-		for (size_t i = 0; i < groups.size(); i++) {
-			mix.pieces.insert(mix.pieces.end(), groups[i].pieces.begin(),
-				groups[i].pieces.end());
-			if (groups[i].frames > mix.frames)
-				mix.frames = groups[i].frames;
-			groups[i].pieces.clear();
-		}
-		int64_t frames = mix.frames;
-		if (frames > cap)
-			frames = cap;
-		std::string leaf = session->name() + "-mix";
-		if (mode == 1 && name != NULL && name[0] != '\0')
-			leaf = name;
-		std::string path = dir + "/" + export_leaf(leaf) + ".wav";
-		wrote = write_mix(mix.pieces, path, frames, gRate);
+	std::string dir = target;
+	bool made = access(dir.c_str(), F_OK) != 0;
+	bool wrote = g_mkdir_with_parents(dir.c_str(), 0755) == 0
+		|| export_failed(std::string("The folder could not be made (")
+			+ strerror(errno) + ").");
+	std::vector<std::string> files;
+	std::set<std::string> taken;
+	for (size_t i = 0; i < groups.size() && wrote; i++) {
+		float share = 1.f / (float)groups.size();
+		std::string leaf = export_leaf(groups[i].name);
+		// Two track names can come out the same once cleaned up.
+		std::string name = leaf;
+		for (int n = 2; !taken.insert(name).second; n++)
+			name = leaf + "-" + std::to_string(n);
+		std::string path = dir + "/" + name + ".wav";
+		// One missing stem is a failed export.
+		wrote = write_mix(groups[i].pieces, scratch.file, groups[i].frames,
+				gRate, share * i, share * 0.5f)
+			&& place_export(scratch.file, path, share * (i + 0.5f),
+				share * 0.5f);
 		if (wrote)
-			first = path;
-		close_pieces(mix.pieces);
+			files.push_back(path);
 	}
 	for (size_t i = 0; i < groups.size(); i++)
 		close_pieces(groups[i].pieces);
-	if (path_out != NULL && path_size > 0)
-		snprintf(path_out, (size_t)path_size, "%s", first.c_str());
+	if (!wrote && made) {
+		for (size_t i = 0; i < files.size(); i++)
+			unlink(files[i].c_str());
+		rmdir(dir.c_str());
+	}
+	fprintf(stderr, "engine: stems %s %s\n", wrote ? "wrote" : "stopped",
+		dir.c_str());
 	return wrote;
 }
 
@@ -6755,7 +7224,7 @@ engine_jump_mark(int direction, float* beat_out)
 bool
 engine_play_range(double start_beat, double end_beat)
 {
-	if (!engine_ok())
+	if (!engine_ok() || mixing_down())
 		return false;
 	if (end_beat < start_beat) {
 		double swap = start_beat;
@@ -7004,52 +7473,26 @@ engine_bounce_region(const char* id, int processing, EnginePlacement* out)
 }
 
 bool
-engine_export_region(const char* id, char* path_out, int path_size)
+engine_export_region(const char* id, const char* target)
 {
-	if (path_out != NULL && path_size > 0)
-		path_out[0] = '\0';
-	if (!engine_ok()) {
+	ImportCount count;
+	gExportDone.store(0.f);
+	gExportWhy.clear();
+	if (!engine_ok() || target == NULL || target[0] != '/') {
 		fprintf(stderr, "engine: export region refused\n");
 		return false;
 	}
+	Temporal::TempoMap::fetch();
 	ARDOUR::Session* session = ready_session();
 	std::shared_ptr<ARDOUR::Region> region = region_id(id);
 	std::shared_ptr<ARDOUR::AudioRegion> audio
 		= std::dynamic_pointer_cast<ARDOUR::AudioRegion>(region);
-	if (session == NULL || !audio) {
+	ExportScratch scratch;
+	if (session == NULL || !audio || scratch.dir.empty()) {
 		fprintf(stderr, "engine: export region refused\n");
 		return false;
 	}
-	bool whole = audio->whole_file()
-		|| (audio->start().is_zero()
-			&& audio->length() == audio->source_length(0));
-	if (whole) {
-		std::string have;
-		const ARDOUR::SourceList& sources = audio->sources();
-		if (!sources.empty()) {
-			std::shared_ptr<ARDOUR::FileSource> file
-				= std::dynamic_pointer_cast<ARDOUR::FileSource>(sources[0]);
-			if (file)
-				have = file->path();
-		}
-		if (path_out != NULL && path_size > 0)
-			copy_text(path_out, (size_t)path_size, have);
-		fprintf(stderr, "engine: export region whole %s\n",
-			have.empty() ? audio->name().c_str() : have.c_str());
-		return !have.empty();
-	}
-	std::string dir = session->session_directory().export_path();
-	if (dir.empty() || g_mkdir_with_parents(dir.c_str(), 0755) != 0) {
-		fprintf(stderr, "engine: export region failed\n");
-		return false;
-	}
-	std::string leaf = export_leaf(audio->name());
-	std::string path = dir + "/" + leaf + ".wav";
-	for (int n = 1; n < 1000 && access(path.c_str(), F_OK) == 0; n++) {
-		char suffix[32];
-		snprintf(suffix, sizeof(suffix), "-%d", n);
-		path = dir + "/" + leaf + suffix + ".wav";
-	}
+	std::string path = scratch.file;
 	int channels = (int)audio->n_channels();
 	if (channels < 1)
 		channels = 1;
@@ -7071,8 +7514,14 @@ engine_export_region(const char* id, char* path_out, int path_size)
 	std::vector<float> interleaved((size_t)chunk * (size_t)channels);
 	ARDOUR::samplepos_t pos = audio->position_sample();
 	ARDOUR::samplecnt_t left = audio->length_samples();
+	ARDOUR::samplecnt_t whole = left;
 	bool ok = true;
 	while (left > 0) {
+		if (gImportStop.load()) {
+			ok = false;
+			break;
+		}
+		gExportDone.store(0.5f * (float)((double)(whole - left) / (double)whole));
 		ARDOUR::samplecnt_t n = left > chunk ? chunk : left;
 		for (int c = 0; c < channels; c++) {
 			std::fill(gain.begin(), gain.begin() + n, 1.f);
@@ -7096,13 +7545,13 @@ engine_export_region(const char* id, char* path_out, int path_size)
 	sf_close(out);
 	if (!ok) {
 		unlink(path.c_str());
-		fprintf(stderr, "engine: export region failed %s\n", audio->name().c_str());
-		return false;
+		return gImportStop.load() ? false
+			: export_failed("The clip's audio could not be read or written.");
 	}
-	if (path_out != NULL && path_size > 0)
-		copy_text(path_out, (size_t)path_size, path);
-	fprintf(stderr, "engine: export region %s\n", path.c_str());
-	return true;
+	ok = place_export(path, target, 0.5f, 0.5f);
+	fprintf(stderr, "engine: export region %s %s\n", ok ? "wrote" : "stopped",
+		target);
+	return ok;
 }
 
 bool
@@ -7636,7 +8085,7 @@ engine_section(double start_beat, double end_beat, double to_beat, int op)
 bool
 engine_play_preroll(double beat)
 {
-	if (!engine_ok()) {
+	if (!engine_ok() || mixing_down()) {
 		fprintf(stderr, "engine: preroll refused\n");
 		return false;
 	}
@@ -7664,7 +8113,7 @@ engine_play_preroll(double beat)
 bool
 engine_roll_return(double start_beat, double return_beat)
 {
-	if (!engine_ok()) {
+	if (!engine_ok() || mixing_down()) {
 		fprintf(stderr, "engine: return refused\n");
 		return false;
 	}

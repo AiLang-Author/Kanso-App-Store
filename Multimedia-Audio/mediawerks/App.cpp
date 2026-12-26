@@ -1,5 +1,6 @@
 #include <Alert.h>
 #include <Application.h>
+#include <Messenger.h>
 #include <OS.h>
 
 #include <string>
@@ -50,7 +51,7 @@ has_session(const std::string& folder, const std::string& name)
 	return access((folder + "/" + name + ".ardour").c_str(), R_OK) == 0;
 }
 
-// Opens Songs/Untitled, or makes it. A folder of that name without a
+// Opens Projects/Untitled, or makes it. A folder of that name without a
 // session in it is somebody's, so the next number is used.
 static void
 start_untitled()
@@ -59,7 +60,7 @@ start_untitled()
 		std::string name = "Untitled";
 		if (n > 1)
 			name += " " + std::to_string(n);
-		std::string folder = paths().songs + "/" + name;
+		std::string folder = paths().projects + "/" + name;
 		if (access(folder.c_str(), F_OK) == 0 && !has_session(folder, name))
 			continue;
 		engine_start(folder.c_str(), name.c_str());
@@ -79,22 +80,42 @@ public:
 	{
 		// ScanPlugins runs in the window constructor. VST3 instantiate
 		// needs AudioEngine::instance(), so the engine starts first.
-		// The last session, or Songs/Untitled when that one is gone.
+		// The last session, or Projects/Untitled when that one is gone.
 		std::string folder;
 		std::string name;
 		if (!paths_last_session(&folder, &name) || !has_session(folder, name)
 			|| !engine_start(folder.c_str(), name.c_str()))
 			start_untitled();
 		MainWindow* window = new MainWindow();
+		fWindow = BMessenger(window);
 		window->Show();
 		window->PostMessage(kMsgEngine);
 	}
 
+	// Deskbar and logout ask the app, not the window. The window asks about
+	// unsaved changes, and quits the app when it goes.
 	bool QuitRequested()
 	{
+		if (fWindow.IsValid()) {
+			fWindow.SendMessage(B_QUIT_REQUESTED);
+			return false;
+		}
 		engine_shutdown();
 		return true;
 	}
+
+	void MessageReceived(BMessage* message)
+	{
+		if (message->what == kMsgWindowGone) {
+			fWindow = BMessenger();
+			PostMessage(B_QUIT_REQUESTED);
+			return;
+		}
+		BApplication::MessageReceived(message);
+	}
+
+private:
+	BMessenger	fWindow;
 };
 
 int

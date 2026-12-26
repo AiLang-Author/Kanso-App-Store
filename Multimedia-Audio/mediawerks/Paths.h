@@ -6,11 +6,14 @@
 // Every folder MediaWerks uses. Nothing else in the code names a folder.
 //
 // The person's own work is in <home>/MediaWerks:
-//   Songs        one folder per session, its recordings and exports inside
-//   Samples      audio to import
-//   MIDI         MIDI files to import
-//   Effects      plug-ins of any format
-//   Instruments  plug-ins of any format
+//   Projects     one folder per project, its recordings and mixdowns inside
+//   Files        any other audio to use in a project
+//   Samples      loops and one-shots
+//   Stems        exported stems, one folder per project
+//   MIDI         MIDI files
+//   VST          plug-ins of any format
+// Projects was named Songs, and VST was Effects and Instruments. An old
+// Songs folder is renamed. Old plug-in folders are still searched.
 // Kanso mounts home folders noexec, so a plug-in there loads only where
 // running code from the home folder is allowed. Plug-ins from packages are
 // in <system add-ons>/media and always load.
@@ -18,11 +21,12 @@
 // The engine's own files are found relative to the program, so the whole
 // prefix can be installed anywhere.
 struct Paths {
-	std::string		songs;
+	std::string		projects;
+	std::string		files;
 	std::string		samples;
+	std::string		stems;
 	std::string		midi;
-	std::string		effects;
-	std::string		instruments;
+	std::string		vst;
 
 	std::string		settings;
 	std::string		cache;
@@ -42,7 +46,7 @@ const Paths&	paths();
 // Makes the folders above. Existing folders are left alone.
 void			paths_create();
 
-// Colon-separated: Effects and Instruments.
+// Colon-separated: VST, and the older Effects and Instruments when they exist.
 std::string		paths_user_plugins();
 // Colon-separated: folders packages install one format in, such as "VST3".
 std::string		paths_system_plugins(const char* format);

@@ -33,23 +33,9 @@ ui_mix(rgb_color c, uint8 toward, float t)
 	return c;
 }
 
-static void
-add_clip(Song& song, int track, float start, float length, const char* name,
-	bool audio)
-{
-	Clip clip;
-	clip.track = track;
-	clip.startBeat = start;
-	clip.lengthBeats = length;
-	clip.name = name;
-	clip.color = song.tracks[track].color;
-	clip.audio = audio;
-	song.clips.push_back(clip);
-}
-
 Song::Song()
 	:
-	sessionName("test"),
+	sessionName("Untitled"),
 	playhead(0),
 	cutBeat(8),
 	bpm(120),
@@ -58,11 +44,11 @@ Song::Song()
 	trackHeight(50),
 	rulerHeight(44),
 	snapBeats(4),
-	loop(true),
+	loop(false),
 	loopStart(16),
 	loopEnd(80),
-	selectedTrack(2),
-	selectedClip(2),
+	selectedTrack(-1),
+	selectedClip(-1),
 	tool(kToolPointer),
 	rangeOn(false),
 	rangeStart(0),
@@ -97,7 +83,7 @@ Song::Song()
 	metroRecordOnly(false),
 	scanPlugins(true),
 	guiScale(100),
-	sessionParent(paths().songs.c_str()),
+	sessionParent(paths().projects.c_str()),
 	audioSearch(paths().samples.c_str()),
 	midiSearch(paths().midi.c_str()),
 	vstPath(paths_user_plugins().c_str())
@@ -107,95 +93,8 @@ Song::Song()
 	master.output = "HDMI";
 	master.channels = 2;
 	master.color = ui_rgb(210, 176, 64);
-	const char* names[] = {
-		"Drums", "Bass", "Mr Circuit", "Keys", "Vocal"
-	};
-	rgb_color colors[] = {
-		ui_rgb(46, 140, 86),
-		ui_rgb(36, 150, 170),
-		ui_rgb(196, 112, 48),
-		ui_rgb(126, 92, 176),
-		ui_rgb(186, 84, 112)
-	};
-	for (int i = 0; i < 5; i++) {
-		Track track;
-		track.name = names[i];
-		track.color = colors[i];
-		track.fader = 0.78f;
-		track.pan = 0;
-		track.mute = false;
-		track.solo = false;
-		track.rec = false;
-		track.input = false;
-		track.midi = false;
-		track.channels = 0;
-		for (int slot = 0; slot < 4; slot++) {
-			for (int k = 0; k < 3; k++)
-				track.knob[slot][k] = 0.5f;
-		}
-		tracks.push_back(track);
-	}
-
-	add_clip(*this, 0, 0, 112, "Beat", true);
-	add_clip(*this, 1, 16, 64, "Bass", true);
-	add_clip(*this, 2, 0, 80, "Mr Circuit", true);
-	add_clip(*this, 3, 48, 32, "Chords", false);
-	add_clip(*this, 4, 16, 32, "Verse", true);
-	add_clip(*this, 4, 48, 32, "Chorus", true);
-
-	Section intro;
-	intro.name = "Intro";
-	intro.startBeat = 0;
-	intro.lengthBeats = 16;
-	intro.color = ui_rgb(92, 78, 150);
-	sections.push_back(intro);
-
-	Section verse;
-	verse.name = "Verse";
-	verse.startBeat = 16;
-	verse.lengthBeats = 32;
-	verse.color = ui_rgb(168, 104, 48);
-	sections.push_back(verse);
-
-	Section chorus;
-	chorus.name = "Chorus";
-	chorus.startBeat = 48;
-	chorus.lengthBeats = 32;
-	chorus.color = ui_rgb(48, 132, 96);
-	sections.push_back(chorus);
-
-	Section outro;
-	outro.name = "Outro";
-	outro.startBeat = 80;
-	outro.lengthBeats = 32;
-	outro.color = ui_rgb(48, 96, 150);
-	sections.push_back(outro);
-
-	const char* media[] = { "Mr Circuit.wav", "Drum Loop.wav", "Bass.wav" };
-	for (int i = 0; i < 3; i++) {
-		PoolItem item;
-		item.name = media[i];
-		item.folder = kFolderMedia;
-		item.audio = true;
-		pool.push_back(item);
-	}
-
 	ResetIo();
 	ScanMidiPorts();
-
-	// C major triad on Keys, eight times across the Chords clip.
-	const int triad[] = { 60, 64, 67 };
-	for (int i = 0; i < 8; i++) {
-		for (int n = 0; n < 3; n++) {
-			MidiNote note;
-			note.track = 3;
-			note.pitch = triad[n];
-			note.startBeat = 48.f + (float)i * 4.f;
-			note.lengthBeats = 3.f;
-			note.velocity = 96;
-			notes.push_back(note);
-		}
-	}
 	ScanPlugins();
 }
 

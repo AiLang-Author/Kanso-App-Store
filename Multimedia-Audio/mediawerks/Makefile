@@ -37,6 +37,7 @@ ENGINE_CFLAGS = -DWAF_BUILD \
 	-I$(SRCROOT)/build/libs/pbd \
 	-I$(SRCROOT)/libs/temporal \
 	-I$(SRCROOT)/libs/evoral \
+	-I$(SRCROOT)/libs/audiographer \
 	-I$(SRCROOT)/libs \
 	-I$(SRCROOT)/libs/lua \
 	-I$(SRCROOT)/libs/libltc/ltc \

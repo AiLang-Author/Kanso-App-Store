@@ -152,16 +152,20 @@ struct Effect {
 };
 
 // Session package, the way a Studio One song folder is laid out.
-// Media receives imported audio. Clips and VST are shown from the song.
+// Media is the audio files the project uses. Clips and VST are shown from
+// the song. Files, Samples, Stems and Mixdown list what is on the disk.
 enum {
 	kFolderMedia = 0,
-	kFolderSamples,
 	kFolderClips,
+	kFolderFiles,
+	kFolderSamples,
+	kFolderStems,
 	kFolderVst,
-	kFolderBounces,
 	kFolderMixdown,
 	kFolderCount,
-	kFolderRoot = 100
+	kFolderRoot = 100,
+	// A folder on the disk, inside one of the above. The row has its path.
+	kFolderDisk
 };
 
 struct PoolItem {
@@ -170,9 +174,12 @@ struct PoolItem {
 	bool		audio;
 	// Full path of an imported file. A browser drop places this path.
 	BString		path;
+	// Only for what is listed from the disk: a folder, and how deep it is.
+	bool		isFolder;
+	int			depth;
 
 	PoolItem()
-		: folder(kFolderMedia), audio(true) {}
+		: folder(kFolderMedia), audio(true), isFolder(false), depth(0) {}
 };
 
 struct Section {
@@ -357,6 +364,8 @@ struct Drag {
 	float		grab;
 	BPoint		origin;
 	BString		name;
+	// Full path of a file row. Empty for everything else.
+	BString		path;
 	bool		moved;
 	bool		audio;
 	Hit			hover;

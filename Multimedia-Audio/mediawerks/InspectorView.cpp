@@ -1,12 +1,22 @@
 #include "InspectorView.h"
 
 #include <Bitmap.h>
+#include <Directory.h>
+#include <Entry.h>
+#include <Path.h>
 #include <Window.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <set>
+#include <string>
+#include <sys/stat.h>
+#include <utility>
 #include <vector>
 
 #include "Dialogs.h"
+#include "Engine.h"
+#include "Paths.h"
 #include "Ui.h"
 
 // A short label that rides with the cursor until the button comes up.
@@ -55,10 +65,84 @@ is_instrument(const Song& song, const char* name)
 	const Effect* effect = song.FindEffect(name);
 	return effect != NULL && effect->instrument;
 }
-static const char* kLoops[] = { "Drum Loop.wav", "Hat Loop.wav", "Perc Loop.wav" };
+
 static const char* kPoolName[] = {
-	"Media", "Samples", "Clips", "VST", "Bounces", "Mixdown"
+	"Media", "Clips", "Files", "Samples", "Stems", "VST", "Mixdown"
 };
+
+static const int kMaxDepth = 6;
+static const size_t kMaxFiles = 2000;
+
+static bool
+is_audio_file(const char* name)
+{
+	static const char* const kinds[] = { "wav", "aif", "aiff", "aifc", "flac",
+		"ogg", "mp3", "w64", "caf", "au" };
+	const char* dot = strrchr(name, '.');
+	if (dot == NULL || dot == name)
+		return false;
+	for (const char* kind : kinds) {
+		if (strcasecmp(dot + 1, kind) == 0)
+			return true;
+	}
+	return false;
+}
+
+static bool
+by_name(const PoolItem& a, const PoolItem& b)
+{
+	if (a.isFolder != b.isFolder)
+		return a.isFolder;
+	int order = a.name.ICompare(b.name);
+	return order != 0 ? order < 0 : a.name.Compare(b.name) < 0;
+}
+
+// Lists a folder the way it is on the disk: its folders, each followed by
+// what is in it, then its audio files. A folder with no audio is left out.
+// Links are followed, and seen holds every folder read so far, so a link
+// that leads back up ends there.
+static void
+scan_audio(BDirectory& folder, int depth,
+	std::set<std::pair<dev_t, ino_t> >& seen, std::vector<PoolItem>& out)
+{
+	struct stat st;
+	if (folder.GetStat(&st) != B_OK
+		|| !seen.insert(std::make_pair(st.st_dev, st.st_ino)).second)
+		return;
+	std::vector<PoolItem> found;
+	BEntry entry;
+	while (out.size() + found.size() < kMaxFiles
+		&& folder.GetNextEntry(&entry) == B_OK) {
+		char leaf[B_FILE_NAME_LENGTH];
+		BPath path;
+		if (entry.GetName(leaf) != B_OK || leaf[0] == '.'
+			|| entry.GetPath(&path) != B_OK)
+			continue;
+		BEntry target(path.Path(), true);
+		PoolItem item;
+		item.isFolder = target.IsDirectory();
+		if (item.isFolder ? depth >= kMaxDepth
+				: !is_audio_file(leaf) || !target.Exists())
+			continue;
+		item.name = leaf;
+		item.path = path.Path();
+		item.depth = depth;
+		found.push_back(item);
+	}
+	std::sort(found.begin(), found.end(), by_name);
+	for (size_t i = 0; i < found.size(); i++) {
+		out.push_back(found[i]);
+		if (!found[i].isFolder)
+			continue;
+		size_t before = out.size();
+		BEntry target(found[i].path.String(), true);
+		BDirectory child(&target);
+		if (child.InitCheck() == B_OK)
+			scan_audio(child, depth + 1, seen, out);
+		if (out.size() == before)
+			out.pop_back();
+	}
+}
 
 static const char* kFolders[] = { "VST2", "LV2", "LADSPA", "CLAP", "VST3" };
 static const int kEffectFolders = 5;
@@ -90,7 +174,8 @@ InspectorView::InspectorView(Studio* studio)
 		fPoolOpen[i] = false;
 	fPoolOpen[kFolderMedia] = true;
 	fPoolOpen[kFolderClips] = true;
-	fPoolOpen[kFolderVst] = true;
+	fPoolOpen[kFolderStems] = true;
+	RescanFolders();
 }
 
 InspectorView::~InspectorView()
@@ -141,11 +226,13 @@ InspectorView::ListTop() const
 
 static void
 push_row(std::vector<BrowserRow>& rows, int folder, int effect, bool audio,
-	const char* name)
+	const char* name, const char* path = NULL)
 {
 	if (name == NULL)
 		return;
 	BrowserRow row;
+	row.path = path;
+	row.depth = 0;
 	row.folder = folder;
 	row.effect = effect;
 	row.audio = audio;
@@ -181,18 +268,82 @@ InspectorView::BuildSessionRows(std::vector<BrowserRow>& rows) const
 			}
 			continue;
 		}
+		if (folder != kFolderMedia) {
+			PushDisk(rows, folder);
+			continue;
+		}
 		for (int i = 0; i < (int)song.pool.size(); i++) {
-			if (song.pool[i].folder != folder)
-				continue;
 			push_row(rows, -1, i, song.pool[i].audio,
-				song.pool[i].name.String());
+				song.pool[i].name.String(), song.pool[i].path.String());
 		}
 	}
 }
 
-bool
-InspectorView::FolderOpen(int folder) const
+// What a closed folder holds is skipped.
+void
+InspectorView::PushDisk(std::vector<BrowserRow>& rows, int folder) const
 {
+	const std::vector<PoolItem>& items = fOnDisk[folder];
+	int closed = kMaxDepth + 1;
+	for (int i = 0; i < (int)items.size(); i++) {
+		const PoolItem& item = items[i];
+		if (item.depth > closed)
+			continue;
+		closed = kMaxDepth + 1;
+		push_row(rows, item.isFolder ? kFolderDisk : -1, i, true,
+			item.name.String(), item.path.String());
+		rows.back().depth = item.depth;
+		if (item.isFolder && !FolderOpen(rows.back()))
+			closed = item.depth;
+	}
+}
+
+void
+InspectorView::ScanFolder(int folder)
+{
+	std::string top;
+	if (folder == kFolderFiles)
+		top = paths().files;
+	else if (folder == kFolderSamples)
+		top = fStudio->GetSong().audioSearch.String();
+	else if (folder == kFolderStems)
+		top = paths().stems;
+	else if (folder == kFolderMixdown)
+		top = engine_mixdown_folder();
+	else
+		return;
+	std::vector<PoolItem>& items = fOnDisk[folder];
+	items.clear();
+	std::set<std::pair<dev_t, ino_t> > seen;
+	// The audio search path in Options may name several folders.
+	for (size_t at = 0; at < top.size(); ) {
+		size_t end = top.find(':', at);
+		if (end == std::string::npos)
+			end = top.size();
+		if (end > at) {
+			BDirectory dir(top.substr(at, end - at).c_str());
+			if (dir.InitCheck() == B_OK)
+				scan_audio(dir, 0, seen, items);
+		}
+		at = end + 1;
+	}
+}
+
+void
+InspectorView::RescanFolders()
+{
+	for (int folder = 0; folder < kFolderCount; folder++)
+		ScanFolder(folder);
+	ClampScroll();
+	Invalidate();
+}
+
+bool
+InspectorView::FolderOpen(const BrowserRow& row) const
+{
+	int folder = row.folder;
+	if (folder == kFolderDisk)
+		return fOpenDirs.count(row.path) != 0;
 	if (folder == kFolderRoot)
 		return fRootOpen;
 	if (fTab == kTabFiles && folder >= 0 && folder < kFolderCount)
@@ -209,7 +360,7 @@ InspectorView::ShowFiles()
 	fRootOpen = true;
 	fPoolOpen[kFolderMedia] = true;
 	fScroll = 0;
-	Invalidate();
+	RescanFolders();
 }
 
 void
@@ -226,8 +377,7 @@ InspectorView::BuildRows(std::vector<BrowserRow>& rows) const
 		return;
 	}
 	if (fTab == kTabLoops) {
-		for (int i = 0; i < 3; i++)
-			push_row(rows, -1, i, true, kLoops[i]);
+		PushDisk(rows, kFolderSamples);
 		return;
 	}
 	if (fTab == kTabFiles) {
@@ -382,6 +532,12 @@ InspectorView::PaintInspector()
 
 	std::vector<BrowserRow> rows;
 	BuildRows(rows);
+	if (rows.empty() && fTab == kTabLoops) {
+		ui_text(fDraw, BPoint(8, ListTop() + 16), "No sounds yet. Put audio files in",
+			ui_rgb(186, 190, 200), 11);
+		ui_text(fDraw, BPoint(8, ListTop() + 32), "MediaWerks/Samples.",
+			ui_rgb(186, 190, 200), 11);
+	}
 	float maxScroll = MaxScroll((int)rows.size());
 	if (fScroll < 0.f)
 		fScroll = 0.f;
@@ -424,8 +580,14 @@ InspectorView::PaintInspector()
 				textX = rect.left + 48;
 			}
 		}
+		if (rows[row].folder == kFolderDisk) {
+			textX += fTab == kTabFiles ? 14 : 0;
+			triX += fTab == kTabFiles ? 14 : 0;
+		}
+		textX += rows[row].depth * 14;
+		triX += rows[row].depth * 14;
 		if (folder) {
-			bool opened = FolderOpen(rows[row].folder);
+			bool opened = FolderOpen(rows[row]);
 			float mid = (rect.top + rect.bottom) / 2.f;
 			fDraw->SetHighColor(ui_rgb(220, 226, 234));
 			if (opened) {
@@ -462,7 +624,7 @@ InspectorView::MouseDown(BPoint where)
 			continue;
 		fTab = tab;
 		fScroll = 0;
-		Invalidate();
+		RescanFolders();
 		return;
 	}
 
@@ -498,11 +660,16 @@ InspectorView::MouseDown(BPoint where)
 		return;
 	if (rows[index].folder >= 0) {
 		int folder = rows[index].folder;
-		if (folder == kFolderRoot)
+		if (folder == kFolderDisk) {
+			if (fOpenDirs.erase(rows[index].path) == 0)
+				fOpenDirs.insert(rows[index].path);
+		} else if (folder == kFolderRoot)
 			fRootOpen = !fRootOpen;
-		else if (fTab == kTabFiles && folder < kFolderCount)
+		else if (fTab == kTabFiles && folder < kFolderCount) {
 			fPoolOpen[folder] = !fPoolOpen[folder];
-		else if (folder < kEffectFolders)
+			if (fPoolOpen[folder])
+				ScanFolder(folder);
+		} else if (folder < kEffectFolders)
 			fFolderOpen[folder] = !fFolderOpen[folder];
 		ClampScroll();
 		Invalidate();
@@ -538,6 +705,7 @@ InspectorView::MouseDown(BPoint where)
 		drag.kind = kDragFile;
 	drag.audio = rows[index].audio;
 	drag.name = rows[index].name;
+	drag.path = rows[index].path != NULL ? rows[index].path : "";
 	drag.index = rows[index].effect;
 	drag.origin = ConvertToScreen(where);
 	drag.moved = false;

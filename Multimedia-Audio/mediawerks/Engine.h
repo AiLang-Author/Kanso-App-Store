@@ -2,6 +2,8 @@
 #define ARDOUR_UI_ENGINE_H
 
 #include <memory>
+#include <string>
+#include <vector>
 
 // libardour. Playback uses ALSA pcm "default" (PipeWire). Dummy is the fallback.
 
@@ -132,6 +134,12 @@ bool engine_dirty();
 
 // Directory and snapshot name of the session that is open.
 bool engine_session_info(char* dir, int dirSize, char* snap, int snapSize);
+// Folder mixdowns are written to. Empty when no session is open.
+std::string engine_mixdown_folder();
+// Audio files the session uses, by full path, once each. A stereo sound
+// Ardour keeps as name%L and name%R is listed by its left half, and
+// engine_import_read() takes that as the whole sound.
+void engine_media_files(std::vector<std::string>* out);
 // Writes name.ardour next to the current snapshot. switch_to 0 keeps
 // the current name. switch_to 1 makes that name the current snapshot.
 // False when the name is illegal or the write fails.
@@ -243,6 +251,22 @@ struct EnginePlacement {
 // track is missing or the read fails.
 bool engine_import_file(const char* path, const char* track, double beat,
 	EnginePlacement* out);
+// The same in two steps, so a window need not wait for a long file. Read
+// copies the file into the session and may run on any thread. Place puts the
+// result on a track, on the window's thread, and frees it. Read returns NULL
+// on failure or after a cancel. One read runs at a time.
+struct EngineImport;
+EngineImport* engine_import_read(const char* path);
+void engine_import_paths(const EngineImport* read, std::string* a,
+	std::string* b);
+bool engine_import_place(EngineImport* read, const char* track, double beat,
+	EnginePlacement* out);
+// Progress of the read, or of engine_export(), 0..1. A cancel stops either
+// and holds until the next allow.
+float engine_import_progress();
+void engine_import_cancel();
+void engine_import_allow();
+bool engine_import_cancelled();
 // Bounces two regions on the same audio playlist into one new source.
 // The two old regions leave the playlist. False when either id is
 // missing or they are not on the same track.
@@ -254,7 +278,7 @@ bool engine_combine_regions(const char* id_a, const char* id_b,
 bool engine_bounce_region(const char* id, int processing, EnginePlacement* out);
 // Write the region's audio into the session export folder. A region that
 // already is its whole source is reported and not written again.
-bool engine_export_region(const char* id, char* path_out, int path_size);
+bool engine_export_region(const char* id, const char* target);
 // Bounce a beat range on one audio track. replace 1 cuts that range and
 // puts a non-whole-file copy back (consolidate). processing 1 refuses
 // when the bounced channel count would not fit the track.
@@ -392,10 +416,11 @@ bool engine_rebuild_peaks(const char* id);
 bool engine_auto_add(const char* track, int kind, float beat, float value,
 	int slot = 0, int param = 0);
 
-// mode 0 is one mix of every audio track. mode 1 is the same mix under
-// the given name. mode 2 is one file per audio track. The wav lands in
-// the session export folder. path_out receives the first file.
-bool engine_export(int mode, const char* name, char* path_out, int path_size);
+// mode 0 writes the mixdown to the file target. mode 2 writes one raw file
+// per audio track into the folder target. Runs on a worker thread.
+bool engine_export(int mode, const char* target);
+// Why the last export failed, for the user. Ask from the same thread.
+std::string engine_export_error();
 
 // Replaces the region with a new source. Pitch is semitones (0 reverses).
 bool engine_render_region(const char* id, float semitones, int reverse,

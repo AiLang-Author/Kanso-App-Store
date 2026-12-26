@@ -2,6 +2,8 @@
 #define ARDOUR_UI_INSPECTOR_H
 
 #include <View.h>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "Song.h"
@@ -17,6 +19,9 @@ enum {
 
 struct BrowserRow {
 	int			folder;
+	// Full path of a file row, or NULL. Points into the view or the song.
+	const char*	path;
+	int			depth;
 	int			effect;
 	bool		audio;
 	const char*	name;
@@ -37,14 +42,19 @@ public:
 
 			Hit					HitAt(BPoint where) const;
 			void				ShowFiles();
+			// Reads Files, Samples, Stems and the mixdowns again.
+			void				RescanFolders();
 
 private:
 			BRect				TabRect(int tab) const;
 			float				ListTop() const;
 			void				BuildRows(std::vector<BrowserRow>& rows) const;
+			void				ScanFolder(int folder);
 			void				BuildSessionRows(std::vector<BrowserRow>& rows) const;
 			int					RowAt(BPoint where) const;
-			bool				FolderOpen(int folder) const;
+			bool				FolderOpen(const BrowserRow& row) const;
+			void				PushDisk(std::vector<BrowserRow>& rows,
+									int folder) const;
 			float				MaxScroll(int count) const;
 			float				ListRight(float maxScroll) const;
 			BRect				ScrollbarRect() const;
@@ -61,6 +71,10 @@ private:
 			bool				fFolderOpen[11];
 			bool				fPoolOpen[kFolderCount];
 			bool				fRootOpen;
+			// What is on the disk, for the folders that list a disk folder.
+			std::vector<PoolItem>	fOnDisk[kFolderCount];
+			// Paths of the disk folders that are open.
+			std::set<std::string>	fOpenDirs;
 			bool				fDragShown;
 			float				fScroll;
 			bool				fScrolling;

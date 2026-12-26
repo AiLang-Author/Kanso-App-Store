@@ -219,7 +219,7 @@ public:
 
 		fFolder = new BTextControl(BRect(12, 240, 400, 262), "folder",
 			"Create session folder in:",
-			folder != NULL ? folder : paths().songs.c_str(), NULL);
+			folder != NULL ? folder : paths().projects.c_str(), NULL);
 		fFolder->SetDivider(150);
 		AddChild(fFolder);
 		add_button(this, BRect(408, 238, 500, 262), "Browse", kBrowse, false);
@@ -335,7 +335,7 @@ public:
 private:
 	void Fill()
 	{
-		BDirectory root(paths().songs.c_str());
+		BDirectory root(paths().projects.c_str());
 		BEntry entry;
 		while (root.GetNextEntry(&entry) == B_OK) {
 			if (!entry.IsDirectory())
@@ -387,7 +387,7 @@ public:
 
 		fFolder = new BTextControl(BRect(12, 48, 400, 70), "folder",
 			"Parent directory/folder",
-			folder != NULL ? folder : paths().songs.c_str(), NULL);
+			folder != NULL ? folder : paths().projects.c_str(), NULL);
 		fFolder->SetDivider(160);
 		AddChild(fFolder);
 		add_button(this, BRect(408, 46, 500, 70), "Browse", kBrowse, false);

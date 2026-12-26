@@ -94,6 +94,19 @@ Alsa_pcmi::pcm_start (void)
 {
 	int err;
 
+	/* pcm_stop() leaves a device in the SETUP state, where it can not be
+	 * started. A restart after an export comes here that way. */
+	if (_play_handle && snd_pcm_state (_play_handle) == SND_PCM_STATE_SETUP
+	    && (err = snd_pcm_prepare (_play_handle)) < 0) {
+		fprintf (stderr, "Alsa_pcmi: pcm_prepare(play): %s\n", snd_strerror (err));
+		return -1;
+	}
+	if (_capt_handle && !_synced && snd_pcm_state (_capt_handle) == SND_PCM_STATE_SETUP
+	    && (err = snd_pcm_prepare (_capt_handle)) < 0) {
+		fprintf (stderr, "Alsa_pcmi: pcm_prepare(capt): %s\n", snd_strerror (err));
+		return -1;
+	}
+
 	if (_play_handle) {
 		unsigned int n = snd_pcm_avail_update (_play_handle);
 		if (n < _fsize * _play_nfrag) {

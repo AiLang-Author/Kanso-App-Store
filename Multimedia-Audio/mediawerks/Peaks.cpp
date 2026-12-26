@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -18,7 +20,10 @@ struct Peak {
 	std::vector<float>	mx;
 };
 
-std::vector<Peak> gPeaks;
+// The import thread adds here while windows draw. A deque keeps the peaks
+// already in it in place.
+std::mutex gPeaksMu;
+std::deque<Peak> gPeaks;
 
 void
 consider(Peak& peak, int column, int channel, float sample)
@@ -139,6 +144,7 @@ peaks_load(const char* pathA, const char* pathB)
 		if (-peak.mn[i] > hottest)
 			hottest = -peak.mn[i];
 	}
+	std::lock_guard<std::mutex> lock(gPeaksMu);
 	int id = (int)gPeaks.size();
 	fprintf(stderr,
 		"ui: peaks id %d ch %d columns %d spc %d rate %d frames %lld hot %.3f %s\n",
@@ -151,6 +157,7 @@ peaks_load(const char* pathA, const char* pathB)
 static const Peak*
 peak_at(int id)
 {
+	std::lock_guard<std::mutex> lock(gPeaksMu);
 	if (id < 0 || id >= (int)gPeaks.size())
 		return NULL;
 	return &gPeaks[(size_t)id];
