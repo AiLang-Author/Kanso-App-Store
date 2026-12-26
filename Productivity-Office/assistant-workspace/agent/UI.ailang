@@ -3248,28 +3248,28 @@ Function.UI_Home {
         key = "HOME"
         i = 0
         WhileLoop LessThan(i, n) {
-            IfCondition And(EqualTo(GetByte(buf, i), 72), EqualTo(GetByte(buf, Add(i, 1)), 79)) ThenBlock: {
-                IfCondition And(EqualTo(GetByte(buf, Add(i, 2)), 77), EqualTo(GetByte(buf, Add(i, 3)), 69)) ThenBlock: {
-                    IfCondition EqualTo(GetByte(buf, Add(i, 4)), 61) ThenBlock: {
+            IfCondition And(EqualTo(RDMEM_8(buf, i), 72), EqualTo(RDMEM_8(buf, Add(i, 1)), 79)) ThenBlock: {
+                IfCondition And(EqualTo(RDMEM_8(buf, Add(i, 2)), 77), EqualTo(RDMEM_8(buf, Add(i, 3)), 69)) ThenBlock: {
+                    IfCondition EqualTo(RDMEM_8(buf, Add(i, 4)), 61) ThenBlock: {
                         vs = Add(i, 5)
                         ve = vs
-                        WhileLoop And(LessThan(ve, n), NotEqual(GetByte(buf, ve), 0)) {
+                        WhileLoop And(LessThan(ve, n), NotEqual(RDMEM_8(buf, ve), 0)) {
                             ve = Add(ve, 1)
                         }
                         ln = Subtract(ve, vs)
                         out = Allocate(Add(ln, 1))
                         c = 0
                         WhileLoop LessThan(c, ln) {
-                            SetByte(out, c, GetByte(buf, Add(vs, c)))
+                            WRMEM_8(out, c, RDMEM_8(buf, Add(vs, c)))
                             c = Add(c, 1)
                         }
-                        SetByte(out, ln, 0)
+                        WRMEM_8(out, ln, 0)
                         Deallocate(buf, 65536)
                         ReturnValue(out)
                     }
                 }
             }
-            WhileLoop And(LessThan(i, n), NotEqual(GetByte(buf, i), 0)) {
+            WhileLoop And(LessThan(i, n), NotEqual(RDMEM_8(buf, i), 0)) {
                 i = Add(i, 1)
             }
             i = Add(i, 1)

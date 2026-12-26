@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -30,6 +31,8 @@
 static const uint32 kPick = 'pick';
 static const uint32 kSave = 'save';
 static const uint32 kModel = 'modl';
+static const uint32 kAgentPick = 'agpk';
+static const uint32 kAgentModel = 'agmd';
 static const uint32 kUpdate = 'updm';
 static const uint32 kUpdated = 'updd';
 
@@ -77,6 +80,11 @@ static const Choice kChoices[] = {
 
 static const int kChoiceCount = (int)(sizeof kChoices / sizeof kChoices[0]);
 static const int kModelCap = 48;
+
+/* Rows of the Agents menu: the two below, then kChoices. */
+static const int kAgentSame = 0;
+static const int kAgentByHand = 1;
+static const int kAgentFirst = 2;
 
 static bool
 write_private(const char* path, const char* text)
@@ -139,6 +147,28 @@ read_trimmed(const char* path, char* buf, size_t n)
 	while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' '))
 		buf[--len] = '\0';
 	return buf[0] != '\0';
+}
+
+/* The value of a "name value" line in a settings file. */
+static bool
+read_conf(const char* path, const char* name, char* buf, size_t n)
+{
+	char line[1024];
+	size_t len = strlen(name);
+	bool found = false;
+	FILE* f = fopen(path, "r");
+	buf[0] = '\0';
+	if (f == NULL)
+		return false;
+	while (!found && fgets(line, sizeof line, f) != NULL) {
+		if (strncmp(line, name, len) != 0 || line[len] != ' ')
+			continue;
+		line[strcspn(line, "\r\n")] = '\0';
+		snprintf(buf, n, "%s", line + len + 1);
+		found = buf[0] != '\0';
+	}
+	fclose(f);
+	return found;
 }
 
 static bool
@@ -308,9 +338,10 @@ class SettingsWindow : public BWindow {
 public:
 	SettingsWindow()
 		:
-		BWindow(BRect(80, 36, 760, 540), "Assistant settings",
+		BWindow(BRect(80, 36, 760, 564), "Assistant settings",
 			B_TITLED_WINDOW, B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
-		fIndex(0)
+		fIndex(0),
+		fAgentIndex(kAgentSame)
 	{
 		BRect bounds = Bounds();
 		float right = bounds.Width() - 8;
@@ -347,25 +378,47 @@ public:
 		root->AddChild(fUpstream);
 		root->AddChild(fKey);
 
-		fUpdate = new BButton(BRect(8, 152, 148, 176),
+		BPopUpMenu* agents = new BPopUpMenu("agents");
+		AddAgentItem(agents, "Same as the Assistant", kAgentSame);
+		AddAgentItem(agents, "Set by hand in agents.conf", kAgentByHand);
+		for (int i = 0; i < kChoiceCount; i++)
+			AddAgentItem(agents, kChoices[i].label, kAgentFirst + i);
+		agents->ItemAt(kAgentByHand)->SetEnabled(false);
+		fAgentMenu = new BMenuField(BRect(8, 152, right, 176),
+			"agents", "Agents use:", agents, B_FOLLOW_LEFT_RIGHT);
+		fAgentModels = new BMenuField(BRect(8, 180, right / 2, 204),
+			"agent-models", "Agent model:", new BPopUpMenu("agent-model"));
+		fAgentModel = new BTextControl(BRect(right / 2 + 8, 180, right, 204),
+			"agent-model-id", NULL, "", NULL, B_FOLLOW_LEFT_RIGHT);
+		fAgentKey = new BTextControl(BRect(8, 208, right, 232),
+			"agent-key", "Agent key:", "", NULL, B_FOLLOW_LEFT_RIGHT);
+		fAgentMenu->SetDivider(92);
+		fAgentModels->SetDivider(92);
+		fAgentKey->SetDivider(92);
+		root->AddChild(fAgentMenu);
+		root->AddChild(fAgentModels);
+		root->AddChild(fAgentModel);
+		root->AddChild(fAgentKey);
+
+		fUpdate = new BButton(BRect(8, 236, 148, 260),
 			"update", "Update models", new BMessage(kUpdate));
-		fSave = new BButton(BRect(bounds.Width() - 88, 152, right, 176),
+		fSave = new BButton(BRect(bounds.Width() - 88, 236, right, 260),
 			"save", "Save", new BMessage(kSave), B_FOLLOW_RIGHT);
 		root->AddChild(fUpdate);
 		root->AddChild(fSave);
 		if (g_updating)
 			fUpdate->SetEnabled(false);
 
-		fStatus = new BStringView(BRect(8, 184, right, 204),
+		fStatus = new BStringView(BRect(8, 268, right, 288),
 			"status", "A blank key leaves the saved key in place.",
 			B_FOLLOW_LEFT_RIGHT);
 		root->AddChild(fStatus);
 
-		fSessionLabel = new BStringView(BRect(8, 210, right, 228),
+		fSessionLabel = new BStringView(BRect(8, 294, right, 312),
 			"sessions-label", "Sessions", B_FOLLOW_LEFT_RIGHT);
 		root->AddChild(fSessionLabel);
 
-		BRect listFrame(8, 232, right - B_V_SCROLL_BAR_WIDTH, 400);
+		BRect listFrame(8, 316, right - B_V_SCROLL_BAR_WIDTH, 424);
 		fSessions = new BListView(listFrame, "sessions", B_SINGLE_SELECTION_LIST,
 			B_FOLLOW_LEFT_RIGHT | B_FOLLOW_TOP);
 		fSessions->SetInvocationMessage(new BMessage(kSessionOpen));
@@ -373,22 +426,24 @@ public:
 			B_FOLLOW_LEFT_RIGHT | B_FOLLOW_TOP, 0, false, true, B_PLAIN_BORDER);
 		root->AddChild(sessionScroll);
 
-		fNew = new BButton(BRect(8, 408, 80, 432),
+		fNew = new BButton(BRect(8, 432, 80, 456),
 			"new", "New", new BMessage(kSessionNew));
-		fOpen = new BButton(BRect(88, 408, 160, 432),
+		fOpen = new BButton(BRect(88, 432, 160, 456),
 			"open", "Open", new BMessage(kSessionOpen));
 		root->AddChild(fNew);
 		root->AddChild(fOpen);
 
-		fSessionStatus = new BStringView(BRect(8, 440, right, 468),
+		fSessionStatus = new BStringView(BRect(8, 464, right, 492),
 			"session-status", "New starts a session. Open loads one into the workspace.",
 			B_FOLLOW_LEFT_RIGHT);
 		root->AddChild(fSessionStatus);
 
 		fMenu->Menu()->SetTargetForItems(this);
+		fAgentMenu->Menu()->SetTargetForItems(this);
+		fAgentKey->TextView()->HideTyping(true);
 		fSessions->SetTarget(this);
 		fKey->TextView()->HideTyping(true);
-		SetSizeLimits(560, 2000, 500, 2000);
+		SetSizeLimits(560, 2000, 524, 2000);
 		Load();
 	}
 
@@ -400,6 +455,10 @@ public:
 			ApplyChoice(index);
 		else if (message->what == kModel && message->FindString("id", &model) == B_OK)
 			fModel->SetText(model);
+		else if (message->what == kAgentPick && message->FindInt32("index", &index) == B_OK)
+			ApplyAgentChoice(index, NULL);
+		else if (message->what == kAgentModel && message->FindString("id", &model) == B_OK)
+			fAgentModel->SetText(model);
 		else if (message->what == kSave)
 			Save();
 		else if (message->what == kUpdate)
@@ -438,7 +497,12 @@ private:
 
 	void FillModels(const char* hint, const char* prefer)
 	{
-		BMenu* menu = fModels->Menu();
+		FillMenu(fModels->Menu(), fModel, kModel, kChoices[fIndex], hint, prefer);
+	}
+
+	void FillMenu(BMenu* menu, BTextControl* text, uint32 what,
+		const Choice& choice, const char* hint, const char* prefer)
+	{
 		char ids[kModelCap][160];
 		int count = 0;
 		int mark = 0;
@@ -447,8 +511,8 @@ private:
 			delete menu->RemoveItem((int32)0);
 		if (hint != NULL)
 			count = read_picker(hint, ids, kModelCap);
-		if (count == 0 && kChoices[fIndex].model[0] != '\0') {
-			snprintf(ids[0], sizeof ids[0], "%s", kChoices[fIndex].model);
+		if (count == 0 && choice.model[0] != '\0') {
+			snprintf(ids[0], sizeof ids[0], "%s", choice.model);
 			count = 1;
 		}
 		if (prefer != NULL && model_ok(prefer)) {
@@ -468,7 +532,7 @@ private:
 			}
 		}
 		for (i = 0; i < count; i++) {
-			BMessage* itemMessage = new BMessage(kModel);
+			BMessage* itemMessage = new BMessage(what);
 			BMenuItem* item;
 			itemMessage->AddString("id", ids[i]);
 			item = new BMenuItem(ids[i], itemMessage);
@@ -478,7 +542,95 @@ private:
 		}
 		menu->SetTargetForItems(this);
 		if (count > 0 && menu->ItemAt(mark) != NULL)
-			fModel->SetText(menu->ItemAt(mark)->Label());
+			text->SetText(menu->ItemAt(mark)->Label());
+	}
+
+	void AddAgentItem(BPopUpMenu* menu, const char* label, int index)
+	{
+		BMessage* message = new BMessage(kAgentPick);
+		message->AddInt32("index", index);
+		menu->AddItem(new BMenuItem(label, message));
+	}
+
+	/* prefer is the saved model, or NULL for the provider's own default. */
+	void ApplyAgentChoice(int index, const char* prefer)
+	{
+		if (index < 0 || index >= kAgentFirst + kChoiceCount)
+			return;
+		bool chosen = index >= kAgentFirst;
+		fAgentIndex = index;
+		if (fAgentMenu->Menu()->ItemAt(index) != NULL)
+			fAgentMenu->Menu()->ItemAt(index)->SetMarked(true);
+		fAgentKey->SetText("");
+		fAgentModels->SetEnabled(chosen);
+		fAgentModel->SetEnabled(chosen);
+		if (!chosen) {
+			fAgentKey->SetEnabled(false);
+			fAgentModel->SetText("");
+			return;
+		}
+		const Choice& choice = kChoices[index - kAgentFirst];
+		fAgentKey->SetEnabled(choice.hint != NULL);
+		FillMenu(fAgentModels->Menu(), fAgentModel, kAgentModel, choice,
+			choice.hint, prefer != NULL ? prefer : choice.model);
+	}
+
+	void LoadAgents(const char* dir)
+	{
+		char path[640];
+		char upstream[512];
+		char model[160];
+		int index = kAgentSame;
+		snprintf(path, sizeof path, "%s/agents.conf", dir);
+		read_conf(path, "model", model, sizeof model);
+		if (read_conf(path, "upstream", upstream, sizeof upstream)) {
+			index = kAgentByHand;
+			for (int i = 0; i < kChoiceCount; i++) {
+				if (strcmp(upstream, kChoices[i].upstream) == 0)
+					index = kAgentFirst + i;
+			}
+		} else if (read_conf(path, "provider", upstream, sizeof upstream))
+			index = kAgentByHand;
+		if (index == kAgentByHand)
+			fAgentMenu->Menu()->ItemAt(kAgentByHand)->SetEnabled(true);
+		ApplyAgentChoice(index, model[0] != '\0' ? model : NULL);
+	}
+
+	/* NULL when it is saved, else what to tell the user. */
+	const char* SaveAgents(const char* dir)
+	{
+		char path[640];
+		char key_path[640];
+		char conf[1600];
+		const char* model = fAgentModel->Text();
+		const char* key = fAgentKey->Text();
+		snprintf(path, sizeof path, "%s/agents.conf", dir);
+		if (fAgentIndex == kAgentByHand)
+			return NULL;
+		if (fAgentIndex == kAgentSame) {
+			if (unlink(path) != 0 && errno != ENOENT)
+				return "The agent settings could not be saved.";
+			return NULL;
+		}
+		const Choice& choice = kChoices[fAgentIndex - kAgentFirst];
+		if (choice.hint == NULL) {
+			snprintf(conf, sizeof conf, "upstream %s\nmodel %s\n",
+				choice.upstream, model);
+		} else {
+			snprintf(key_path, sizeof key_path, "%s/%s_key", dir, choice.hint);
+			if (key[0] != '\0') {
+				if (!write_private(key_path, key))
+					return "The agent key could not be saved.";
+				fAgentKey->SetText("");
+			}
+			snprintf(conf, sizeof conf, "upstream %s\nmodel %s\napi_key_file %s\n",
+				choice.upstream, model, key_path);
+		}
+		if (!write_private(path, conf))
+			return "The agent settings could not be saved.";
+		if (choice.hint != NULL && access(key_path, R_OK) != 0)
+			return "Saved. The agents have no key for their provider yet.";
+		return NULL;
 	}
 
 	void Load()
@@ -496,7 +648,9 @@ private:
 			read_trimmed(path, upstream, sizeof upstream);
 			snprintf(path, sizeof path, "%s/model.txt", dir);
 			read_trimmed(path, model, sizeof model);
-		}
+			LoadAgents(dir);
+		} else
+			ApplyAgentChoice(kAgentSame, NULL);
 		for (int i = 0; i < kChoiceCount; i++) {
 			if (upstream[0] != '\0' && strcmp(upstream, kChoices[i].upstream) == 0) {
 				match = i;
@@ -540,6 +694,14 @@ private:
 		}
 		if (strchr(key, '\n') != NULL || strlen(key) > 200) {
 			fStatus->SetText("The key must be one line.");
+			return;
+		}
+		if (fAgentIndex >= kAgentFirst && !model_ok(fAgentModel->Text())) {
+			fStatus->SetText("The agent model must be one line.");
+			return;
+		}
+		if (strchr(fAgentKey->Text(), '\n') != NULL || strlen(fAgentKey->Text()) > 200) {
+			fStatus->SetText("The agent key must be one line.");
 			return;
 		}
 		snprintf(model_copy, sizeof model_copy, "%s", model);
@@ -597,6 +759,9 @@ private:
 			else
 				fStatus->SetText("Saved. No key file yet.");
 		}
+		const char* agents = SaveAgents(dir);
+		if (agents != NULL)
+			fStatus->SetText(agents);
 	}
 
 	void StartUpdate()
@@ -733,6 +898,11 @@ private:
 	}
 
 	int fIndex;
+	int fAgentIndex;
+	BMenuField* fAgentMenu;
+	BMenuField* fAgentModels;
+	BTextControl* fAgentModel;
+	BTextControl* fAgentKey;
 	BMenuField* fMenu;
 	BMenuField* fModels;
 	BTextControl* fUpstream;

@@ -60,9 +60,17 @@ if [[ -z "$AILANG" ]]; then
     exit 1
 fi
 
-# The AILang tree root is where the main binary's imports
-# (Applications.<App>.*, Packager.Packager.*) resolve.
+# The AILang tree root is where the compiler
+# and the libraries come from.
 AILANG_ROOT="$(cd "$(dirname "$(readlink -f "$AILANG")")" && pwd)"
+
+# The main program imports Applications.Assistant.*, which is this folder.
+# A private tree supplies that name, so no other checkout can answer for it.
+APP_TREE="$KANSO_BUILD_TMP/tree"
+mkdir -p "$APP_TREE/Applications"
+ln -sfn "$ROOT" "$APP_TREE/Applications/Assistant"
+ln -sfn "$AILANG_ROOT/Librarys" "$APP_TREE/Librarys"
+[[ ! -d "$ROOT/Packager" ]] || ln -sfn "$ROOT/Packager" "$APP_TREE/Packager"
 
 # cc_tools use Import.Platform.IPC which resolves from the project root,
 # while LibraryImport.* (Arena, JSON, etc.) resolves via AILANG_LIB_PATH.
@@ -177,7 +185,7 @@ build_app() {
 
     if [[ $BUILD_MAIN -eq 1 ]]; then
         log "Building ${main_bin}..."
-        build_one "$main_src" "${KANSO_BUILD_TMP}/${main_bin}" "${main_bin%.x}" "$AILANG_ROOT"
+        build_one "$main_src" "${KANSO_BUILD_TMP}/${main_bin}" "${main_bin%.x}" "$APP_TREE"
     fi
 
     if [[ $COPY -eq 1 ]]; then
@@ -189,9 +197,9 @@ build_app() {
         local busy=()
         local t
         for t in "${_BUILT_TOOLS[@]}"; do
-            local bin="${install_dir}/cc_${t}_ipc.x"
+            local bin="${install_dir}/cc_${t}_ipc"
             if [[ -x "$bin" ]] && fuser "$bin" &>/dev/null; then
-                busy+=("cc_${t}_ipc.x")
+                busy+=("cc_${t}_ipc")
             fi
         done
         local mbin="${install_dir}/${main_bin}"
@@ -220,8 +228,8 @@ build_app() {
         else
             if [[ $BUILD_TOOLS -eq 1 ]]; then
                 for t in "${_BUILT_TOOLS[@]}"; do
-                    cp "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_${t}_ipc.x" "${install_dir}/cc_${t}_ipc.x.new"
-                    mv "${install_dir}/cc_${t}_ipc.x.new" "${install_dir}/cc_${t}_ipc.x"
+                    cp "${KANSO_BUILD_TMP}/${tmp_prefix}_cc_${t}_ipc.x" "${install_dir}/cc_${t}_ipc.new"
+                    mv "${install_dir}/cc_${t}_ipc.new" "${install_dir}/cc_${t}_ipc"
                 done
             fi
             if [[ $BUILD_MAIN -eq 1 ]]; then
@@ -238,7 +246,7 @@ log "build.sh: starting"
 
 build_app "$ROOT" \
           "$ROOT/Assistant.ailang" \
-          "assistant-host" \
+          "assistant-agent" \
           "$ROOT/cc_tools" \
           "hal"
 
@@ -248,4 +256,4 @@ fi
 
 log ""
 log "build.sh: done"
-[[ $COPY -eq 1 && $BUILD_MAIN -eq 1 ]] && log "Run:  cd $ROOT && ./assistant-host" || true
+[[ $COPY -eq 1 && $BUILD_MAIN -eq 1 ]] && log "Run:  cd $ROOT && ./assistant-agent" || true

@@ -38,6 +38,7 @@ FixedPool.CCBashSys {
     "SYS_EXIT":      Initialize=60
     "SYS_WAIT4":     Initialize=61
     "SYS_KILL":      Initialize=62
+    "SYS_MEMFD_CREATE": Initialize=319
     "SYS_SETPGID":   Initialize=109
     "SYS_MKDIR":     Initialize=83
     "SYS_UNLINK":    Initialize=87
@@ -199,8 +200,8 @@ Function.CCBash_Run {
         Deallocate(pf, 8)
 
         // stderr goes to its own file so a warning is not mixed into stdout.
-        err_flags = BitwiseOr(CCBashSys.O_RDWR, BitwiseOr(CCBashSys.O_CREAT, CCBashSys.O_TRUNC))
-        err_fd = SystemCall(CCBashSys.SYS_OPEN, CC_AppFile("bash.err"), err_flags, 384, 0, 0)
+        // The file is in memory and has no path, so two runs cannot share it.
+        err_fd = SystemCall(CCBashSys.SYS_MEMFD_CREATE, "bash.err", 0, 0, 0, 0)
 
         // Heap slot so a later syscall cannot clobber the child pid.
         pid_box = Allocate(8)

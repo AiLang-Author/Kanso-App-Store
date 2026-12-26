@@ -1,0 +1,438 @@
+// Worker.ailang — which model a helper agent runs on.
+//
+// The user decides, in this order:
+//   1. agents.conf in ~/.config/kanso/assistant (the Agents part of the
+//      settings window writes it)
+//   2. the ASSISTANT_WORKER environment variable, provider[:model]
+//   3. the model and key that the Assistant itself runs on
+// The model that asks for an agent has no say in it.
+//
+// agents.conf has the same lines as server.conf:
+//   upstream https://openrouter.ai/api/v1
+//   model anthropic/claude-sonnet-5.5
+//   api_key_file /users/me/.config/kanso/assistant/openrouter_key
+// or names a file from providers/ and takes its address and key:
+//   provider openrouter
+//   model anthropic/claude-sonnet-5.5
+// The key itself is never in the file.
+//
+// The desk agent and the workspace agent have the same copy of this file.
+//
+// Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. MIT.
+
+LibraryImport.Arena
+LibraryImport.JSON
+LibraryImport.StringUtils
+
+FixedPool.WorkerState {
+    "last_error": Initialize=0, CanChange=True   // why the last setup or turn failed
+    "no_auth":    Initialize=0, CanChange=True   // 1 = the provider takes no key
+    "is_worker":  Initialize=0, CanChange=True   // 1 = started by the Agent tool
+}
+
+// Heap copy. JSON interior pointers do not survive the auth arena.
+Function.CC_Dup {
+    Input: src: Address
+    Output: Address
+    Body: {
+        IfCondition EqualTo(src, 0) ThenBlock: { ReturnValue(0) }
+        n = StringLength(src)
+        out = Allocate(Add(n, 1))
+        IfCondition EqualTo(out, 0) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessEqual(i, n) {
+            WRMEM_8(out, i, RDMEM_8(src, i))
+            i = Add(i, 1)
+        }
+        ReturnValue(out)
+    }
+}
+
+// Match the picker stem to a provider JSON key_hint. Returns 0 when no
+// JSON matches so the caller keeps its hardcoded list. A match always
+// returns a non-zero credential pointer ("" when the provider has no key)
+// and never falls through to Anthropic.
+Function.CC_ProvFromJSON {
+    Input: prov_name: Address
+    Output: Address
+    Body: {
+        IfCondition EqualTo(prov_name, 0) ThenBlock: { ReturnValue(0) }
+        all_arr = CC_LoadAllProviderObjects()
+        IfCondition EqualTo(all_arr, 0) ThenBlock: { ReturnValue(0) }
+        sz = Array.Size(all_arr)
+        i = 0
+        found = 0
+        WhileLoop LessThan(i, sz) {
+            pobj = Array.Get(all_arr, i)
+            hint = JSON.GetString(pobj, "key_hint")
+            IfCondition And(NotEqual(hint, 0), EqualTo(StringCompare(hint, prov_name), 0)) ThenBlock: {
+                found = pobj
+                i = sz
+            }
+            i = Add(i, 1)
+        }
+        IfCondition EqualTo(found, 0) ThenBlock: { ReturnValue(0) }
+        cn0 = JSON.GetString(found, "name")
+        cbk0 = JSON.GetString(found, "backend")
+        curl0 = JSON.GetString(found, "base_url")
+        cap0 = JSON.GetString(found, "api_path")
+        cmdl0 = JSON.GetString(found, "default_model")
+        ckh0 = JSON.GetString(found, "key_hint")
+        cenv0 = JSON.GetString(found, "key_env")
+        creas0 = JSON.GetString(found, "reasoning_effort")
+        cauth0 = JSON.GetString(found, "auth")
+        cn = CC_Dup(cn0)
+        cbk = CC_Dup(cbk0)
+        curl = CC_Dup(curl0)
+        cap = CC_Dup(cap0)
+        cmdl = CC_Dup(cmdl0)
+        ckh = CC_Dup(ckh0)
+        cenv = CC_Dup(cenv0)
+        creas = CC_Dup(creas0)
+        cauth = CC_Dup(cauth0)
+        IfCondition EqualTo(cn, 0) ThenBlock: { cn = "Custom" }
+        IfCondition EqualTo(cbk, 0) ThenBlock: { cbk = "openai" }
+        ElseBlock: {
+            IfCondition EqualTo(StringLength(cbk), 0) ThenBlock: { cbk = "openai" }
+        }
+        IfCondition EqualTo(curl, 0) ThenBlock: { curl = "" }
+        IfCondition EqualTo(cap, 0) ThenBlock: { cap = "/v1/chat/completions" }
+        IfCondition EqualTo(cmdl, 0) ThenBlock: { cmdl = "" }
+        IfCondition EqualTo(ckh, 0) ThenBlock: { ckh = prov_name }
+        CC_MakeProvider(cn, cbk, curl, cap, cmdl, ckh)
+        IfCondition NotEqual(creas, 0) ThenBlock: {
+            IfCondition GreaterThan(StringLength(creas), 0) ThenBlock: {
+                SelectedProvider.reasoning_effort = creas
+            }
+        }
+        IfCondition NotEqual(cauth, 0) ThenBlock: {
+            IfCondition EqualTo(StringCompare(cauth, "none"), 0) ThenBlock: {
+                WorkerState.no_auth = 1
+                ReturnValue("")
+            }
+        }
+        env_key = 0
+        IfCondition NotEqual(cenv, 0) ThenBlock: {
+            IfCondition GreaterThan(StringLength(cenv), 0) ThenBlock: {
+                env_key = CC_GetEnv(cenv)
+            }
+        }
+        auth_res = Auth.RunAPIKeyFlow(env_key, ckh)
+        auth_status = 0
+        IfCondition NotEqual(auth_res, 0) ThenBlock: {
+            auth_status = JSON.GetString(auth_res, "status")
+        }
+        IfCondition NotEqual(auth_status, 0) ThenBlock: {
+            IfCondition EqualTo(StringCompare(auth_status, "ok"), 0) ThenBlock: {
+                got = CC_Dup(JSON.GetString(auth_res, "credential"))
+                IfCondition NotEqual(got, 0) ThenBlock: {
+                    IfCondition GreaterThan(StringLength(got), 0) ThenBlock: {
+                        ReturnValue(got)
+                    }
+                }
+            }
+        }
+        ReturnValue("")
+    }
+}
+
+// Parse "provider[:model]" spec, call CC_MakeProvider, look up the API key.
+// Returns the credential ("" for a provider without one), or 0 with the
+// reason in WorkerState.last_error. "auto:<pid>" follows the user's setting.
+Function.CC_SetupAgentProvider {
+    Input: spec: Address
+    Output: Address
+    Body: {
+        WorkerState.no_auth = 0
+        WorkerState.last_error = 0
+        IfCondition EqualTo(CC_StartsWith(spec, "auto:"), 1) ThenBlock: {
+            ReturnValue(CC_SetupAutoWorker(Add(spec, 5)))
+        }
+        prov_name = spec
+        model_override = 0
+
+        // Find ':' separator
+        colon_pos = -1
+        ci = 0
+        WhileLoop NotEqual(RDMEM_8(spec, ci), 0) {
+            IfCondition EqualTo(RDMEM_8(spec, ci), 58) ThenBlock: {
+                colon_pos = ci
+                BreakLoop
+            }
+            ci = Add(ci, 1)
+        }
+        IfCondition GreaterEqual(colon_pos, 0) ThenBlock: {
+            model_override = Add(spec, Add(colon_pos, 1))
+            prov_buf = Allocate(64)
+            pk = 0
+            WhileLoop LessThan(pk, colon_pos) {
+                WRMEM_8(prov_buf, pk, RDMEM_8(spec, pk))
+                pk = Add(pk, 1)
+            }
+            WRMEM_8(prov_buf, colon_pos, 0)
+            prov_name = prov_buf
+        }
+
+        cred = CC_ProvFromJSON(prov_name)
+        IfCondition EqualTo(cred, 0) ThenBlock: {
+        matched = 0
+
+        IfCondition EqualTo(StringCompare(prov_name, "anthropic"), 0) ThenBlock: {
+            CC_MakeProvider("Anthropic", "anthropic", "https://api.anthropic.com",
+                            "/v1/messages", "claude-sonnet-4-6", "anthropic")
+            cred = CC_GetEnv("ANTHROPIC_API_KEY")
+            matched = 1
+        }
+        IfCondition And(EqualTo(matched, 0), EqualTo(StringCompare(prov_name, "deepseek"), 0)) ThenBlock: {
+            CC_MakeProvider("DeepSeek", "openai", "https://api.deepseek.com",
+                            "/v1/chat/completions", "deepseek-v4-flash", "deepseek")
+            cred = CC_GetEnv("DEEPSEEK_API_KEY")
+            matched = 1
+        }
+        IfCondition And(EqualTo(matched, 0), EqualTo(StringCompare(prov_name, "openai"), 0)) ThenBlock: {
+            CC_MakeProvider("OpenAI", "openai", "https://api.openai.com",
+                            "/v1/chat/completions", "gpt-4o", "openai")
+            cred = CC_GetEnv("OPENAI_API_KEY")
+            matched = 1
+        }
+        IfCondition And(EqualTo(matched, 0), EqualTo(StringCompare(prov_name, "grok"), 0)) ThenBlock: {
+            CC_MakeProvider("Grok", "openai", "https://api.x.ai",
+                            "/v1/chat/completions", "grok-4.6", "xai")
+            cred = CC_GetEnv("XAI_API_KEY")
+            matched = 1
+        }
+        IfCondition And(EqualTo(matched, 0), EqualTo(StringCompare(prov_name, "gemini"), 0)) ThenBlock: {
+            CC_MakeProvider("Google", "gemini", "https://generativelanguage.googleapis.com",
+                            "/v1beta/openai/chat/completions", "gemini-2.5-flash", "google")
+            cred = CC_GetEnv("GEMINI_API_KEY")
+            matched = 1
+        }
+        IfCondition And(EqualTo(matched, 0), EqualTo(StringCompare(prov_name, "local"), 0)) ThenBlock: {
+            CC_MakeProvider("Local", "openai", "",
+                            "/v1/chat/completions", "llama3", "local")
+            WorkerState.no_auth = 1
+            cred = ""
+            matched = 1
+        }
+        IfCondition EqualTo(matched, 0) ThenBlock: {
+            ReturnValue(CC_WorkerFail(StringConcat("unknown provider: ", prov_name)))
+        }
+        }
+
+        IfCondition NotEqual(model_override, 0) ThenBlock: {
+            IfCondition GreaterThan(StringLength(model_override), 0) ThenBlock: {
+                SelectedProvider.default_model = model_override
+            }
+        }
+        // Fall back to key file if env var not set
+        IfCondition EqualTo(cred, 0) ThenBlock: {
+            auth_res = Auth.RunAPIKeyFlow(0, SelectedProvider.key_hint)
+            auth_status = JSON.GetString(auth_res, "status")
+            IfCondition EqualTo(StringCompare(auth_status, "ok"), 0) ThenBlock: {
+                cred = JSON.GetString(auth_res, "credential")
+            }
+        }
+        IfCondition EqualTo(cred, 0) ThenBlock: { cred = "" }
+        IfCondition And(EqualTo(StringLength(cred), 0), EqualTo(WorkerState.no_auth, 0)) ThenBlock: {
+            ReturnValue(CC_WorkerFail(StringConcat("no saved API key for ", SelectedProvider.name)))
+        }
+        ReturnValue(cred)
+    }
+}
+
+Function.CC_WorkerFail {
+    Input: why: Address
+    Output: Address
+    Body: {
+        WorkerState.last_error = why
+        // Backend.Init reads these, also after a failure in --mcp mode.
+        CC_MakeProvider("None", "openai", "", "/chat/completions", "", "none")
+        ReturnValue(0)
+    }
+}
+
+// The rest of the line that starts with "<name> ", or 0.
+Function.CC_ConfValue {
+    Input: text: Address
+    Input: name: Address
+    Output: Address
+    Body: {
+        nl = StringLength(name)
+        i = 0
+        WhileLoop NotEqual(RDMEM_8(text, i), 0) {
+            k = 0
+            WhileLoop And(LessThan(k, nl), EqualTo(RDMEM_8(text, Add(i, k)), RDMEM_8(name, k))) {
+                k = Add(k, 1)
+            }
+            sep = 0
+            IfCondition EqualTo(k, nl) ThenBlock: { sep = RDMEM_8(text, Add(i, k)) }
+            IfCondition Or(EqualTo(sep, 32), EqualTo(sep, 9)) ThenBlock: {
+                s = Add(i, k)
+                WhileLoop Or(EqualTo(RDMEM_8(text, s), 32), EqualTo(RDMEM_8(text, s), 9)) { s = Add(s, 1) }
+                e = s
+                WhileLoop And(NotEqual(RDMEM_8(text, e), 0), NotEqual(RDMEM_8(text, e), 10)) { e = Add(e, 1) }
+                WhileLoop And(GreaterThan(e, s), LessEqual(RDMEM_8(text, Subtract(e, 1)), 32)) { e = Subtract(e, 1) }
+                IfCondition EqualTo(e, s) ThenBlock: { ReturnValue(0) }
+                out = Allocate(Add(Subtract(e, s), 1))
+                c = 0
+                WhileLoop LessThan(c, Subtract(e, s)) {
+                    WRMEM_8(out, c, RDMEM_8(text, Add(s, c)))
+                    c = Add(c, 1)
+                }
+                WRMEM_8(out, c, 0)
+                ReturnValue(out)
+            }
+            WhileLoop And(NotEqual(RDMEM_8(text, i), 0), NotEqual(RDMEM_8(text, i), 10)) { i = Add(i, 1) }
+            IfCondition EqualTo(RDMEM_8(text, i), 10) ThenBlock: { i = Add(i, 1) }
+        }
+        ReturnValue(0)
+    }
+}
+
+// Text of a small file, or 0 when it is missing or empty.
+Function.CC_ConfText {
+    Input: path: Address
+    Output: Address
+    Body: {
+        buf = Allocate(8192)
+        n = CC_ReadAppFile(path, buf, 8192)
+        IfCondition LessEqual(n, 0) ThenBlock: {
+            Deallocate(buf, 8192)
+            ReturnValue(0)
+        }
+        ReturnValue(buf)
+    }
+}
+
+Function.CC_ProviderAndModel {
+    Input: prov: Address
+    Input: model: Address
+    Output: Address
+    Body: {
+        spec = prov
+        IfCondition NotEqual(model, 0) ThenBlock: {
+            spec = StringConcat(StringConcat(prov, ":"), model)
+        }
+        ReturnValue(CC_SetupAgentProvider(spec))
+    }
+}
+
+// An OpenAI-style address, the same call that assistant-host makes.
+Function.CC_SetupUpstream {
+    Input: upstream: Address
+    Input: model: Address
+    Input: key_file: Address
+    Output: Address
+    Body: {
+        IfCondition EqualTo(model, 0) ThenBlock: { ReturnValue(CC_WorkerFail("no model is set for the agents")) }
+        url = CC_Dup(upstream)
+        n = StringLength(url)
+        WhileLoop And(GreaterThan(n, 0), EqualTo(RDMEM_8(url, Subtract(n, 1)), 47)) {
+            n = Subtract(n, 1)
+            WRMEM_8(url, n, 0)
+        }
+        cred = ""
+        IfCondition NotEqual(key_file, 0) ThenBlock: {
+            cred = CC_ConfText(key_file)
+            IfCondition EqualTo(cred, 0) ThenBlock: {
+                ReturnValue(CC_WorkerFail(StringConcat("no API key in ", key_file)))
+            }
+        }
+        CC_MakeProvider("Agent", "openai", url, "/chat/completions", model, "agent")
+        ReturnValue(cred)
+    }
+}
+
+// The settings assistant-host reads, in its order: the installed file, the
+// user's file, then the two single-value files.
+Function.CC_SetupSameAsAssistant {
+    Output: Address
+    Body: {
+        up = 0
+        model = 0
+        key_file = 0
+        i = 0
+        WhileLoop LessThan(i, 2) {
+            path = "/usr/share/kanso/assistant/server.conf"
+            IfCondition EqualTo(i, 1) ThenBlock: { path = CC_SettingsFile("server.conf") }
+            text = CC_ConfText(path)
+            IfCondition NotEqual(text, 0) ThenBlock: {
+                v = CC_ConfValue(text, "upstream")
+                IfCondition NotEqual(v, 0) ThenBlock: { up = v }
+                v = CC_ConfValue(text, "model")
+                IfCondition NotEqual(v, 0) ThenBlock: { model = v }
+                v = CC_ConfValue(text, "api_key_file")
+                IfCondition NotEqual(v, 0) ThenBlock: { key_file = v }
+            }
+            i = Add(i, 1)
+        }
+        v = CC_ConfText(CC_SettingsFile("upstream.txt"))
+        IfCondition NotEqual(v, 0) ThenBlock: { up = v }
+        v = CC_ConfText(CC_SettingsFile("model.txt"))
+        IfCondition NotEqual(v, 0) ThenBlock: { model = v }
+        IfCondition EqualTo(up, 0) ThenBlock: {
+            ReturnValue(CC_WorkerFail("no model is set up. Choose one in Assistant settings"))
+        }
+        ReturnValue(CC_SetupUpstream(up, model, key_file))
+    }
+}
+
+Function.CC_RunningFile {
+    Input: pid: Address
+    Output: Address
+    Body: {
+        ReturnValue(CC_AppFile(StringConcat(StringConcat("running-", pid), ".conf")))
+    }
+}
+
+// owner is the process that started the Agent tool. When that is this
+// program and not assistant-host, it has left a note of its model.
+Function.CC_SetupAutoWorker {
+    Input: owner: Address
+    Output: Address
+    Body: {
+        WorkerState.is_worker = 1
+        text = CC_ConfText(CC_SettingsFile("agents.conf"))
+        IfCondition NotEqual(text, 0) ThenBlock: {
+            model = CC_ConfValue(text, "model")
+            prov = CC_ConfValue(text, "provider")
+            IfCondition NotEqual(prov, 0) ThenBlock: { ReturnValue(CC_ProviderAndModel(prov, model)) }
+            up = CC_ConfValue(text, "upstream")
+            IfCondition NotEqual(up, 0) ThenBlock: {
+                ReturnValue(CC_SetupUpstream(up, model, CC_ConfValue(text, "api_key_file")))
+            }
+        }
+        spec = CC_GetEnv("ASSISTANT_WORKER")
+        IfCondition NotEqual(spec, 0) ThenBlock: {
+            IfCondition And(GreaterThan(StringLength(spec), 0), EqualTo(CC_StartsWith(spec, "auto:"), 0)) ThenBlock: {
+                ReturnValue(CC_SetupAgentProvider(spec))
+            }
+        }
+        text = CC_ConfText(CC_RunningFile(owner))
+        IfCondition NotEqual(text, 0) ThenBlock: {
+            prov = CC_ConfValue(text, "provider")
+            IfCondition NotEqual(prov, 0) ThenBlock: {
+                ReturnValue(CC_ProviderAndModel(prov, CC_ConfValue(text, "model")))
+            }
+        }
+        ReturnValue(CC_SetupSameAsAssistant())
+    }
+}
+
+// Tell the agents which model this program is on now. Names only, no key.
+Function.CC_NoteRunningModel {
+    Body: {
+        IfCondition EqualTo(SelectedProvider.key_hint, 0) ThenBlock: { ReturnValue(0) }
+        text = StringConcat("provider ", SelectedProvider.key_hint)
+        IfCondition NotEqual(SelectedProvider.default_model, 0) ThenBlock: {
+            text = StringConcat(StringConcat(text, "\nmodel "), SelectedProvider.default_model)
+        }
+        CC_WriteAppFile(CC_RunningFile(NumberToString(SystemCall(39, 0, 0, 0, 0, 0))), StringConcat(text, "\n"))
+    }
+}
+
+Function.CC_ForgetRunningModel {
+    Body: {
+        SystemCall(87, CC_RunningFile(NumberToString(SystemCall(39, 0, 0, 0, 0, 0))), 0, 0, 0, 0)
+    }
+}

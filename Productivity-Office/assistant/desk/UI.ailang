@@ -26,8 +26,18 @@ FixedPool.UIGlyph {
 
 FixedPool.UIHead {
     "inited": Initialize=0, CanChange=True
-    "intr":   Initialize=0, CanChange=True
     "intr_s": Initialize=0, CanChange=True
+}
+
+// Turn state that the agent reads. The workspace window has the same names.
+FixedPool.UILayout {
+    "interrupted": Initialize=0, CanChange=True
+    "tok_in":      Initialize=0, CanChange=True
+    "tok_out":     Initialize=0, CanChange=True
+    "ctx_pct":     Initialize=0, CanChange=True
+    "proj_slug":   Initialize=0, CanChange=True   // 64 bytes, set by UI.Init
+    "thread_slug": Initialize=0, CanChange=True   // 64 bytes, set by UI.Init
+    "show_tools":  Initialize=1, CanChange=True
 }
 
 Function.UI.Init {
@@ -38,12 +48,20 @@ Function.UI.Init {
         UIGlyph.CROSS = "x"
         UIGlyph.ARROW = ">"
         UIGlyph.RULE  = "-"
+        IfCondition EqualTo(UILayout.proj_slug, 0) ThenBlock: {
+            UILayout.proj_slug = Allocate(64)
+            WRMEM_8(UILayout.proj_slug, 0, 0)
+            UILayout.thread_slug = Allocate(64)
+            WRMEM_8(UILayout.thread_slug, 0, 0)
+        }
         UIHead.inited = 1
     }
 }
 
 Function.UI.Shutdown { Body: { } }
 Function.UI.ClearChat { Body: { } }
+// No chat log is written without a window, so there is none to rotate.
+Function.ChatLog_Rotate { Body: { } }
 Function.UI.PumpInput { Body: { } }
 Function.UI.AnimTick { Body: { UI_WriteEvent("anim") } }
 Function.UI.TickMascot { Body: { UI_WriteEvent("tick") } }
@@ -54,10 +72,29 @@ Function.UI.SessionHeader {
     Body: { }
 }
 Function.UI.SetModelName { Input: name: Address  Body: { } }
+// A null name keeps the current one. Names over 63 bytes are cut.
+Function.UI_CopySlug {
+    Input: dst: Address
+    Input: src: Address
+    Body: {
+        IfCondition Or(EqualTo(dst, 0), EqualTo(src, 0)) ThenBlock: { ReturnValue(0) }
+        n = StringLength(src)
+        IfCondition GreaterThan(n, 63) ThenBlock: { n = 63 }
+        i = 0
+        WhileLoop LessThan(i, n) {
+            WRMEM_8(dst, i, RDMEM_8(src, i))
+            i = Add(i, 1)
+        }
+        WRMEM_8(dst, n, 0)
+    }
+}
 Function.UI.SetProjectThread {
     Input: project: Address
     Input: thread: Address
-    Body: { }
+    Body: {
+        UI_CopySlug(UILayout.proj_slug, project)
+        UI_CopySlug(UILayout.thread_slug, thread)
+    }
 }
 Function.UI.SetState {
     Input: state: Integer
@@ -71,7 +108,16 @@ Function.UI.SetState {
 Function.UI.SetTokens {
     Input: in_tok: Integer
     Input: out_tok: Integer
-    Body: { }
+    Body: {
+        UILayout.tok_in = in_tok
+        UILayout.tok_out = out_tok
+        pct = 0
+        IfCondition GreaterThan(in_tok, 0) ThenBlock: {
+            pct = Divide(Multiply(in_tok, 100), 180000)
+        }
+        IfCondition GreaterThan(pct, 100) ThenBlock: { pct = 100 }
+        UILayout.ctx_pct = pct
+    }
 }
 Function.UI.SetActiveTool {
     Input: name: Address
@@ -126,12 +172,12 @@ Function.UI.ChatTag {
 
 Function.UI.HasInterrupt {
     Output: Integer
-    Body: { ReturnValue(UIHead.intr) }
+    Body: { ReturnValue(UILayout.interrupted) }
 }
 Function.UI.ConsumeInterrupt {
     Output: Address
     Body: {
-        UIHead.intr = 0
+        UILayout.interrupted = 0
         ReturnValue(UIHead.intr_s)
     }
 }
@@ -189,28 +235,28 @@ Function.UI_Home {
         key = "HOME"
         i = 0
         WhileLoop LessThan(i, n) {
-            IfCondition And(EqualTo(GetByte(buf, i), 72), EqualTo(GetByte(buf, Add(i, 1)), 79)) ThenBlock: {
-                IfCondition And(EqualTo(GetByte(buf, Add(i, 2)), 77), EqualTo(GetByte(buf, Add(i, 3)), 69)) ThenBlock: {
-                    IfCondition EqualTo(GetByte(buf, Add(i, 4)), 61) ThenBlock: {
+            IfCondition And(EqualTo(RDMEM_8(buf, i), 72), EqualTo(RDMEM_8(buf, Add(i, 1)), 79)) ThenBlock: {
+                IfCondition And(EqualTo(RDMEM_8(buf, Add(i, 2)), 77), EqualTo(RDMEM_8(buf, Add(i, 3)), 69)) ThenBlock: {
+                    IfCondition EqualTo(RDMEM_8(buf, Add(i, 4)), 61) ThenBlock: {
                         vs = Add(i, 5)
                         ve = vs
-                        WhileLoop And(LessThan(ve, n), NotEqual(GetByte(buf, ve), 0)) {
+                        WhileLoop And(LessThan(ve, n), NotEqual(RDMEM_8(buf, ve), 0)) {
                             ve = Add(ve, 1)
                         }
                         ln = Subtract(ve, vs)
                         out = Allocate(Add(ln, 1))
                         c = 0
                         WhileLoop LessThan(c, ln) {
-                            SetByte(out, c, GetByte(buf, Add(vs, c)))
+                            WRMEM_8(out, c, RDMEM_8(buf, Add(vs, c)))
                             c = Add(c, 1)
                         }
-                        SetByte(out, ln, 0)
+                        WRMEM_8(out, ln, 0)
                         Deallocate(buf, 65536)
                         ReturnValue(out)
                     }
                 }
             }
-            WhileLoop And(LessThan(i, n), NotEqual(GetByte(buf, i), 0)) {
+            WhileLoop And(LessThan(i, n), NotEqual(RDMEM_8(buf, i), 0)) {
                 i = Add(i, 1)
             }
             i = Add(i, 1)

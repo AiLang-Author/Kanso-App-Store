@@ -79,7 +79,7 @@ Any new field named `"name"` is suspect. Test carefully.
 Custom connections (non-provider-json configs) are stored via raw `StringConcat`, **not** `Library.JSON`, because XSHash corrupts `key_hint` and `default_model` on write. Don't refactor this to use Library.JSON.
 
 ### No recursive sub-agents
-The Agent tool spawns `assistant-host --agent`. Child processes cannot call the Agent tool. Design hierarchical workflows with the parent as the only orchestrator.
+The Agent tool spawns `assistant-agent --agent auto`. Child processes cannot call the Agent tool. Design hierarchical workflows with the parent as the only orchestrator.
 
 ### MCP uses JSONL framing
 Assistant's MCP server uses newline-delimited JSON, not `Content-Length` framing. This is intentional — the AILang JSON parser doesn't do incremental/chunked parsing.

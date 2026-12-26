@@ -1,7 +1,8 @@
 // cc_agent_ipc.ailang — Assistant Sub-Agent Orchestrator
 //
-// Spawns a headless worker via ./assistant-host --agent <provider[:model]>.
-// Worker spec precedence: per-call "model" arg > ASSISTANT_WORKER env. No cloud default.
+// Spawns a headless worker via ./assistant-agent --agent auto:<owner pid>.
+// The user's settings choose the provider and model (Worker.ailang). The
+// model that calls this tool cannot.
 // Handles writing the context to a temp file, executing the worker, and
 // reading the result back to the orchestrator.
 //
@@ -39,6 +40,7 @@ FixedPool.AgentState {
     "schema":        Initialize=0, CanChange=True
     "listen_fd":     Initialize=-1, CanChange=True
     "running":       Initialize=1, CanChange=True
+    "owner_pid":     Initialize=0, CanChange=True   // the program that started this tool
 }
 
 // Free a response built with JSON.Set*: the tags and the hash, not the
@@ -209,12 +211,11 @@ Function.Agent_EnsureSession {
 Function.Agent_BuildSchema {
     Output: Address
     Body: {
-        s = UtilArgs_NewSchema("Agent", "Spawns a background sub-agent worker to process a task asynchronously. Pulls input from Pgmem and parks output in Pgmem. Worker provider/model is the optional 'model' field (provider[:model]) or the ASSISTANT_WORKER env var. There is no cloud default.")
+        s = UtilArgs_NewSchema("Agent", "Spawns a background sub-agent worker to process a task asynchronously. Pulls input from Pgmem and parks output in Pgmem.")
         UtilArgs_AddField(s, "task_id", "string", 0, "The Task ID in pgmem (optional).", "task_id")
         UtilArgs_AddField(s, "task_prompt", "string", 1, "The instructions or goal for the sub-agent.", "task_prompt")
         UtilArgs_AddField(s, "context_key", "string", 1, "The Pgmem key to pickup context data from.", "context_key")
         UtilArgs_AddField(s, "result_key", "string", 1, "The Pgmem key to park the result to.", "result_key")
-        UtilArgs_AddField(s, "model", "string", 0, "Optional worker provider[:model] spec. Defaults to ASSISTANT_WORKER. No cloud default.", "model")
         ReturnValue(s)
     }
 }
@@ -256,7 +257,7 @@ Function.Agent_SendResult {
 Function.Agent_SendSchema {
     Input: client_fd: Integer
     Body: {
-        schema_str = "{\"name\":\"Agent\",\"description\":\"Spawns a background sub-agent worker to process a task asynchronously. Pulls input from Pgmem and parks output in Pgmem. Worker provider/model is configurable via the optional 'model' field (provider[:model]), the optional model field or the ASSISTANT_WORKER env var. There is no cloud default.\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"task_id\":{\"type\":\"string\",\"description\":\"The Task ID in pgmem (optional).\"},\"task_prompt\":{\"type\":\"string\",\"description\":\"The instructions or goal for the sub-agent.\"},\"context_key\":{\"type\":\"string\",\"description\":\"The Pgmem key to pickup context data from.\"},\"result_key\":{\"type\":\"string\",\"description\":\"The Pgmem key to park the result to.\"},\"model\":{\"type\":\"string\",\"description\":\"Optional worker provider[:model] spec. Defaults to ASSISTANT_WORKER. No cloud default.\"}},\"required\":[\"task_prompt\",\"context_key\",\"result_key\"]}}"
+        schema_str = "{\"name\":\"Agent\",\"description\":\"Spawns a background sub-agent worker to process a task asynchronously. Pulls input from Pgmem and parks output in Pgmem.\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"task_id\":{\"type\":\"string\",\"description\":\"The Task ID in pgmem (optional).\"},\"task_prompt\":{\"type\":\"string\",\"description\":\"The instructions or goal for the sub-agent.\"},\"context_key\":{\"type\":\"string\",\"description\":\"The Pgmem key to pickup context data from.\"},\"result_key\":{\"type\":\"string\",\"description\":\"The Pgmem key to park the result to.\"}},\"required\":[\"task_prompt\",\"context_key\",\"result_key\"]}}"
         resp_str = StringConcat("{\"method\":\"schema_response\",\"schema\":", schema_str)
         resp_str = StringConcat(resp_str, "}")
         PlatformIPC_SendMsg(client_fd, resp_str)
@@ -334,7 +335,6 @@ Function.Agent_HandleRequest {
             t_prompt = UtilArgs_GetString(validated, "task_prompt")
             c_key = UtilArgs_GetString(validated, "context_key")
             r_key = UtilArgs_GetString(validated, "result_key")
-            m_arg = UtilArgs_GetString(validated, "model")
             
             IfCondition EqualTo(t_id, 0) ThenBlock: { t_id = "unknown" }
             t_id = Agent_SafeId(t_id)
@@ -362,20 +362,7 @@ Function.Agent_HandleRequest {
                 Agent_LogMsg(log_path, StringConcat("[daemon] context_key=", c_key))
                 Agent_LogMsg(log_path, StringConcat("[daemon] result_key=", r_key))
 
-                worker_spec = m_arg
-                IfCondition EqualTo(worker_spec, 0) ThenBlock: {
-                    worker_spec = Agent_GetEnv("ASSISTANT_WORKER")
-                }
-                IfCondition EqualTo(worker_spec, 0) ThenBlock: {
-                    Agent_LogMsg(log_path, "[daemon] no worker configured")
-                    SystemCall(AgentSys.SYS_EXIT, 1, 0, 0, 0, 0)
-                }
-                IfCondition EqualTo(StringLength(worker_spec), 0) ThenBlock: {
-                    Agent_LogMsg(log_path, "[daemon] no worker configured")
-                    SystemCall(AgentSys.SYS_EXIT, 1, 0, 0, 0, 0)
-                }
-                Agent_LogMsg(log_path, StringConcat("[daemon] worker_spec=", worker_spec))
-                cmd_prefix = StringConcat("timeout 300 ./assistant-host --agent ", worker_spec)
+                cmd_prefix = StringConcat("timeout 300 ./assistant-agent --agent auto:", NumberToString(AgentState.owner_pid))
                 cmd_prefix = StringConcat(cmd_prefix, " < ")
 
                 c_data = ""
@@ -417,7 +404,7 @@ Function.Agent_HandleRequest {
                 SystemCall(AgentSys.SYS_UNLINK, out_path, 0, 0, 0, 0)
                 envp = Agent_BuildInheritedEnvp()
 
-                Agent_LogMsg(log_path, "[daemon] spawning assistant-host worker")
+                Agent_LogMsg(log_path, "[daemon] spawning assistant-agent worker")
                 cpid = SystemCall(AgentSys.SYS_FORK, 0, 0, 0, 0, 0)
                 IfCondition EqualTo(cpid, 0) ThenBlock: {
                     Agent_Detach()
@@ -533,6 +520,7 @@ Function.Agent_HandleRequest {
 
 SubRoutine.Main {
     Arena_Init()
+    AgentState.owner_pid = SystemCall(110, 0, 0, 0, 0, 0)
     AgentState.schema = Agent_BuildSchema()
 
     SystemCall(AgentSys.SYS_UNLINK, AgentConst.SOCK_PATH, 0, 0, 0, 0)

@@ -5,7 +5,7 @@ description: Spawning and managing Assistant sub-agents via the Agent tool. Cove
 
 # Agent Orchestration
 
-The `Agent` tool spawns a DeepSeek-v4-Flash worker via `assistant-host --agent`. The worker has its own history, no terminal UI, and runs on the same backend pool. It reads context from Pgmem and parks results back to Pgmem.
+The `Agent` tool spawns a worker via `assistant-agent --agent auto`. The user chooses its provider and model in Assistant settings ("Agents use"); by default it is the same model and key as the Assistant. You cannot choose it. The worker has its own history, no terminal UI, and runs on the same backend pool. It reads context from Pgmem and parks results back to Pgmem.
 
 ---
 
@@ -42,7 +42,7 @@ Pgmem op=poll  key="agent-result-abc123"
 
 **Sleep tool only.** `Sleep seconds=90` (the Assistant Sleep tool) is the only safe wait. `Bash sleep` is blocked in the system prompt. Polling Pgmem in a loop causes a deadlock: each `pickup` or `poll` holds the single-threaded socket, which prevents the agent daemon from calling `task_end`. One `op=poll` after each Sleep. The text `ready: false` means the key is not there yet.
 
-**One layer deep.** Sub-agents cannot spawn their own sub-agents (fork bomb prevention). Design workflows so the parent orchestrates and sub-agents only do leaf work.
+**One layer deep.** Sub-agents cannot spawn their own sub-agents: the Agent tool is not offered to them and refuses the call. Design workflows so the parent orchestrates and sub-agents only do leaf work.
 
 **Parallel fan-out.** You can spawn multiple agents before waiting:
 ```

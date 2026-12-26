@@ -42,10 +42,27 @@ Then launch:
 
 ```bash
 source ~/.config/kanso/assistant/keys.env
-./assistant-host
+./assistant-agent
 ```
 
 ---
+
+## Which model the helper agents use
+
+By default a helper agent runs on the same provider, model and key as the
+Assistant. To choose another one, for example OpenRouter, use "Agents use" in
+Assistant settings, or write `~/.config/kanso/assistant/agents.conf` (mode 600):
+
+```
+upstream https://openrouter.ai/api/v1
+model anthropic/claude-sonnet-5.5
+api_key_file /users/<name>/.config/kanso/assistant/openrouter_key
+```
+
+Delete the file to go back to the default. Without the file, the environment
+variable `ASSISTANT_WORKER=provider[:model]` is used if it is set. The model
+cannot choose. When the key or model is missing, the agent reports that and
+does not run on another provider.
 
 ## Core Features
 

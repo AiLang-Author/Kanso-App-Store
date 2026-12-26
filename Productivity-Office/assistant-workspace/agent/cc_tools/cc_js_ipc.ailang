@@ -20,6 +20,7 @@ LibraryImport.Browser.JSCompiler
 LibraryImport.Browser.JSVM
 LibraryImport.Browser.JSBridge
 LibraryImport.Browser.JSEngine
+LibraryImport.Browser.JSOptStubs
 Import.Platform.IPC
 
 FixedPool.CCJsSys {

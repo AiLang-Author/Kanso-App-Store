@@ -396,12 +396,12 @@ echo -e "${BOLD}  STEP 5 — Binary check${RESET}"
 divider
 
 BINS=(
-  assistant-host
-  cc_read_ipc.x cc_write_ipc.x cc_edit_ipc.x cc_bash_ipc.x
-  cc_ls_ipc.x cc_head_ipc.x cc_find_ipc.x cc_grep_ipc.x
-  cc_git_ipc.x cc_webfetch_ipc.x cc_js_ipc.x cc_mcp_ipc.x
-  cc_agent_ipc.x cc_pgmem_ipc.x cc_relmem_ipc.x
-  cc_ailang_lsp_ipc.x
+  assistant-agent
+  cc_read_ipc cc_write_ipc cc_edit_ipc cc_bash_ipc
+  cc_ls_ipc cc_head_ipc cc_find_ipc cc_grep_ipc
+  cc_git_ipc cc_webfetch_ipc cc_mcp_ipc
+  cc_agent_ipc cc_pgmem_ipc cc_relmem_ipc
+  cc_ailang_lsp_ipc
 )
 
 ALL_OK=1
@@ -419,7 +419,7 @@ if [[ "$ALL_OK" -eq 0 ]]; then
   warn "Some binaries are missing. To build from source (requires ailang.x compiler):"
   /usr/bin/echo -e "${DIM}"
   /usr/bin/echo "  cd /path/to/AILangSH"
-  /usr/bin/echo "  ./ailang.x Applications/Assistant/Assistant.ailang Applications/Assistant/assistant-host"
+  /usr/bin/echo "  ./ailang.x Applications/Assistant/Assistant.ailang Applications/Assistant/assistant-agent"
   /usr/bin/echo "  # Repeat for each cc_tools/cc_*_ipc.ailang"
   /usr/bin/echo -e "${RESET}"
   warn "Or download prebuilt binaries from the GitHub releases page."
@@ -437,16 +437,16 @@ divider
 MCP_REGISTERED=0
 if command -v claude &>/dev/null; then
   info "Registering Assistant as an MCP server in Claude Code..."
-  if claude mcp add assistant9000 -- "${SCRIPT_DIR}/assistant-host" --mcp 2>/dev/null; then
+  if claude mcp add assistant9000 -- "${SCRIPT_DIR}/assistant-agent" --mcp 2>/dev/null; then
     success "MCP server 'assistant9000' registered."
     MCP_REGISTERED=1
   else
     warn "claude mcp add failed — you may need to register manually:"
-    note "  claude mcp add assistant9000 -- ${SCRIPT_DIR}/assistant-host --mcp"
+    note "  claude mcp add assistant9000 -- ${SCRIPT_DIR}/assistant-agent --mcp"
   fi
 else
   warn "claude CLI not found on PATH. To register manually after installing Claude Code:"
-  note "  claude mcp add assistant9000 -- ${SCRIPT_DIR}/assistant-host --mcp"
+  note "  claude mcp add assistant9000 -- ${SCRIPT_DIR}/assistant-agent --mcp"
 fi
 
 echo ""
@@ -460,13 +460,13 @@ divider
 /usr/bin/echo ""
 /usr/bin/echo -e "  To start Assistant (interactive TUI):"
 /usr/bin/echo -e "    ${BOLD}source ${KEYSTORE_FILE}${RESET}"
-/usr/bin/echo -e "    ${BOLD}cd ${SCRIPT_DIR} && ./assistant-host${RESET}"
+/usr/bin/echo -e "    ${BOLD}cd ${SCRIPT_DIR} && ./assistant-agent${RESET}"
 /usr/bin/echo ""
 if [[ "$MCP_REGISTERED" -eq 1 ]]; then
   /usr/bin/echo -e "  MCP server: ${GREEN}registered${RESET} — restart Claude Code to activate."
 else
   /usr/bin/echo -e "  MCP server: ${YELLOW}not registered${RESET} — run:"
-  /usr/bin/echo -e "    ${BOLD}claude mcp add assistant9000 -- ${SCRIPT_DIR}/assistant-host --mcp${RESET}"
+  /usr/bin/echo -e "    ${BOLD}claude mcp add assistant9000 -- ${SCRIPT_DIR}/assistant-agent --mcp${RESET}"
 fi
 /usr/bin/echo ""
 if [[ -n "${OLYMPUS_URL:-}" ]]; then
