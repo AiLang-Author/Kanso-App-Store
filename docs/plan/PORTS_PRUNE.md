@@ -2224,6 +2224,36 @@ No solid use for the average person, or a fuller app already does it. The source
 - Productivity-Office/bsap
 - Productivity-Office/remember
 
+Second round, the same day:
+
+- Files-Backup/befar
+- Files-Backup/bafx
+- Files-Backup/pecorename
+- Graphics-Design/butterfly
+- Productivity-Office/organizer
+- Productivity-Office/takenotes
+- System-Utilities/slayer
+- Desktop-Input/8dock
+- Development-Engineering/resourceedit
+- Development-Engineering/microbe
+- Development-Engineering/brie
+- Development-Engineering/catkeyseditor
+- Development-Engineering/flyingtroll
+- Graphics-Design/filecropper
+- Graphics-Design/taresizer
+- Files-Backup/foldershaper
+- Productivity-Office/binaryclock
+- Productivity-Office/timebomb
+- Productivity-Office/wakeup
+- Productivity-Office/timecop
+- System-Utilities/commandtimer
+- Games/fortuna
+- Multimedia-Audio/toner
+- Multimedia-Audio/phantomlimb
+- Multimedia-Audio/amc
+- Multimedia-Audio/virtualbelive
+- Internet-Networking/alivejournal
+
 ## Needs repair: not packaged
 
 These work through a Tracker or input-server add-on. A package cannot carry an add-on yet, so the app would install and do nothing. `NO_PACKAGE` in their `CMakeLists.txt` keeps them out of the store; remove it when add-ons can be packaged.
