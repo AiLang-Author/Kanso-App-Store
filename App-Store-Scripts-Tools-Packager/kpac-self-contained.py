@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make a staged app package find its own libraries.
 
-usage: appstore/kpac-self-contained.py STAGE [--base ROOT] [--check]
+usage: App-Store-Scripts-Tools-Packager/kpac-self-contained.py STAGE [--base ROOT] [--check]
 
 For every ELF file under STAGE, each NEEDED library is looked up in the
 package first. RUNPATH becomes $ORIGIN plus the $ORIGIN-relative folders

@@ -9,7 +9,7 @@ The VST3 and LV2 kits that Kanso's plug-ins are built with. DRUMku, NAMku, namp,
 
 ## Build
 
-Nothing is built here. `appstore/fetch-sources.sh System-Libraries/audio-plugins/vst3-renku` fetches a kit and applies its patches. The plug-ins' own builds do this.
+Nothing is built here. `App-Store-Scripts-Tools-Packager/fetch-sources.sh System-Libraries/audio-plugins/vst3-renku` fetches a kit and applies its patches. The plug-ins' own builds do this.
 
 ## Dependencies
 

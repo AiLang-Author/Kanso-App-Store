@@ -18,7 +18,7 @@ STAGE=${LOCALSEND_STAGE:-$TMP/localsend-kpac-stage}
 OUTDIR=${LOCALSEND_KPAC_OUT:-$KPAC_OUT/apps}
 KPAC=${KPAC:-kpac}
 STRIP=${STRIP:-$BR/host/bin/x86_64-buildroot-linux-gnu-strip}
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 NAME=localsend
 VERSION=1.6.0
 

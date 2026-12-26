@@ -7,7 +7,7 @@
 # The store archive is not produced here. Build the plug-in with the
 # namp_host target. Nothing is signed.
 
-# Outside sources: the folder appstore/fetch-sources.sh fills.
+# Outside sources: the folder App-Store-Scripts-Tools-Packager/fetch-sources.sh fills.
 if(NOT KANSO_SOURCES_DIR)
 	if(DEFINED ENV{KANSO_SOURCES_DIR})
 		set(KANSO_SOURCES_DIR "$ENV{KANSO_SOURCES_DIR}")
@@ -28,7 +28,7 @@ endif()
 set(NAMP_DIR "${NAMP_DIR}" CACHE PATH
 	"rations/NAMp-rations checkout. Not copied into this repo.")
 if(NOT EXISTS "${NAMP_DIR}/products/rations/src/rationsview.cpp")
-	message(STATUS "namp skipped: run appstore/fetch-sources.sh Multimedia-Audio/namp (see README.md)")
+	message(STATUS "namp skipped: run App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/namp (see README.md)")
 	return()
 endif()
 
@@ -43,7 +43,7 @@ endif()
 set(NAMP_VST3_DIR "${NAMP_VST3_DIR}" CACHE PATH
 	"VST3-renku vst3sdk directory. Shared with Kasen. Linked, not installed.")
 if(NOT EXISTS "${NAMP_VST3_DIR}/public.sdk/source/vst/hosting/module_haiku.cpp")
-	message(STATUS "namp skipped: run appstore/fetch-sources.sh Multimedia-Audio/namp (see README.md)")
+	message(STATUS "namp skipped: run App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/namp (see README.md)")
 	return()
 endif()
 

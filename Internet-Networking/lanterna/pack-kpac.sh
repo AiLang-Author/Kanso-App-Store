@@ -18,7 +18,7 @@ STAGE=${LANTERNA_STAGE:-$TMP/lanterna-kpac-stage}
 OUTDIR=${LANTERNA_KPAC_OUT:-$KPAC_OUT/apps}
 KPAC=${KPAC:-kpac}
 STRIP=${STRIP:-$BR/host/bin/x86_64-buildroot-linux-gnu-strip}
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 NAME=lanterna
 VERSION=1.0.0
 

@@ -13,7 +13,7 @@ STAGE=${ATOMO123_STAGE:-$TMP/atomo123-kpac-stage}
 OUTDIR=${ATOMO123_KPAC_OUT:-$KPAC_OUT/apps}
 KPAC=${KPAC:-kpac}
 STRIP=${STRIP:-$BR/host/bin/x86_64-buildroot-linux-gnu-strip}
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 NAME=atomo123
 VERSION=0.9.1
 [ -f "$BIN" ] && [ -f "$MOD" ] || { echo "pack-kpac: missing $BIN or $MOD" >&2; exit 1; }

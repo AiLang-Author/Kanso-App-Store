@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check that an app's source folder meets APP_POLICY.md.
 
-usage: python3 -I appstore/app-folder-check.py <Category>/<app> [...]
-       python3 -I appstore/app-folder-check.py --all [--report FILE]
+usage: python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py <Category>/<app> [...]
+       python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py --all [--report FILE]
 
 --before-test leaves out rule 18, the test record. A new version has to be
 built once before anyone can test it. kpac-sign.sh never passes it.
@@ -58,7 +58,7 @@ MAX_SCAN_BYTES = 4 * 1024 * 1024
 
 PARALLEL = min(4, os.cpu_count() or 1)
 
-NOT_CATEGORIES = {"AGENT", "appstore", "docs", "sources"}
+NOT_CATEGORIES = {"AGENT", "App-Store-Scripts-Tools-Packager", "docs", "sources"}
 UNFINISHED = "Unfinished"
 STATUSES = ("works", "works with gaps", "does not build")
 README_FIELDS = ("Upstream", "Licence", "Store category", "Status")
@@ -769,7 +769,7 @@ def write_report(path, results):
             where += ["", "### " + spec, ""] + list(places(findings))
     lines = [
         "# App folder report", "",
-        "Written by `python3 -I appstore/app-folder-check.py --all --report`. "
+        "Written by `python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py --all --report`. "
         "Do not edit it.", "",
         "%d folders: %d pass, %d fail. %d findings are ours and %d are in "
         "code from another project." % (len(results), len(results) - failing,

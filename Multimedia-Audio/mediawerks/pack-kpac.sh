@@ -109,7 +109,7 @@ attr	usr/bin/MediaWerks	BEOS:ICON	5649434e	$ICON
 attr	usr/lib/kanso/mediawerks/bin/MediaWerks	BEOS:APP_SIG	4d494d53	$SIG
 attr	usr/lib/kanso/mediawerks/bin/MediaWerks	BEOS:ICON	5649434e	$ICON
 END
-"$STORE/appstore/kpac-deps.sh" --stage "$STAGE" --append "$META" \
+"$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh" --stage "$STAGE" --append "$META" \
 	--readelf "${CROSS}readelf" --private-dir usr/lib/kanso/mediawerks --origin "$HERE"
 
 FILE=$OUTDIR/$NAME-$VERSION-x86_64.kpac

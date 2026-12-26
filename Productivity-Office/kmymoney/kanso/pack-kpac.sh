@@ -166,7 +166,7 @@ requires kanso_base >= 2026.4
 applet	Productivity	KMyMoney	/usr/bin/KMyMoney
 EOF
 
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 "$DEPS" --stage "$STAGE" --append "$meta" --origin "$STORE/Productivity-Office/kmymoney" --private-dir usr/lib/kanso/kmymoney
 
 rm -f "$OUT"

@@ -29,10 +29,10 @@ It is never copied into each app.
 
 - The compiler is the Kanso SDK's: buildroot GCC 13.2. The SDK also has clang,
   for projects that cannot be built with GCC. See
-  [appstore/README.md](appstore/README.md).
+  [App-Store-Scripts-Tools-Packager/README.md](App-Store-Scripts-Tools-Packager/README.md).
 - A package ships no libstdc++ or libgcc_s of its own. The base system has
   them. libgomp is the shared package in `System-Libraries/system/`.
-- Every check in [appstore/README.md](appstore/README.md) exits 0 before the
+- Every check in [App-Store-Scripts-Tools-Packager/README.md](App-Store-Scripts-Tools-Packager/README.md) exits 0 before the
   package is signed.
 - Paths come from settings (`KANSO_APP_STORE_DIR`, `KANSO_OS_DIR`,
   `KANSO_BR_OUT`, `PREFIX`), never from one machine: no `/home/<name>`,

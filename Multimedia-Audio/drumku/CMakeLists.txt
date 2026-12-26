@@ -10,7 +10,7 @@
 #
 # The store archive is packed by pack-kpac.sh. Nothing here is signed.
 
-# Outside sources: the folder appstore/fetch-sources.sh fills.
+# Outside sources: the folder App-Store-Scripts-Tools-Packager/fetch-sources.sh fills.
 if(NOT KANSO_SOURCES_DIR)
 	if(DEFINED ENV{KANSO_SOURCES_DIR})
 		set(KANSO_SOURCES_DIR "$ENV{KANSO_SOURCES_DIR}")
@@ -31,7 +31,7 @@ endif()
 set(DRUMKU_DIR "${DRUMKU_DIR}" CACHE PATH
 	"rations/DRUMku checkout. Not copied into this repo.")
 if(NOT EXISTS "${DRUMKU_DIR}/source/drumview.cpp")
-	message(STATUS "drumku skipped: run appstore/fetch-sources.sh Multimedia-Audio/drumku (see README.md)")
+	message(STATUS "drumku skipped: run App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/drumku (see README.md)")
 	return()
 endif()
 
@@ -46,7 +46,7 @@ endif()
 set(DRUMKU_VST3_DIR "${DRUMKU_VST3_DIR}" CACHE PATH
 	"VST3-renku vst3sdk directory. Shared with Kasen. Linked, not installed.")
 if(NOT EXISTS "${DRUMKU_VST3_DIR}/public.sdk/source/vst/hosting/module_haiku.cpp")
-	message(STATUS "drumku skipped: run appstore/fetch-sources.sh Multimedia-Audio/drumku (see README.md)")
+	message(STATUS "drumku skipped: run App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/drumku (see README.md)")
 	return()
 endif()
 

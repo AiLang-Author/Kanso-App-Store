@@ -10,7 +10,7 @@ A chromatic tuner, as an LV2 plug-in.
 ## Build
 
 ```sh
-appstore/fetch-sources.sh Multimedia-Audio/rktuner
+App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/rktuner
 ( cd sources/LV2-renku && make stack )
 export KANSO_APP_STORE_DIR=$PWD
 cmake -S /path/to/Kanso-Operating-System -B build -DKANSO_BUILD_PORTS=ON

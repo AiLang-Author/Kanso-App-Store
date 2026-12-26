@@ -49,7 +49,7 @@ it from source (below).
 
 ## Building for Kanso OS
 
-`appstore/fetch-sources.sh Multimedia-Audio/kasen` fetches the VST3 and LV2 sources; run `make stack` in
+`App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/kasen` fetches the VST3 and LV2 sources; run `make stack` in
 the fetched LV2-renku. glib, samplerate and sndfile come from `../mediawerks/engine-build/build-deps.sh`
 (`KASEN_LIBS_PREFIX`), built with the Kanso GCC 13, and are packed with Kasen.
 

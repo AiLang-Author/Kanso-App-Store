@@ -10,7 +10,7 @@
 # The Media Kit backend is built in. JACK, Wine, and vstbridge are not
 # required to build or start Kasen.
 
-# Outside sources: the folder appstore/fetch-sources.sh fills.
+# Outside sources: the folder App-Store-Scripts-Tools-Packager/fetch-sources.sh fills.
 if(NOT KANSO_SOURCES_DIR)
 	if(DEFINED ENV{KANSO_SOURCES_DIR})
 		set(KANSO_SOURCES_DIR "$ENV{KANSO_SOURCES_DIR}")
@@ -31,7 +31,7 @@ endif()
 set(KASEN_VST3_DIR "${KASEN_VST3_DIR}" CACHE PATH
 	"VST3-renku checkout. The SDK is linked into Kasen; it is not installed.")
 if(NOT EXISTS "${KASEN_VST3_DIR}/vst3sdk/public.sdk/source/vst/hosting/module.cpp")
-	message(STATUS "kasen skipped: run appstore/fetch-sources.sh Multimedia-Audio/kasen (see README.md)")
+	message(STATUS "kasen skipped: run App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/kasen (see README.md)")
 	return()
 endif()
 set(VST3 "${KASEN_VST3_DIR}/vst3sdk")

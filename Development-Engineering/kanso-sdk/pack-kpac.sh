@@ -68,7 +68,7 @@ net no
 provides kanso-sdk = $VERSION
 requires kanso_base >= 2026.4
 END
-"$STORE/appstore/kpac-deps.sh" --stage "$S" --append "$META" --readelf "$READELF" --origin "$HERE"
+"$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh" --stage "$S" --append "$META" --readelf "$READELF" --origin "$HERE"
 FILE=$OUT/kpac/kanso-sdk-$VERSION-x86_64.kpac
 "$KPAC" create --stage "$S" --meta "$META" --output "$FILE"
 ls -lh "$FILE"

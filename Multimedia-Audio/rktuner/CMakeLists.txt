@@ -8,7 +8,7 @@
 # Sources stay in the checkout. LV2 headers come from the LV2-renku stage
 # Kasen already built. Nothing here is signed.
 
-# Outside sources: the folder appstore/fetch-sources.sh fills.
+# Outside sources: the folder App-Store-Scripts-Tools-Packager/fetch-sources.sh fills.
 if(NOT KANSO_SOURCES_DIR)
 	if(DEFINED ENV{KANSO_SOURCES_DIR})
 		set(KANSO_SOURCES_DIR "$ENV{KANSO_SOURCES_DIR}")
@@ -29,7 +29,7 @@ endif()
 set(RKTUNER_DIR "${RKTUNER_DIR}" CACHE PATH
 	"rations/rktuner checkout. Not copied into this repo.")
 if(NOT EXISTS "${RKTUNER_DIR}/src/rktuner_ui.cpp")
-	message(STATUS "rktuner skipped: run appstore/fetch-sources.sh Multimedia-Audio/rktuner (see README.md)")
+	message(STATUS "rktuner skipped: run App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/rktuner (see README.md)")
 	return()
 endif()
 
@@ -44,7 +44,7 @@ endif()
 set(RKTUNER_LV2_STAGE "${RKTUNER_LV2_STAGE}" CACHE PATH
 	"LV2-renku build/stage. Headers only.")
 if(NOT EXISTS "${RKTUNER_LV2_STAGE}/lib/pkgconfig/lv2.pc")
-	message(STATUS "rktuner skipped: run appstore/fetch-sources.sh Multimedia-Audio/rktuner (see README.md)")
+	message(STATUS "rktuner skipped: run App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/rktuner (see README.md)")
 	return()
 endif()
 

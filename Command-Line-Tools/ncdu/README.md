@@ -11,7 +11,7 @@ Disk usage analyzer with an ncurses interface.
 
 ```sh
 export KANSO_OS_DIR=/path/to/Kanso-Operating-System
-appstore/kpac-port.sh Command-Line-Tools/ncdu
+App-Store-Scripts-Tools-Packager/kpac-port.sh Command-Line-Tools/ncdu
 ```
 
 The recipe names the source address and checksum; `kanso.build` has the build steps.
@@ -30,4 +30,4 @@ Nothing known.
 
 ## Notes
 
-See `appstore/README.md` for the checks before signing.
+See `App-Store-Scripts-Tools-Packager/README.md` for the checks before signing.

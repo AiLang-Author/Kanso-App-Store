@@ -1,6 +1,6 @@
 # App folder report
 
-Written by `python3 -I appstore/app-folder-check.py --all --report`. Do not edit it.
+Written by `python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py --all --report`. Do not edit it.
 
 186 folders: 1 pass, 185 fail. 1488 findings are ours and 1541 are in code from another project.
 

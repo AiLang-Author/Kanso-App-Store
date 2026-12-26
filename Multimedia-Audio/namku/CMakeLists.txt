@@ -14,7 +14,7 @@
 # The store archive is not produced here yet. Build the app with the
 # namku_host target. Nothing is signed.
 
-# Outside sources: the folder appstore/fetch-sources.sh fills.
+# Outside sources: the folder App-Store-Scripts-Tools-Packager/fetch-sources.sh fills.
 if(NOT KANSO_SOURCES_DIR)
 	if(DEFINED ENV{KANSO_SOURCES_DIR})
 		set(KANSO_SOURCES_DIR "$ENV{KANSO_SOURCES_DIR}")
@@ -35,7 +35,7 @@ endif()
 set(NAMKU_DIR "${NAMKU_DIR}" CACHE PATH
 	"rations/NAMku checkout. Not copied into this repo.")
 if(NOT EXISTS "${NAMKU_DIR}/source/namview.cpp")
-	message(STATUS "namku skipped: run appstore/fetch-sources.sh Multimedia-Audio/namku (see README.md)")
+	message(STATUS "namku skipped: run App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/namku (see README.md)")
 	return()
 endif()
 
@@ -50,7 +50,7 @@ endif()
 set(NAMKU_VST3_DIR "${NAMKU_VST3_DIR}" CACHE PATH
 	"VST3-renku vst3sdk directory. Shared with Kasen. Linked, not installed.")
 if(NOT EXISTS "${NAMKU_VST3_DIR}/public.sdk/source/vst/hosting/module.cpp")
-	message(STATUS "namku skipped: run appstore/fetch-sources.sh Multimedia-Audio/namku (see README.md)")
+	message(STATUS "namku skipped: run App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/namku (see README.md)")
 	return()
 endif()
 

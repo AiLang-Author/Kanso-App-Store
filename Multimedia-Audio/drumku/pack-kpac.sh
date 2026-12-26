@@ -174,7 +174,7 @@ net no
 applet	Graphics & Media	DRUMku	/usr/bin/DRUMku
 EOF
 
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 "$DEPS" --stage "$STAGE" --append "$META" --origin "$STORE/Multimedia-Audio/drumku" \
 	--private-dir usr/lib/kanso/drumku --private-dir usr/lib/kanso/add-ons
 

@@ -143,7 +143,7 @@ requires kanso_base >= 2026.4
 net no
 EOF
 
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 "$DEPS" --stage "$STAGE" --append "$META" --origin "$STORE/Multimedia-Audio/rktuner" \
 	--private-dir usr/lib/kanso/rktuner --private-dir usr/lib/kanso/add-ons
 

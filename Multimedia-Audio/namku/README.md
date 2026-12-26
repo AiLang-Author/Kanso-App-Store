@@ -10,7 +10,7 @@ A neural guitar amp modeller: a VST3 plug-in and a desktop app.
 ## Build
 
 ```sh
-appstore/fetch-sources.sh Multimedia-Audio/namku
+App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/namku
 export KANSO_APP_STORE_DIR=$PWD
 cmake -S /path/to/Kanso-Operating-System -B build -DKANSO_BUILD_PORTS=ON
 cmake --build build --target namku_host

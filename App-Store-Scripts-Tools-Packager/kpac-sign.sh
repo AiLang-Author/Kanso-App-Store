@@ -1,6 +1,6 @@
 #!/bin/sh
 # Check, sign and verify KPac files.
-#   appstore/kpac-sign.sh <kpac>... [--key <pem>] [--pub <raw public key>]
+#   App-Store-Scripts-Tools-Packager/kpac-sign.sh <kpac>... [--key <pem>] [--pub <raw public key>]
 # Each unsigned package is unpacked and checked with kpac-self-contained.py
 # --check before anything is signed: every ELF is built by the Kanso GCC
 # major version (13, buildroot's and the SDK's), finds its own libraries, and needs

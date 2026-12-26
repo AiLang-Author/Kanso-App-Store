@@ -60,7 +60,7 @@ requires kanso_base >= 2026.4
 applet	Productivity	LibreOffice	/usr/bin/LibreOffice
 EOF
 
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 "$DEPS" --stage "$STAGE" --append "$meta" --origin "$STORE/Productivity-Office/libreoffice" --private-dir usr/lib/kanso/libreoffice
 
 rm -f "$OUT"

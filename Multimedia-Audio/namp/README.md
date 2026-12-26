@@ -10,7 +10,7 @@ A guitar pedalboard, as a VST3 plug-in.
 ## Build
 
 ```sh
-appstore/fetch-sources.sh Multimedia-Audio/namp
+App-Store-Scripts-Tools-Packager/fetch-sources.sh Multimedia-Audio/namp
 export KANSO_APP_STORE_DIR=$PWD
 cmake -S /path/to/Kanso-Operating-System -B build -DKANSO_BUILD_PORTS=ON
 cmake --build build --target namp_host

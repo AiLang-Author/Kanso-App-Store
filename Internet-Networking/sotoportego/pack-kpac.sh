@@ -12,7 +12,7 @@ STAGE=${SOTOPORTEGO_STAGE:-$TMP/sotoportego-kpac-stage}
 OUTDIR=${SOTOPORTEGO_KPAC_OUT:-$KPAC_OUT/apps}
 KPAC=${KPAC:-kpac}
 STRIP=${STRIP:-$BR/host/bin/x86_64-buildroot-linux-gnu-strip}
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 NAME=sotoportego
 VERSION=0.3.0
 [ -f "$BIN" ] && [ -f "$MOD" ] || { echo "pack-kpac: missing $BIN or $MOD" >&2; exit 1; }

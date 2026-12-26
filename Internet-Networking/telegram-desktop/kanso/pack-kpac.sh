@@ -64,7 +64,7 @@ requires kanso_base >= 2026.4
 applet	Internet & Networking	Telegram	/usr/bin/Telegram
 EOF
 
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 "$DEPS" --stage "$STAGE" --append "$meta" --origin "$STORE/Internet-Networking/telegram-desktop" --private-dir usr/lib/kanso/telegram
 
 rm -f "$OUT"

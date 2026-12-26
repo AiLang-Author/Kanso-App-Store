@@ -18,7 +18,7 @@ STAGE=${WONDERBRUSH_STAGE:-$TMP/wonderbrush-kpac-stage}
 OUTDIR=${WONDERBRUSH_KPAC_OUT:-$KPAC_OUT/apps}
 KPAC=${KPAC:-kpac}
 STRIP=${STRIP:-$BR/host/bin/x86_64-buildroot-linux-gnu-strip}
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 NAME=wonderbrush
 VERSION=2.1.2
 

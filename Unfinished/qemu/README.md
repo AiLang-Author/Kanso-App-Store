@@ -11,7 +11,7 @@ A generic and open source machine emulator and virtualizer.
 
 There is no Kanso build yet. The recipe is still the HaikuPorts one: it names the source address and checksum, and its build steps need `pkgman` and Haiku.
 
-To finish it: add a `kanso.build` file that builds with the Kanso GCC 13 (see `Command-Line-Tools/btop` for a small one), then run `appstore/kpac-port.sh Unfinished/qemu`.
+To finish it: add a `kanso.build` file that builds with the Kanso GCC 13 (see `Command-Line-Tools/btop` for a small one), then run `App-Store-Scripts-Tools-Packager/kpac-port.sh Unfinished/qemu`.
 
 ## Dependencies
 

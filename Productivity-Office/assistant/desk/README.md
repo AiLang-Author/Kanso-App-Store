@@ -60,6 +60,10 @@ the same limits as the Assistant: not `.ssh`, not the Assistant's settings and
 keys. It cannot change files, start programs or start another helper. One chat
 turn runs at most 3 helpers of 6 model calls each, within the chat's time.
 
+The workspace chat has the same helpers, and WebSearch, Read and Find. Unlike
+the desk Assistant it cannot save files or start programs. Other programs that
+use the local API get no tools.
+
 This is separate from the `assistant-agent` program below, which is a terminal
 agent with more tools. Both follow the same setting. `assistant-host` reads the
 `upstream` form of `agents.conf`; a `provider` line works in `assistant-agent`

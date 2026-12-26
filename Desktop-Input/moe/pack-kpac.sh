@@ -13,7 +13,7 @@ STAGE=${MOE_STAGE:-$TMP/moe-kpac-stage}
 OUTDIR=${MOE_KPAC_OUT:-$KPAC_OUT/apps}
 KPAC=${KPAC:-kpac}
 STRIP=${STRIP:-$BR/host/bin/x86_64-buildroot-linux-gnu-strip}
-DEPS=${KANSO_DEPS:-$STORE/appstore/kpac-deps.sh}
+DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 NAME=moe
 VERSION=2.0.0
 [ -f "$BIN" ] && [ -f "$MOD" ] && [ -f "$PNG" ] || {

@@ -12,8 +12,8 @@ How to build, check, sign and publish one app. The tools find each other by thei
 ## 0. Check the app's folder
 
 ```sh
-python3 -I appstore/app-folder-check.py Command-Line-Tools/ncdu
-python3 -I appstore/app-folder-check.py --all --report docs/plan/APP_FOLDER_REPORT.md
+python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py Command-Line-Tools/ncdu
+python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py --all --report docs/plan/APP_FOLDER_REPORT.md
 ```
 
 It checks the folder against [APP_POLICY.md](../APP_POLICY.md): the folder is complete, tied to no one machine, holds no build output or secrets, is not a stub, and was seen working. Each problem is one line with its file and line. It finds stubs by pattern matching, so read the line before you change the code. A folder that fails is a warning in `kpac-port.sh` and `kpac-sign.sh`: the findings are printed and the run goes on.
@@ -34,7 +34,7 @@ screenshot: docs/screenshot.png
 ## 1. Build
 
 ```sh
-appstore/kpac-port.sh Command-Line-Tools/ncdu
+App-Store-Scripts-Tools-Packager/kpac-port.sh Command-Line-Tools/ncdu
 ```
 
 The app folder needs a `.recipe` (source address, checksum, license, summary) and a `kanso.build`, a shell file that defines `kanso_build` and `kanso_install`. The result is an unsigned `.kpac` and a source archive.
@@ -44,9 +44,9 @@ Native apps are packed by the Kanso OS build instead: `cmake --build build --tar
 ## 2. Check
 
 ```sh
-python3 -I appstore/kpac-self-contained.py STAGE --check
-appstore/kpac-deps-check.sh BASE_PROVIDES DIR
-appstore/kpac-needed-check.sh BASE_PROVIDES DIR
+python3 -I App-Store-Scripts-Tools-Packager/kpac-self-contained.py STAGE --check
+App-Store-Scripts-Tools-Packager/kpac-deps-check.sh BASE_PROVIDES DIR
+App-Store-Scripts-Tools-Packager/kpac-needed-check.sh BASE_PROVIDES DIR
 ```
 
 `STAGE` is the staged package tree and `DIR` a folder of `.kpac` files. `BASE_PROVIDES` is `images/base-provides-2026.4.txt` in the Buildroot output. Every check must exit 0. `kpac-needed-check.sh` also runs `kpac-layout-check.py`.
@@ -56,8 +56,8 @@ appstore/kpac-needed-check.sh BASE_PROVIDES DIR
 Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package, and prints any findings as a warning. A package that records none, or was packed with uncommitted changes in that folder, is refused.
 
 ```sh
-appstore/kpac-sign.sh PACKAGE.kpac --key KEY.pem --pub KEY.pub
-appstore/kpac-publish.sh PACKAGE.kpac --host SSH_TARGET --category NAME
+App-Store-Scripts-Tools-Packager/kpac-sign.sh PACKAGE.kpac --key KEY.pem --pub KEY.pub
+App-Store-Scripts-Tools-Packager/kpac-publish.sh PACKAGE.kpac --host SSH_TARGET --category NAME
 ```
 
 ## The other tools

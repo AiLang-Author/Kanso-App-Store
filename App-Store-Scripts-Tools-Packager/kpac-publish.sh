@@ -1,6 +1,6 @@
 #!/bin/sh
 # Publish signed KPac files.
-#   appstore/kpac-publish.sh <kpac>... --host <ssh target> --category <name>
+#   App-Store-Scripts-Tools-Packager/kpac-publish.sh <kpac>... --host <ssh target> --category <name>
 #       [--key <pem>] [--pub <raw public key>]
 # The ssh host is an argument. No server address is stored in this file.
 # The private key is read by kpac and is not copied.

@@ -9,13 +9,13 @@ find this strict. That is intended.
 
 ## What to build
 
-`appstore/app-folder-check.py`, a new script. `kpac-layout-check.py` checks
+`App-Store-Scripts-Tools-Packager/app-folder-check.py`, a new script. `kpac-layout-check.py` checks
 the inside of a built `.kpac`; leave it as it is. This one checks the source
 folder `<Category>/<app>/`.
 
 ```
-python3 -I appstore/app-folder-check.py <Category>/<app> [...]
-python3 -I appstore/app-folder-check.py --all [--report docs/plan/APP_FOLDER_REPORT.md]
+python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py <Category>/<app> [...]
+python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py --all [--report docs/plan/APP_FOLDER_REPORT.md]
 ```
 
 Output is one line per finding, `FAIL <folder> <rule> <file>:<line> <reason>`,
@@ -24,7 +24,7 @@ folder passes. It reports; it never edits a folder.
 
 Code rules: Python 3 standard library only, run with `python3 -I`, one
 function per check, under 2000 lines (split into a module beside it if
-needed). Tests in `appstore/tests/` with small fixture folders: one that
+needed). Tests in `App-Store-Scripts-Tools-Packager/tests/` with small fixture folders: one that
 passes, and one that fails each rule.
 
 ## Rules
@@ -108,9 +108,9 @@ that a recipe downloads is not scanned.
 
 A failure is a warning, not a stop (the owner, 2026-12-25).
 
-- `appstore/kpac-port.sh` runs it on the folder before building, and warns on
+- `App-Store-Scripts-Tools-Packager/kpac-port.sh` runs it on the folder before building, and warns on
   a failure.
-- `appstore/kpac-sign.sh` runs it on each package's folder and warns on a
+- `App-Store-Scripts-Tools-Packager/kpac-sign.sh` runs it on each package's folder and warns on a
   failure. Each package records its App Store folder and commit at pack time
   (new metadata fields `origin_folder` and `origin_commit`), so signing can
   check the exact folder that was built. The Kanso OS native pack targets

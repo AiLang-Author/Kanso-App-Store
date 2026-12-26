@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for app-folder-check.py and kpac-origin.py.
 
-usage: python3 -I appstore/tests/test_app_folder_check.py
+usage: python3 -I App-Store-Scripts-Tools-Packager/tests/test_app_folder_check.py
 
 fixtures/ holds one folder that passes. Each failing folder is that one with
 a single thing broken, made in a temporary directory: a repository must not
