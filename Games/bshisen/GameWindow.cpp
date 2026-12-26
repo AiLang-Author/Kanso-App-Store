@@ -117,9 +117,9 @@ BMenuItem *NewMItem;
 									"see the README for more details. "
 									"Have fun!",
 									"Ok");
-									
-		b->Go();
-	
+		// Synchronous Go() runs on the application thread and leaves
+		// B_QUIT_REQUESTED unread until Ok is clicked.
+		b->Go(NULL);
 		prefs->WritePrefs();	//write the prefs to fake out being fresh
 	}
 
