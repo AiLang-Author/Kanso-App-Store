@@ -1,0 +1,661 @@
+# Kanso chrome patches against Chromium 04f0d865173792778c5bdf43cad9c723d056f918
+# Build against the Kanso root. No Debian sysroot, no Wayland, no X11,
+# no libxkbcommon. OpenXR uses the in-tree Vulkan headers. The clang
+# link uses Kanso's Buildroot gcc directory for crtbeginS.o and libgcc,
+# and /var/tmp/chromium/kanso-link for SONAME-only libraries such as
+# libresolv.so.2. Headless Ozone has no global shortcut listener, so
+# GetInstance returns null instead of falling off the end of the function.
+
+diff --git a/build/toolchain/gcc_toolchain.gni b/build/toolchain/gcc_toolchain.gni
+index 45b77921d6..6cafefedbe 100644
+--- a/build/toolchain/gcc_toolchain.gni
++++ b/build/toolchain/gcc_toolchain.gni
+@@ -14,6 +14,17 @@ import("//build/toolchain/cc_wrapper.gni")
+ import("//build/toolchain/rbe.gni")
+ import("//build/toolchain/toolchain.gni")
+ 
++declare_args() {
++  # Directory holding Kanso's crtbeginS.o and libgcc.a. Bundled clang looks
++  # for a Debian gcc triple and will not find Buildroot's
++  # x86_64-buildroot-linux-gnu tree unless this is set. Empty elsewhere.
++  kanso_gcc_lib_dir = ""
++
++  # Directory of unversioned linker symlinks for Kanso libraries that ship
++  # only as SONAMEs (libresolv.so.2 and the glibc stubs). Empty elsewhere.
++  kanso_link_dir = ""
++}
++
+ declare_args() {
+   # Enables allowlist generation for IDR_ grit defines seen by the compiler.
+   # Currently works only on some platforms and enabled by default for official
+@@ -1026,6 +1037,19 @@ template("clang_toolchain") {
+ 
+     forward_variables_from(invoker, "*", [ "toolchain_args" ])
+ 
++    if (kanso_gcc_lib_dir != "") {
++      # -B finds crtbeginS.o and crtendS.o. -L finds libgcc.
++      _kanso_gcc_flags = "-B" + kanso_gcc_lib_dir + " -L" + kanso_gcc_lib_dir
++      if (kanso_link_dir != "") {
++        _kanso_gcc_flags += " -L" + kanso_link_dir
++      }
++      if (defined(extra_ldflags) && extra_ldflags != "") {
++        extra_ldflags += " " + _kanso_gcc_flags
++      } else {
++        extra_ldflags = _kanso_gcc_flags
++      }
++    }
++
+     toolchain_args = {
+       if (defined(invoker.toolchain_args)) {
+         forward_variables_from(invoker.toolchain_args, "*")
+diff --git a/chrome/browser/chrome_browser_main_linux.cc b/chrome/browser/chrome_browser_main_linux.cc
+index 1020f61cb0..dc2f8612c9 100644
+--- a/chrome/browser/chrome_browser_main_linux.cc
++++ b/chrome/browser/chrome_browser_main_linux.cc
+@@ -16,13 +16,17 @@
+ #include "base/task/single_thread_task_runner.h"
+ #include "base/task/thread_pool.h"
+ #include "build/build_config.h"
++#include "build/config/linux/dbus/buildflags.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/lifetime/application_lifetime_desktop.h"
+ #include "components/password_manager/core/browser/password_manager_switches.h"
+ #include "content/public/browser/browser_thread.h"
+-#include "device/bluetooth/dbus/bluez_dbus_manager.h"
+ #include "ui/base/l10n/l10n_util.h"
+ 
++#if BUILDFLAG(USE_DBUS)
++#include "device/bluetooth/dbus/bluez_dbus_manager.h"
++#endif
++
+ #if BUILDFLAG(IS_LINUX)
+ #include "base/containers/to_vector.h"
+ #include "chrome/browser/profiles/profile_attributes_entry.h"
+@@ -153,8 +157,8 @@ void ChromeBrowserMainPartsLinux::PostDestroyThreads() {
+   camera_portal_focus_notifier_.reset();
+ #endif
+   session_end_listener_.reset();
+-#endif
+   bluez::BluezDBusManager::Shutdown();
++#endif
+   // TODO(shelley.vohr): Call dbus_thread_linux::Shutdown() here. It cannot run
+   // yet because the in-process device service (battery, wifi, wake lock) is
+   // destroyed after this last BrowserMainParts hook and still dereferences
+diff --git a/chrome/browser/metrics/bluetooth_metrics_provider.cc b/chrome/browser/metrics/bluetooth_metrics_provider.cc
+index 5def5490f7..e074ba92b5 100644
+--- a/chrome/browser/metrics/bluetooth_metrics_provider.cc
++++ b/chrome/browser/metrics/bluetooth_metrics_provider.cc
+@@ -6,7 +6,12 @@
+ 
+ #include "base/functional/bind.h"
+ #include "base/metrics/histogram_functions.h"
++#include "build/build_config.h"
++#include "build/config/linux/dbus/buildflags.h"
++
++#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(USE_DBUS)
+ #include "device/bluetooth/floss/floss_features.h"
++#endif
+ 
+ namespace metrics {
+ 
+@@ -15,10 +20,14 @@ BluetoothMetricsProvider::BluetoothMetricsProvider() = default;
+ BluetoothMetricsProvider::~BluetoothMetricsProvider() = default;
+ 
+ bool BluetoothMetricsProvider::ProvideHistograms() {
+-  base::UmaHistogramEnumeration("Bluetooth.StackName",
+-                                floss::features::IsFlossEnabled()
+-                                    ? BluetoothStackName::kFloss
+-                                    : BluetoothStackName::kBlueZ);
++#if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(USE_DBUS)
++  const bool floss = floss::features::IsFlossEnabled();
++#else
++  const bool floss = false;
++#endif
++  base::UmaHistogramEnumeration(
++      "Bluetooth.StackName",
++      floss ? BluetoothStackName::kFloss : BluetoothStackName::kBlueZ);
+   return true;
+ }
+ 
+diff --git a/chrome/browser/net/profile_network_context_service.cc b/chrome/browser/net/profile_network_context_service.cc
+index a6729b8ecd..e1da4f20be 100644
+--- a/chrome/browser/net/profile_network_context_service.cc
++++ b/chrome/browser/net/profile_network_context_service.cc
+@@ -135,9 +135,10 @@
+ #include "net/ssl/client_cert_store_mac.h"
+ #endif  // BUILDFLAG(IS_MAC)
+ 
+-#if BUILDFLAG(IS_ANDROID)
++#if BUILDFLAG(IS_ANDROID) || \
++    (BUILDFLAG(IS_LINUX) && !BUILDFLAG(USE_NSS_CLIENT_CERTS))
+ #include "net/ssl/client_cert_store_empty.h"
+-#endif  // BUILDFLAG(IS_ANDROID)
++#endif
+ 
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+ #include "extensions/common/constants.h"
+@@ -1424,6 +1425,11 @@ ProfileNetworkContextService::CreateClientCertStore() {
+   // the OS as part of the call to show the cert selection dialog.
+   return GetWrappedCertStore(profile_,
+                              std::make_unique<net::ClientCertStoreEmpty>());
++#elif BUILDFLAG(IS_LINUX)
++  // No system client-certificate store. Profile and browser stores still wrap
++  // an empty platform store.
++  return GetWrappedCertStore(profile_,
++                             std::make_unique<net::ClientCertStoreEmpty>());
+ #else
+ #error Unknown platform.
+ #endif
+diff --git a/chrome/browser/notifications/notification_platform_bridge.cc b/chrome/browser/notifications/notification_platform_bridge.cc
+index c06017a5ee..62a7ed5c65 100644
+--- a/chrome/browser/notifications/notification_platform_bridge.cc
++++ b/chrome/browser/notifications/notification_platform_bridge.cc
+@@ -4,8 +4,12 @@
+ 
+ #include "chrome/browser/notifications/notification_platform_bridge.h"
+ 
++#include <memory>
++
+ #include "base/check.h"
+ #include "base/files/file_path.h"
++#include "build/build_config.h"
++#include "build/config/linux/dbus/buildflags.h"
+ #include "chrome/browser/profiles/profile.h"
+ 
+ // static
+@@ -30,3 +34,16 @@ base::CallbackListSubscription NotificationPlatformBridge::AddAvailableCallback(
+     base::RepeatingClosure callback) {
+   return {};
+ }
++
++#if BUILDFLAG(IS_LINUX) && !BUILDFLAG(USE_DBUS)
++// static
++std::unique_ptr<NotificationPlatformBridge>
++NotificationPlatformBridge::Create() {
++  return nullptr;
++}
++
++// static
++bool NotificationPlatformBridge::CanHandleType(NotificationHandler::Type) {
++  return false;
++}
++#endif  // BUILDFLAG(IS_LINUX) && !BUILDFLAG(USE_DBUS)
+diff --git a/chrome/browser/platform_util.cc b/chrome/browser/platform_util.cc
+index a722d56ea1..2f57cc173a 100644
+--- a/chrome/browser/platform_util.cc
++++ b/chrome/browser/platform_util.cc
+@@ -13,6 +13,7 @@
+ #include "chrome/browser/platform_util_internal.h"
+ #include "content/public/browser/browser_task_traits.h"
+ #include "content/public/browser/browser_thread.h"
++#include "url/gurl.h"
+ 
+ using content::BrowserThread;
+ 
+@@ -79,5 +80,14 @@ void OpenItem(Profile*,
+ #endif  // BUILDFLAG(IS_WIN)
+ }
+ 
++#if BUILDFLAG(IS_LINUX) && !BUILDFLAG(USE_DBUS)
++namespace internal {
++void PlatformOpenVerifiedItem(const base::FilePath&, OpenItemType) {}
++}  // namespace internal
++
++void ShowItemInFolder(Profile*, const base::FilePath&) {}
++
++void OpenExternal(const GURL&) {}
++#endif  // BUILDFLAG(IS_LINUX) && !BUILDFLAG(USE_DBUS)
+ 
+ }  // namespace platform_util
+diff --git a/chrome/browser/ui/webui/certificate_manager/client_cert_sources.cc b/chrome/browser/ui/webui/certificate_manager/client_cert_sources.cc
+index 57b4d99498..b19c5aa451 100644
+--- a/chrome/browser/ui/webui/certificate_manager/client_cert_sources.cc
++++ b/chrome/browser/ui/webui/certificate_manager/client_cert_sources.cc
+@@ -131,9 +131,13 @@ class ClientCertStoreLoader {
+ class ClientCertStoreFactoryNSS : public ClientCertStoreFactory {
+  public:
+   std::unique_ptr<net::ClientCertStore> CreateClientCertStore() override {
++#if BUILDFLAG(USE_NSS_CLIENT_CERTS)
+     return std::make_unique<net::ClientCertStoreNSS>(
+         base::BindRepeating(&CreateCryptoModuleBlockingPasswordDelegate,
+                             kCryptoModulePasswordClientAuth));
++#else
++    return std::make_unique<net::ClientCertStoreEmpty>();
++#endif
+   }
+ };
+ #elif BUILDFLAG(IS_WIN)
+@@ -708,6 +712,7 @@ class WritableClientCertSource
+       return;
+     }
+ 
++#if BUILDFLAG(USE_NSS_CLIENT_CERTS)
+     content::GetIOThreadTaskRunner({})->PostTask(
+         FROM_HERE,
+         base::BindOnce(
+@@ -720,8 +725,15 @@ class WritableClientCertSource
+                 import_hardware_backed_, std::move(file_bytes), *password,
+                 base::BindOnce(&WritableClientCertSource::FinishedNSSImport,
+                                weak_ptr_factory_.GetWeakPtr()))));
++#else
++    std::move(import_callback_)
++        .Run(certificate_manager::mojom::ActionResult::NewError(
++            l10n_util::GetStringUTF8(
++                IDS_SETTINGS_CERTIFICATE_MANAGER_V2_IMPORT_FAILED)));
++#endif
+   }
+ 
++#if BUILDFLAG(USE_NSS_CLIENT_CERTS)
+   static void GetCertDBOnIOThread(
+       NssCertDatabaseGetter database_getter,
+       base::OnceCallback<void(net::NSSCertDatabase*)> callback) {
+@@ -767,6 +779,7 @@ class WritableClientCertSource
+                                   std::move(file_bytes), std::move(password),
+                                   nss_import_result));
+   }
++#endif  // BUILDFLAG(USE_NSS_CLIENT_CERTS)
+ 
+   void FinishedNSSImport(std::vector<uint8_t> file_bytes,
+                          std::string password,
+@@ -876,6 +889,7 @@ class WritableClientCertSource
+       return;
+     }
+ 
++#if BUILDFLAG(USE_NSS_CLIENT_CERTS)
+     content::GetIOThreadTaskRunner({})->PostTask(
+         FROM_HERE,
+         base::BindOnce(
+@@ -889,8 +903,15 @@ class WritableClientCertSource
+                 base::BindOnce(&WritableClientCertSource::FinishedDelete,
+                                weak_ptr_factory_.GetWeakPtr(),
+                                std::move(callback)))));
++#else
++    std::move(callback).Run(
++        certificate_manager::mojom::ActionResult::NewError(
++            l10n_util::GetStringUTF8(
++                IDS_SETTINGS_CERTIFICATE_MANAGER_V2_DELETE_ERROR)));
++#endif
+   }
+ 
++#if BUILDFLAG(USE_NSS_CLIENT_CERTS)
+   static void GotNSSCertDatabaseForDeleteOnIOThread(
+       scoped_refptr<net::X509Certificate> cert,
+       ClientCertManagementAccessControls client_cert_policy,
+@@ -934,6 +955,7 @@ class WritableClientCertSource
+         base::BindPostTask(content::GetUIThreadTaskRunner({}),
+                            std::move(finished_delete_callback)));
+   }
++#endif  // BUILDFLAG(USE_NSS_CLIENT_CERTS)
+ 
+   void FinishedDelete(
+       CertificateManagerPageHandler::DeleteCertificateCallback callback,
+diff --git a/chrome/browser/web_applications/os_integration/dynamic_launcher_portal.cc b/chrome/browser/web_applications/os_integration/dynamic_launcher_portal.cc
+index 3ea95f5739..e4775ad8c1 100644
+--- a/chrome/browser/web_applications/os_integration/dynamic_launcher_portal.cc
++++ b/chrome/browser/web_applications/os_integration/dynamic_launcher_portal.cc
+@@ -4,6 +4,10 @@
+ 
+ #include "chrome/browser/web_applications/os_integration/dynamic_launcher_portal.h"
+ 
++#include "build/config/linux/dbus/buildflags.h"
++
++#if BUILDFLAG(USE_DBUS)
++
+ #include <cstddef>
+ #include <cstdint>
+ #include <map>
+@@ -344,3 +348,5 @@ void DynamicLauncherPortal::Uninstall(const std::string& desktop_file_id,
+ }
+ 
+ }  // namespace web_app
++
++#endif  // BUILDFLAG(USE_DBUS)
+diff --git a/chrome/browser/web_applications/os_integration/dynamic_launcher_portal.h b/chrome/browser/web_applications/os_integration/dynamic_launcher_portal.h
+index ca3fa46ebf..0ed086b88b 100644
+--- a/chrome/browser/web_applications/os_integration/dynamic_launcher_portal.h
++++ b/chrome/browser/web_applications/os_integration/dynamic_launcher_portal.h
+@@ -10,10 +10,14 @@
+ #include <vector>
+ 
+ #include "base/functional/callback_forward.h"
++#include "build/config/linux/dbus/buildflags.h"
++
++#if BUILDFLAG(USE_DBUS)
+ #include "base/memory/scoped_refptr.h"
+ #include "base/types/expected.h"
+ #include "dbus/bus.h"
+ #include "url/gurl.h"
++#endif
+ 
+ namespace web_app {
+ 
+@@ -30,6 +34,7 @@ enum class PrepareInstallError {
+   kFailed,
+ };
+ 
++#if BUILDFLAG(USE_DBUS)
+ // Helper class to communicate with the org.freedesktop.portal.DynamicLauncher
+ // interface, allowing sandboxed applications to dynamically create and
+ // remove desktop launcher shortcuts.
+@@ -83,6 +88,8 @@ class DynamicLauncherPortal {
+   scoped_refptr<dbus::Bus> bus_;
+ };
+ 
++#endif  // BUILDFLAG(USE_DBUS)
++
+ }  // namespace web_app
+ 
+ #endif  // CHROME_BROWSER_WEB_APPLICATIONS_OS_INTEGRATION_DYNAMIC_LAUNCHER_PORTAL_H_
+diff --git a/chrome/browser/web_applications/os_integration/web_app_shortcut_linux.cc b/chrome/browser/web_applications/os_integration/web_app_shortcut_linux.cc
+index 6057493812..ec02a350d1 100644
+--- a/chrome/browser/web_applications/os_integration/web_app_shortcut_linux.cc
++++ b/chrome/browser/web_applications/os_integration/web_app_shortcut_linux.cc
+@@ -82,6 +82,10 @@ BASE_FEATURE(kWebAppsUseDynamicLauncherPortal,
+              base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ bool ShouldUseDynamicLauncherPortal() {
++#if !BUILDFLAG(USE_DBUS)
++  // No D-Bus on this build. Launchers stay ordinary .desktop files.
++  return false;
++#else
+   // Host installs keep writing .desktop files directly, which also allows
+   // silent launcher updates. The portal is only needed in app sandboxes, where
+   // the host's .desktop files can't be written. Snaps keep using the legacy
+@@ -89,6 +93,7 @@ bool ShouldUseDynamicLauncherPortal() {
+   // (https://github.com/flatpak/xdg-desktop-portal/issues/2014).
+   return base::nix::GetAppSandbox() == base::nix::AppSandbox::kFlatpak &&
+          base::FeatureList::IsEnabled(kWebAppsUseDynamicLauncherPortal);
++#endif
+ }
+ 
+ namespace {
+@@ -707,6 +712,7 @@ void FinishPortalInstall(base::FilePath applications_dir,
+   std::move(callback).Run(true);
+ }
+ 
++#if BUILDFLAG(USE_DBUS)
+ void OnPortalInstallResult(
+     std::unique_ptr<DynamicLauncherPortal> portal,
+     base::FilePath applications_dir,
+@@ -749,6 +755,7 @@ void TryInstallPortalShortcutOnUIThread(
+                      std::move(applications_dir), std::move(legacy_install),
+                      std::move(callback), origin_runner));
+ }
++#endif  // BUILDFLAG(USE_DBUS)
+ 
+ void CreateShortcutInApplicationsMenu(base::Environment* env,
+                                       const ShortcutInfo& shortcut_info,
+@@ -796,6 +803,7 @@ void CreateShortcutInApplicationsMenu(base::Environment* env,
+     return;
+   }
+ 
++#if BUILDFLAG(USE_DBUS)
+   std::string portal_desktop_file_id =
+       GetPortalDesktopFileId(env, shortcut_filename);
+   std::string stripped_contents = StripNameAndIconFromDesktopFile(contents);
+@@ -807,6 +815,10 @@ void CreateShortcutInApplicationsMenu(base::Environment* env,
+                      shortcut_info.portal_token, std::move(applications_dir),
+                      std::move(legacy_install), std::move(callback),
+                      base::SequencedTaskRunner::GetCurrentDefault()));
++#else
++  bool success = std::move(legacy_install).Run();
++  std::move(callback).Run(success);
++#endif
+ }
+ 
+ void PreparePortalInstallOnUIThread(
+@@ -816,6 +828,10 @@ void PreparePortalInstallOnUIThread(
+     base::OnceCallback<void(base::expected<std::string, PrepareInstallError>)>
+         callback) {
+   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++#if !BUILDFLAG(USE_DBUS)
++  std::move(callback).Run(base::unexpected(PrepareInstallError::kUnavailable));
++  return;
++#else
+   if (GetInstalledLaunchXdgUtilityForTesting() ||
+       !ShouldUseDynamicLauncherPortal()) {
+     std::move(callback).Run(
+@@ -848,6 +864,7 @@ void PreparePortalInstallOnUIThread(
+       },
+       std::move(portal), std::move(display_name), std::move(icon_bytes),
+       std::move(target_url), std::move(callback)));
++#endif  // BUILDFLAG(USE_DBUS)
+ }
+ 
+ namespace {
+@@ -1055,6 +1072,7 @@ bool DeleteShortcutInAutoStart(base::Environment* env,
+   return base::DeleteFile(autostart_path.Append(shortcut_filename));
+ }
+ 
++#if BUILDFLAG(USE_DBUS)
+ void OnPortalUninstallResult(
+     std::unique_ptr<DynamicLauncherPortal> portal,
+     base::OnceCallback<bool()> legacy_uninstall,
+@@ -1114,6 +1132,7 @@ void TryUninstallPortalShortcutOnUIThread(
+       std::move(portal), std::move(portal_desktop_file_id),
+       std::move(legacy_uninstall), std::move(callback), origin_runner));
+ }
++#endif  // BUILDFLAG(USE_DBUS)
+ 
+ void DeleteShortcutInApplicationsMenu(base::Environment* env,
+                                       const base::FilePath& shortcut_filename,
+@@ -1160,6 +1179,7 @@ void DeleteShortcutInApplicationsMenu(base::Environment* env,
+     return;
+   }
+ 
++#if BUILDFLAG(USE_DBUS)
+   std::string portal_desktop_file_id =
+       GetPortalDesktopFileId(env, shortcut_filename);
+   content::GetUIThreadTaskRunner({})->PostTask(
+@@ -1168,6 +1188,10 @@ void DeleteShortcutInApplicationsMenu(base::Environment* env,
+                      portal_desktop_file_id, std::move(legacy_uninstall),
+                      std::move(callback),
+                      base::SequencedTaskRunner::GetCurrentDefault()));
++#else
++  bool success = std::move(legacy_uninstall).Run();
++  std::move(callback).Run(success);
++#endif
+ }
+ 
+ // Removes temporary shortcut icons left over in `./local/share/icons/hicolor`
+diff --git a/chrome/utility/importer/nss_decryptor.cc b/chrome/utility/importer/nss_decryptor.cc
+index 6e46b74770..f6c23332f0 100644
+--- a/chrome/utility/importer/nss_decryptor.cc
++++ b/chrome/utility/importer/nss_decryptor.cc
+@@ -67,6 +67,8 @@
+ *
+ * ***** END LICENSE BLOCK ***** */
+ 
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(USE_NSS_CERTS)
++
+ // Use this structure to store unprocessed information extracted from
+ // Firefox's password file.
+ struct FirefoxRawPasswordInfo {
+@@ -257,3 +259,5 @@ bool NSSDecryptor::CreatePasswordFormFromRawInfo(
+ 
+   return true;
+ }
++
++#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(USE_NSS_CERTS)
+diff --git a/chrome/utility/importer/nss_decryptor.h b/chrome/utility/importer/nss_decryptor.h
+index 24eb151b1f..8e55cdc935 100644
+--- a/chrome/utility/importer/nss_decryptor.h
++++ b/chrome/utility/importer/nss_decryptor.h
+@@ -13,7 +13,37 @@
+ #elif BUILDFLAG(USE_NSS_CERTS)
+ #include "chrome/utility/importer/nss_decryptor_system_nss.h"
+ #else
+-#error NSSDecryptor not implemented.
++#include <string>
++#include <vector>
++
++#include "base/files/file_path.h"
++
++namespace user_data_importer {
++struct ImportedPasswordForm;
++}
++
++// No system NSS library. Firefox password import cannot decrypt logins.
++class NSSDecryptor {
++ public:
++  NSSDecryptor() = default;
++  NSSDecryptor(const NSSDecryptor&) = delete;
++  NSSDecryptor& operator=(const NSSDecryptor&) = delete;
++  ~NSSDecryptor() = default;
++
++  bool Init(const base::FilePath& dll_path, const base::FilePath& db_path) {
++    return false;
++  }
++
++  std::u16string Decrypt(const std::string& crypt) const {
++    return std::u16string();
++  }
++
++  bool ReadAndParseLogins(
++      const base::FilePath& json_file,
++      std::vector<user_data_importer::ImportedPasswordForm>* forms) {
++    return false;
++  }
++};
+ #endif
+ 
+ #endif  // CHROME_UTILITY_IMPORTER_NSS_DECRYPTOR_H_
+diff --git a/net/cert/cert_verify_proc.cc b/net/cert/cert_verify_proc.cc
+index 9946e73152..368eb5a1ec 100644
+--- a/net/cert/cert_verify_proc.cc
++++ b/net/cert/cert_verify_proc.cc
+@@ -423,10 +423,11 @@ scoped_refptr<CertVerifyProc> CertVerifyProc::CreateBuiltinWithChromeRootStore(
+   return CreateCertVerifyProcBuiltin(
+       std::move(cert_net_fetcher), std::move(crl_set), std::move(ct_verifier),
+       std::move(ct_policy_enforcer),
+-#if BUILDFLAG(IS_CHROMEOS)
+-      CreateChromeOnlySystemTrustStore(std::move(chrome_root)),
+-#else
++#if BUILDFLAG(USE_NSS_SERVER_CERTS) || BUILDFLAG(IS_MAC) || \
++    BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID)
+       CreateSslSystemTrustStoreChromeRoot(std::move(chrome_root)),
++#else
++      CreateChromeOnlySystemTrustStore(std::move(chrome_root)),
+ #endif
+       instance_params, std::move(time_tracker));
+ }
+diff --git a/net/tools/cert_verify_tool/cert_verify_tool.cc b/net/tools/cert_verify_tool/cert_verify_tool.cc
+index 41786ba1fb..d1e17e37f0 100644
+--- a/net/tools/cert_verify_tool/cert_verify_tool.cc
++++ b/net/tools/cert_verify_tool/cert_verify_tool.cc
+@@ -17,6 +17,7 @@
+ #include "base/threading/thread.h"
+ #include "base/time/time.h"
+ #include "build/build_config.h"
++#include "crypto/crypto_buildflags.h"
+ #include "net/cert/cert_net_fetcher.h"
+ #include "net/cert/cert_verify_proc.h"
+ #include "net/cert/cert_verify_proc_builtin.h"
+@@ -278,11 +279,12 @@ std::unique_ptr<net::SystemTrustStore> CreateSystemTrustStore(
+ #if BUILDFLAG(CHROME_ROOT_STORE_SUPPORTED)
+       std::cerr << impl_name
+                 << ": using Chrome Root Store (--roots are in addition).\n";
+-#if BUILDFLAG(IS_CHROMEOS)
+-      return net::CreateChromeOnlySystemTrustStore(
++#if BUILDFLAG(USE_NSS_SERVER_CERTS) || BUILDFLAG(IS_MAC) || \
++    BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID)
++      return net::CreateSslSystemTrustStoreChromeRoot(
+           std::make_unique<net::TrustStoreChrome>());
+ #else
+-      return net::CreateSslSystemTrustStoreChromeRoot(
++      return net::CreateChromeOnlySystemTrustStore(
+           std::make_unique<net::TrustStoreChrome>());
+ #endif
+ #else
+diff --git a/services/cert_verifier/cert_verifier_creation.cc b/services/cert_verifier/cert_verifier_creation.cc
+index 9bda649a29..72e61113cc 100644
+--- a/services/cert_verifier/cert_verifier_creation.cc
++++ b/services/cert_verifier/cert_verifier_creation.cc
+@@ -7,6 +7,7 @@
+ #include "base/memory/scoped_refptr.h"
+ #include "base/types/optional_util.h"
+ #include "build/build_config.h"
++#include "crypto/crypto_buildflags.h"
+ #include "components/network_time/time_tracker/time_tracker.h"
+ #include "net/base/features.h"
+ #include "net/cert/cert_verify_proc.h"
+@@ -131,9 +132,8 @@ class CertVerifyProcFactoryImpl : public net::CertVerifyProcFactory {
+                                                 root_store_mtc_metadata);
+ 
+     std::unique_ptr<net::SystemTrustStore> trust_store;
+-#if BUILDFLAG(IS_CHROMEOS)
+-    trust_store = net::CreateChromeOnlySystemTrustStore(std::move(chrome_root));
+-#else
++#if BUILDFLAG(USE_NSS_SERVER_CERTS) || BUILDFLAG(IS_MAC) || \
++    BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID)
+     if (instance_params.include_system_trust_store) {
+       trust_store =
+           net::CreateSslSystemTrustStoreChromeRoot(std::move(chrome_root));
+@@ -141,6 +141,8 @@ class CertVerifyProcFactoryImpl : public net::CertVerifyProcFactory {
+       trust_store =
+           net::CreateChromeOnlySystemTrustStore(std::move(chrome_root));
+     }
++#else
++    trust_store = net::CreateChromeOnlySystemTrustStore(std::move(chrome_root));
+ #endif
+ 
+ #if BUILDFLAG(IS_WIN)
+diff --git a/services/cert_verifier/cert_verifier_service_factory.cc b/services/cert_verifier/cert_verifier_service_factory.cc
+index 3b36b16b1d..aa1380a252 100644
+--- a/services/cert_verifier/cert_verifier_service_factory.cc
++++ b/services/cert_verifier/cert_verifier_service_factory.cc
+@@ -19,6 +19,7 @@
+ #include "base/task/thread_pool.h"
+ #include "base/types/optional_util.h"
+ #include "build/build_config.h"
++#include "crypto/crypto_buildflags.h"
+ #include "crypto/hash.h"
+ #include "mojo/public/cpp/bindings/callback_helpers.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+@@ -179,6 +180,10 @@ bool IsAnchorTrustedOnThisChromeVersion(
+ mojom::PlatformRootStoreInfoPtr GetPlatformRootStoreInfoOnBackgroundThread() {
+   mojom::PlatformRootStoreInfoPtr info_ptr =
+       mojom::PlatformRootStoreInfo::New();
++#if !BUILDFLAG(USE_NSS_SERVER_CERTS) && !BUILDFLAG(IS_MAC) && \
++    !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_ANDROID)
++  return info_ptr;
++#else
+   std::unique_ptr<net::SystemTrustStore> system_trust_store =
+       net::CreateSslSystemTrustStoreChromeRoot(
+           std::make_unique<net::TrustStoreChrome>());
+@@ -209,6 +214,7 @@ mojom::PlatformRootStoreInfoPtr GetPlatformRootStoreInfoOnBackgroundThread() {
+   }
+ 
+   return info_ptr;
++#endif
+ }
+ #endif
+ #endif  // BUILDFLAG(CHROME_ROOT_STORE_SUPPORTED)
+diff --git a/third_party/openxr/BUILD.gn b/third_party/openxr/BUILD.gn
+index 58fbd5394d..c3d265f029 100644
+--- a/third_party/openxr/BUILD.gn
++++ b/third_party/openxr/BUILD.gn
+@@ -169,6 +169,9 @@ if (enable_openxr) {
+       # back to plain getenv() and emits a #pragma message that
+       # -Werror=#pragma-messages rejects.
+       defines += [ "HAVE_SECURE_GETENV" ]
++      # <vulkan/vulkan.h> comes from the tree. Kanso has no system Vulkan
++      # headers, and this does not enable the Wayland or X11 Vulkan platforms.
++      deps += [ "//third_party/vulkan-headers/src:vulkan_headers" ]
+     }
+ 
+     if (!allow_openxr_content_providers) {
+diff --git a/ui/base/accelerators/global_accelerator_listener/global_accelerator_listener_ozone.cc b/ui/base/accelerators/global_accelerator_listener/global_accelerator_listener_ozone.cc
+index 024c2df3e0..1ed223543f 100644
+--- a/ui/base/accelerators/global_accelerator_listener/global_accelerator_listener_ozone.cc
++++ b/ui/base/accelerators/global_accelerator_listener/global_accelerator_listener_ozone.cc
+@@ -50,6 +50,9 @@ GlobalAcceleratorListener* GlobalAcceleratorListener::GetInstance() {
+       new GlobalAcceleratorListenerLinux(nullptr, GetSessionName());
+   return linux_instance;
+ #endif
++  // Headless Ozone has no platform shortcut listener. Callers already
++  // treat a null listener as "global shortcuts are unavailable."
++  return nullptr;
+ }
+ 
+ // static

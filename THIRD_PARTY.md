@@ -84,6 +84,7 @@ author can claim the work at any time, and that claim controls.
 | bshisen | 1.2 | MIT. The text is `Games/bshisen/LICENSE`. https://github.com/HaikuArchives/BShisen |
 | bsnow | 1.0.0 | MIT. The text is `Games/bsnow/LICENSE`. https://github.com/HaikuArchives/BSnow |
 | cdplayer | 1.0 | Be Sample Code License. The text is `Multimedia-Audio/cdplayer/LICENSE`. https://github.com/HaikuArchives/CDPlayer |
+| chromium | 04f0d865 (not versioned) | BSD 3-Clause, the text comes with the upstream source. The Kanso patches and `Unfinished/chromium/kanso-ozone/` are MIT. https://www.chromium.org |
 | colors | 2.3 | MIT. The text is `Graphics-Design/colors/LICENSE`. https://github.com/jscipione/Colors |
 | connect4 | 1.0.0 | GNU GPL v2. The text is `Games/connect4/LICENSE`. https://github.com/HaikuArchives/Connect4 |
 | conway | 0.9 | GNU GPL v2. The text is `Games/conway/COPYING`. https://github.com/HaikuArchives/Conway |

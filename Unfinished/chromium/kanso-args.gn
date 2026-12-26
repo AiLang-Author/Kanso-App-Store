@@ -1,0 +1,35 @@
+import("//build/args/headless.gn")
+
+is_debug = false
+is_component_build = true
+symbol_level = 0
+is_official_build = false
+
+# Compile and link against the Kanso root (/). The Debian bullseye
+# sysroot is stubs with no code and is not used.
+use_sysroot = false
+
+# Headless Ozone uses the stub keyboard engine. libxkbcommon is the X
+# keyboard map library, not a display server. It is not on Kanso, and
+# Wayland is not part of this build.
+use_xkbcommon = false
+ozone_platform_wayland = false
+ozone_platform_x11 = false
+ozone_platform_drm = false
+
+# Kanso has no GBM. Do not take the system stub from the Debian sysroot.
+use_system_minigbm = false
+
+# Bundled clang needs Kanso's gcc startup files. This is the Buildroot gcc
+# directory on the Kanso root, not the Debian sysroot.
+kanso_gcc_lib_dir = "/usr/lib/gcc/x86_64-buildroot-linux-gnu/12.3.0"
+
+# Unversioned names for Kanso libraries that exist only as libfoo.so.N.
+kanso_link_dir = "/var/tmp/chromium/kanso-link"
+
+use_nss_client_certs = false
+use_nss_server_certs = false
+treat_warnings_as_errors = false
+chrome_pgo_phase = 0
+use_remoteexec = false
+use_siso = false
