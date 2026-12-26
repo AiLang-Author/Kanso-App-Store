@@ -46,6 +46,8 @@ private:
 			float				LaneValue(float y, float top, float bottom) const;
 			void				PaintArrange();
 			bool				PrepareBuffer(BRect bounds);
+			BRect				Band() const;
+			void				SelectBand();
 
 			Studio*				fStudio;
 			BView*				fDraw;
@@ -55,6 +57,20 @@ private:
 			bool				fReadout;
 			float				fReadBeat;
 			float				fReadValue;
+			// Where the clips of a drag were when it began.
+			struct MoveFrom {
+				int				index;
+				float			startBeat;
+				int				track;
+			};
+			std::vector<MoveFrom>	fMoveFrom;
+			// The selection box: the corner it began at, as a beat and a
+			// height that scroll along, the pointer, and what was selected
+			// before and stays.
+			float				fBandBeat;
+			float				fBandY;
+			BPoint				fBandNow;
+			std::vector<int>	fBandKeep;
 };
 
 #endif

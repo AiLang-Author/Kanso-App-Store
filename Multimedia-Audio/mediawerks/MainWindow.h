@@ -9,6 +9,7 @@
 #include "Song.h"
 
 struct EnginePlacement;
+struct EngineWork;
 
 class ArrangeView;
 class BFilePanel;
@@ -99,8 +100,18 @@ private:
 			void				ToggleRecordArm();
 			void				SetEditRange(float start, float end);
 			void				ApplyPunch(double start, double end, int on);
-			int					FirstClipBetween(float start, float end,
-									bool inside) const;
+			void				SelectBetween(float start, float end);
+			void				ToggleTracks(bool Track::*what,
+									bool (*set)(const char* track, int on));
+			template<class Edit>
+			void				EditClips(Edit edit);
+			template<class Work>
+			void				EngineClips(Work work);
+			void				SyncEngine();
+			void				TakeClips(const Song& before);
+			void				TakePlaylists(const Song& before);
+			void				FillPlaylistMenu(BMenu* menu);
+	virtual	void				ShowPlaylistMenu(BPoint screen);
 			void				MoveRangeEdge(bool startEdge, bool forward);
 			void				Relayout();
 			void				SyncPaint();
@@ -138,6 +149,11 @@ private:
 			void				ExportChosen(BMessage* message);
 			void				StartExport(int mode, const BString& path,
 									const char* region);
+			// Long work on clips, on a thread. The window stays free, and the
+			// result comes as one undo step.
+			void				StartWork(EngineWork* work);
+			void				FinishWork(BMessage* message);
+			int					FindClip(const char* regionId) const;
 			void				ShowProgress(const char* title,
 									const BString& text);
 			// Asks to save unsaved changes. False means stay here.
@@ -220,8 +236,10 @@ private:
 			BWindow*			fMidiDialog;
 			int					fMidiTrack;
 			BWindow*			fConnectionDialog;
-			bool				fHasClipboard;
-			Clip				fClipboard;
+			std::vector<Clip>	fClipboard;
+			// The track of the clip clicked last when they were copied.
+			int					fClipboardTrack;
+			BMenu*				fPlaylistMenu;
 			bool				fPunchOn;
 			float				fPunchStart;
 			float				fPunchEnd;

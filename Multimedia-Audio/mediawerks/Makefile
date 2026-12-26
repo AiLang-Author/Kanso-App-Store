@@ -30,7 +30,8 @@ PREVIEW ?= $(PREFIX)/bin/ardour-preview
 
 BUILD ?= $(ENGINE_OUT)/ui
 PKG_CONFIG_LIBDIR = $(PREFIX)/lib/pkgconfig
-ENGINE_CFLAGS = -DWAF_BUILD \
+# NDEBUG like the engine itself: its headers have other members without it.
+ENGINE_CFLAGS = -DWAF_BUILD -DNDEBUG \
 	-I$(SRCROOT)/libs/ardour \
 	-I$(SRCROOT)/build/libs/ardour \
 	-I$(SRCROOT)/libs/pbd \

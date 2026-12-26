@@ -774,7 +774,7 @@ MixerView::PaintMixer()
 		BRect narrow = NarrowRect(i);
 		bool expanded = i == open;
 		rgb_color body = track.bus ? ui_rgb(42, 36, 24)
-			: (i == song.selectedTrack ? ui_rgb(36, 36, 42) : ui_rgb(28, 28, 32));
+			: (song.TrackSelected(i) ? ui_rgb(36, 36, 42) : ui_rgb(28, 28, 32));
 		ui_fill(fDraw, channel, body);
 		ui_fill(fDraw, BRect(channel.left, channel.top, channel.right,
 			channel.top + 3), track.color);

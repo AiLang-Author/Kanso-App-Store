@@ -6,13 +6,31 @@ Menus        Each remaining menu action was sent to the running program and its
              were tested in the build before this one.
 Mouse        The wheel scrolls the tracks; menus show check marks and grey out
              some clip commands when no clip is selected.
+Selection    Several clips and tracks: box, shift-click, Select All and the
+             others in the Select menu. Drag, nudge, mute, gain, fades, copy,
+             paste, duplicate, split and delete act on all of them and undo in
+             one step, and so do Make Mono, Split at Transients, Fill Track
+             and Duplicate. MIDI clips move with their notes. A locked clip stays.
+Tracks       Moving a track up or down is kept after save and reopen. Removing
+             several tracks asks first.
+Playlists    New, copy, rename and switch between three on one track; undo goes
+             back over a switch. All three are there after save and reopen.
+Long edits   Pitch shift of a 5-minute stereo clip: 43 s, the window answered
+             within 80 ms all the while, Cancel left the clip as it was, and
+             quitting in the middle took 2 s. Reverse, normalize, strip
+             silence, loudness, consolidate and bounce on several clips; all
+             that change the arrangement undo in one step.
 Mixdown      Levels, mute, fader; with ACE Delay on a track; with a MIDI track
              playing ACE Reasonable Synth. A 5-minute mix is full length.
 Raw stems    Ignore faders and mute.
 Recording    Start, count-in, preroll, stop and forget.
 Quit         1 to 2 seconds. Reopening keeps faders and mutes.
 
+No undo yet  MIDI note edits, Insert and Remove Time, sections, Duplicate
+             Tracks, renaming a clip, and Lock, Opaque and Layering.
+
 Not tested   A real sound card, real MIDI hardware, NAMp-rations (does not
              load), more than 9 tracks, clips longer than 5 minutes.
-             The keyboard shortcuts and the dialogs opened by New, Open, Recent, Rename, Snapshot and Save As were not
-             tried by hand in this round.
+             Playlists while recording. The keyboard shortcuts and the dialogs
+             opened by New, Open, Recent, Rename, Snapshot and Save As were
+             not tried by hand in this round.

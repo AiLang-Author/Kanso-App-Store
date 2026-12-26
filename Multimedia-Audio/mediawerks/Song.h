@@ -36,6 +36,8 @@ struct Clip {
 	// Decimal Ardour region id. Empty means the clip is only a picture
 	// (the paint tool) and has no playlist region.
 	BString		regionId;
+	// Part of a selection of several. Ask Song::ClipSelected().
+	bool		selected;
 
 	Clip()
 		:
@@ -51,7 +53,8 @@ struct Clip {
 		waveBeats(0),
 		scaleAmplitude(1.f),
 		fadeIn(false),
-		fadeOut(false)
+		fadeOut(false),
+		selected(false)
 	{
 		color.red = 128;
 		color.green = 128;
@@ -104,6 +107,11 @@ struct Track {
 	bool		bus;
 	// Empty means one Volume lane while automation is open. At most two.
 	std::vector<AutoLane>	lanes;
+	// The engine's id and the name of the playlist its clips are on.
+	BString		playlist;
+	BString		playlistName;
+	// Part of a selection of several. Ask Song::TrackSelected().
+	bool		selected;
 
 	Track()
 		:
@@ -117,7 +125,8 @@ struct Track {
 		channels(2),
 		chainOn(true),
 		output("Master"),
-		bus(false)
+		bus(false),
+		selected(false)
 	{
 		color.red = 128;
 		color.green = 128;
@@ -330,7 +339,8 @@ enum DragKind {
 	kDragTrimStart,
 	kDragTrimEnd,
 	kDragAuto,
-	kDragAutoDraw
+	kDragAutoDraw,
+	kDragBand
 };
 
 // Tools on the upper bar. Pointer moves clips. Splice joins.
@@ -405,6 +415,9 @@ public:
 	bool		loop;
 	float		loopStart;
 	float		loopEnd;
+	// The track and the clip clicked last. When they are marked selected,
+	// everything else that is marked is selected with them. When they are
+	// not, they are the whole selection.
 	int			selectedTrack;
 	int			selectedClip;
 	int			tool;
@@ -517,6 +530,22 @@ public:
 	void		RemoveLane(int track, int lane);
 	void		RevealLane(int track, const AutoLane& spec);
 	int			ClipAt(int track, float beat) const;
+	bool		ClipSelected(int index) const;
+	bool		TrackSelected(int index) const;
+	std::vector<int>	SelectedClips() const;
+	std::vector<int>	SelectedTracks() const;
+	// Pick leaves one selected, or none for -1. Toggle adds or takes out.
+	void		PickClip(int index);
+	void		ToggleClip(int index);
+	void		PickClips(const std::vector<int>& which);
+	void		PickTrack(int index);
+	void		ToggleTrack(int index);
+	void		PickTracks(const std::vector<int>& which);
+	// Drops marks left behind by a selection that is over.
+	void		TidySelection();
+	bool		SelectedExtents(float* start, float* end) const;
+	// Moves the selected clips together. None goes before the start.
+	bool		MoveSelected(float beats);
 	int			SplitAt(float beat);
 	// Trim and move keep the source offset with the audio. A false return
 	// means the clip did not change. Splice joins the next clip on the
@@ -578,6 +607,8 @@ public:
 	virtual void		CommitEdit() = 0;
 	virtual void		Cut() = 0;
 	virtual void		CombineClip(int index) = 0;
+	// For the selected track.
+	virtual void		ShowPlaylistMenu(BPoint screen) = 0;
 	virtual void		AddAutoPoint(int track, float beat, float value,
 							int kind = 0) {}
 	// Samples a line, parabola, sine, or bend into the volume lane.

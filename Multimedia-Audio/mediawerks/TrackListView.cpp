@@ -244,6 +244,17 @@ TrackListView::Draw(BRect updateRect)
 	PaintTracks();
 }
 
+// The name of the playlist. A click on it opens the same menu as a right-click
+// on the track.
+bool
+TrackListView::HasPlaylistLine(int index) const
+{
+	const Song& song = fStudio->GetSong();
+	const Track& track = song.tracks[(size_t)index];
+	return song.trackHeight >= 50.f && track.playlistName.Length() > 0
+		&& !track.midi && !HasInstrument(track);
+}
+
 void
 TrackListView::PaintTracks()
 {
@@ -258,7 +269,7 @@ TrackListView::PaintTracks()
 		const Track& track = song.tracks[i];
 		float y = song.TrackTop(i);
 		BRect row(0, y, bounds.Width() - 1, y + song.trackHeight - 1);
-		if (i == song.selectedTrack)
+		if (song.TrackSelected(i))
 			ui_fill(fDraw, row, ui_mix(ui_panel(), 255, 0.08f));
 		const Drag& drag = fStudio->GetDrag();
 		bool hot = drag.moved && drag.kind == kDragInstrument
@@ -280,10 +291,15 @@ TrackListView::PaintTracks()
 		fDraw->ClipToRect(nameClip);
 		ui_text(fDraw, BPoint(12, midi ? y + 16 : y + 18),
 			track.name.String(),
-			i == song.selectedTrack ? ui_text() : ui_dim(), 13);
+			song.TrackSelected(i) ? ui_text() : ui_dim(), 13);
 		if (!midi && (track.channels == 1 || track.channels == 2)) {
 			ui_text(fDraw, BPoint(12, y + 32),
 				track.channels == 1 ? "Mono" : "Stereo", ui_dim(), 10);
+		}
+		if (HasPlaylistLine(i)) {
+			BString line(track.playlistName);
+			line << "  v";
+			ui_text(fDraw, BPoint(12, y + 46), line.String(), ui_dim(), 10);
 		}
 		fDraw->PopState();
 		if (instrument) {
@@ -448,7 +464,20 @@ TrackListView::MouseDown(BPoint where)
 		}
 		float y = song.TrackTop(i);
 		if (where.y >= y && where.y < y + song.TrackExtent(i)) {
-			song.selectedTrack = i;
+			bool line = HasPlaylistLine(i) && where.y >= y + 35
+				&& where.y < y + 50 && where.x < ButtonRect(i, kBtnMute).left;
+			if (line || ui_secondary_click(this)) {
+				if (!song.TrackSelected(i))
+					song.PickTrack(i);
+				song.selectedTrack = i;
+				fStudio->InvalidateSong();
+				fStudio->ShowPlaylistMenu(ConvertToScreen(where));
+				return;
+			}
+			if ((modifiers() & B_SHIFT_KEY) != 0)
+				song.ToggleTrack(i);
+			else
+				song.PickTrack(i);
 			fStudio->InvalidateSong();
 			return;
 		}

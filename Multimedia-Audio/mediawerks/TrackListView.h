@@ -31,6 +31,7 @@ private:
 			BRect				MidiRect(int track) const;
 			BRect				InstrumentRect(int track) const;
 			bool				HasInstrument(const Track& track) const;
+			bool				HasPlaylistLine(int index) const;
 			void				PaintTracks();
 			bool				PrepareBuffer(BRect bounds);
 

@@ -8,6 +8,7 @@
 #include <Window.h>
 
 #include "Commands.h"
+#include <algorithm>
 #include <cmath>
 #include <stdio.h>
 #include <vector>
@@ -28,7 +29,9 @@ ArrangeView::ArrangeView(Studio* studio)
 	fAuto(-1),
 	fReadout(false),
 	fReadBeat(0),
-	fReadValue(0.75f)
+	fReadValue(0.75f),
+	fBandBeat(0),
+	fBandY(0)
 {
 	// No server erase before Draw. The offscreen blit covers the update.
 	SetViewColor(B_TRANSPARENT_COLOR);
@@ -581,7 +584,7 @@ ArrangeView::DrawClip(const Clip& clip, int index)
 		fDraw->PopState();
 	}
 
-	if (index == song.selectedClip) {
+	if (song.ClipSelected(index)) {
 		fDraw->SetHighColor(ui_rgb(255, 255, 255));
 		fDraw->SetPenSize(2);
 		fDraw->StrokeRect(rect);
@@ -633,7 +636,7 @@ ArrangeView::PaintArrange()
 			clipBottom = laneBottom;
 		BRect lane(0, y, bounds.Width(), clipBottom);
 		rgb_color fill = (i % 2) ? ui_lane_alt() : ui_lane();
-		if (i == song.selectedTrack)
+		if (song.TrackSelected(i))
 			fill = ui_mix(fill, 255, 0.06f);
 		ui_fill(fDraw, lane, fill);
 		int guides = song.tracks[i].channels;
@@ -741,6 +744,19 @@ ArrangeView::PaintArrange()
 		fDraw->SetHighColor(ui_accent());
 		fDraw->StrokeLine(BPoint(rangeX0, laneTop), BPoint(rangeX0, laneBottom));
 		fDraw->StrokeLine(BPoint(rangeX1, laneTop), BPoint(rangeX1, laneBottom));
+	}
+
+	if (drag.moved && drag.kind == kDragBand) {
+		BRect band = Band();
+		fDraw->SetDrawingMode(B_OP_ALPHA);
+		fDraw->SetBlendingMode(B_CONSTANT_ALPHA, B_ALPHA_OVERLAY);
+		rgb_color fill = ui_accent();
+		fill.alpha = 50;
+		fDraw->SetHighColor(fill);
+		fDraw->FillRect(band);
+		fDraw->SetDrawingMode(B_OP_COPY);
+		fDraw->SetHighColor(ui_accent());
+		fDraw->StrokeRect(band);
 	}
 
 	if (drag.moved && drag.kind == kDragInstrument && drag.hover.track >= 0
@@ -893,7 +909,11 @@ ArrangeView::MouseDown(BPoint where)
 		int clip = track >= 0 ? song.ClipAt(track, beat) : -1;
 		if (track >= 0)
 			song.selectedTrack = track;
-		song.selectedClip = clip;
+		// Inside a selection of several, the menu is for all of them.
+		if (clip >= 0 && song.ClipSelected(clip))
+			song.selectedClip = clip;
+		else
+			song.PickClip(clip);
 		fStudio->InvalidateArrange();
 		show_edit_menu(this, where, clip >= 0, beat);
 		return;
@@ -1089,10 +1109,30 @@ ArrangeView::MouseDown(BPoint where)
 		}
 	}
 
+	bool adding = (modifiers() & B_SHIFT_KEY) != 0;
 	if (track >= 0) {
 		if (clip >= 0) {
-			song.selectedTrack = track;
-			song.selectedClip = clip;
+			if (adding) {
+				song.ToggleClip(clip);
+				fStudio->InvalidateArrange();
+				return;
+			}
+			// A clip in a selection of several drags them all. A click that
+			// does not drag leaves just this one, in MouseUp().
+			if (song.ClipSelected(clip)) {
+				song.selectedClip = clip;
+				song.selectedTrack = track;
+			} else
+				song.PickClip(clip);
+			fMoveFrom.clear();
+			std::vector<int> moving = song.SelectedClips();
+			for (size_t i = 0; i < moving.size(); i++) {
+				MoveFrom from;
+				from.index = moving[i];
+				from.startBeat = song.clips[(size_t)moving[i]].startBeat;
+				from.track = song.clips[(size_t)moving[i]].track;
+				fMoveFrom.push_back(from);
+			}
 			const Clip& picked = song.clips[clip];
 			float edgeL = BeatToX(picked.startBeat);
 			float edgeR = BeatToX(picked.startBeat + picked.lengthBeats);
@@ -1110,11 +1150,66 @@ ArrangeView::MouseDown(BPoint where)
 			fStudio->InvalidateArrange();
 			return;
 		}
-		song.selectedTrack = track;
+		if (!adding)
+			song.PickTrack(track);
 	}
-	song.selectedClip = -1;
-	song.playhead = song.Snap(beat);
+	// Empty space. A drag draws a box and selects what it touches; a click
+	// moves the playhead, in MouseUp().
+	song.TidySelection();
+	fBandKeep.clear();
+	if (adding)
+		fBandKeep = song.SelectedClips();
+	else
+		song.PickClip(-1);
+	fBandBeat = XToBeat(where.x);
+	fBandY = where.y + song.scrollY;
+	fBandNow = where;
+	drag.kind = kDragBand;
+	drag.moved = false;
+	drag.origin = ConvertToScreen(where);
 	fStudio->InvalidateArrange();
+}
+
+// The box in the coordinates of the view as it is scrolled now.
+BRect
+ArrangeView::Band() const
+{
+	float x = BeatToX(fBandBeat);
+	float y = fBandY - fStudio->GetSong().scrollY;
+	return BRect(std::min(x, fBandNow.x), std::min(y, fBandNow.y),
+		std::max(x, fBandNow.x), std::max(y, fBandNow.y));
+}
+
+void
+ArrangeView::SelectBand()
+{
+	Song& song = fStudio->GetSong();
+	BRect band = Band();
+	std::vector<int> which(fBandKeep);
+	for (int i = 0; i < (int)song.clips.size(); i++) {
+		const Clip& clip = song.clips[(size_t)i];
+		float top = song.TrackTop(clip.track);
+		BRect box(BeatToX(clip.startBeat), top,
+			BeatToX(clip.startBeat + clip.lengthBeats),
+			top + song.trackHeight - 1);
+		if (box.Intersects(band)
+			&& std::find(which.begin(), which.end(), i) == which.end())
+			which.push_back(i);
+	}
+	int track = song.selectedTrack;
+	song.PickClips(which);
+	if (which.empty())
+		song.selectedTrack = track;
+}
+
+// Where a clip that started on track goes, or -1 when it cannot go there.
+static int
+track_for_clip(const Song& song, const Clip& clip, int track)
+{
+	if (track < 0 || track >= (int)song.tracks.size())
+		return -1;
+	const Track& row = song.tracks[(size_t)track];
+	return !row.bus && row.midi != clip.audio ? track : -1;
 }
 
 void
@@ -1185,6 +1280,15 @@ ArrangeView::MouseMoved(BPoint where, uint32 transit, const BMessage* message)
 		fStudio->InvalidateArrange();
 		return;
 	}
+	if (drag.kind == kDragBand) {
+		if (!drag.moved && !ui_past_threshold(screen, drag.origin))
+			return;
+		drag.moved = true;
+		fBandNow = where;
+		SelectBand();
+		fStudio->InvalidateArrange();
+		return;
+	}
 	if (drag.kind == kDragCutLine) {
 		Song& song = fStudio->GetSong();
 		float beat = XToBeat(where.x);
@@ -1252,15 +1356,39 @@ ArrangeView::MouseMoved(BPoint where, uint32 transit, const BMessage* message)
 
 	if (drag.index < 0 || drag.index >= (int)song.clips.size())
 		return;
-	Clip& clip = song.clips[drag.index];
-	float start = song.Snap(XToBeat(where.x) - drag.grab);
-	if (start < 0)
-		start = 0;
-	clip.startBeat = start;
+	// Every clip moves by what the one under the pointer moves, and the rows
+	// between them stay the same.
+	float first = 0;
+	MoveFrom held = { -1, 0, 0 };
+	for (size_t i = 0; i < fMoveFrom.size(); i++) {
+		if (i == 0 || fMoveFrom[i].startBeat < first)
+			first = fMoveFrom[i].startBeat;
+		if (fMoveFrom[i].index == drag.index)
+			held = fMoveFrom[i];
+	}
+	if (held.index < 0)
+		return;
+	float shift = song.Snap(XToBeat(where.x) - drag.grab) - held.startBeat;
+	if (first + shift < 0)
+		shift = -first;
 	int track = song.TrackAt(where.y);
-	if (track >= 0)
-		clip.track = track;
-	song.selectedTrack = clip.track;
+	int rows = track >= 0 ? track - held.track : 0;
+	for (size_t i = 0; i < fMoveFrom.size(); i++) {
+		const MoveFrom& from = fMoveFrom[i];
+		if (from.index >= (int)song.clips.size())
+			return;
+		if (track_for_clip(song, song.clips[(size_t)from.index],
+				from.track + rows) < 0)
+			track = -1;
+	}
+	for (size_t i = 0; i < fMoveFrom.size(); i++) {
+		const MoveFrom& from = fMoveFrom[i];
+		Clip& clip = song.clips[(size_t)from.index];
+		clip.startBeat = from.startBeat + shift;
+		if (track >= 0)
+			clip.track = from.track + rows;
+	}
+	song.selectedTrack = song.clips[(size_t)drag.index].track;
 	song.selectedClip = drag.index;
 	fStudio->InvalidateArrange();
 }
@@ -1279,7 +1407,14 @@ ArrangeView::MouseUp(BPoint where)
 			const Clip& clip = song.clips[(size_t)drag.index];
 			if (!clip.audio && clip.track >= 0)
 				openTrack = clip.track;
+			fStudio->GetSong().PickClip(drag.index);
 		}
+	}
+	if (drag.kind == kDragBand && !drag.moved
+		&& (modifiers() & B_SHIFT_KEY) == 0) {
+		Song& song = fStudio->GetSong();
+		float beat = XToBeat(where.x);
+		song.playhead = song.Snap(beat < 0 ? 0 : beat);
 	}
 	if (drag.kind == kDragAuto || drag.kind == kDragAutoDraw)
 		fReadout = false;

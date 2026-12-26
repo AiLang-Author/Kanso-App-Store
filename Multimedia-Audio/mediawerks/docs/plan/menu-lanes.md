@@ -36,23 +36,15 @@ Have: `engine_mark_count()`, `engine_mark()`, `engine_add_mark(beat)`, `engine_g
 
 *Test:* add three marks, rename one, move one, delete one, save, open again: the list and the ruler agree.
 
-## Lane C — More than one selected clip and track
+## Lane C — More than one selected clip and track (done 2026-12-26)
 
-The largest lane, and Lane D and several removed items wait for it. `Song` has one `selectedClip` and one `selectedTrack`. Keep those as the clip and track last clicked, and add a set of selected region IDs and track names next to them.
+For the lanes that build on it: `Song::selectedClip` and `selectedTrack` are what was clicked last. Ask `ClipSelected()`, `TrackSelected()`, `SelectedClips()` and `SelectedTracks()` for the whole selection, and set it with `PickClip()`, `PickClips()`, `ToggleClip()` and the same for tracks. In `MainWindow`, `EditClips()` changes every selected clip as one undo step, and `EngineClips()` runs an engine call on each, also as one undo step when clips changed. For another engine call that changes clips, keep `Song before = fSong` and end with `TakeClips(before)`.
 
-- Shift-click adds or removes. A drag on empty space with the pointer selects what it touches.
-- Move, delete, mute, gain, nudge, cut, copy and paste work on the whole set, as one undo step.
-- Then these return: **Select All Clips**, **Select All Tracks**, **Invert Selection**, **Select All in Loop Range**, **Select All in Punch Range**, **Select All after / before the Playhead**.
+Not undoable yet (F-021 in the Kanso OS fix list): MIDI note edits, Insert and Remove Time, sections, Duplicate Tracks, renaming a clip, and Lock, Opaque and Layering.
 
-*Test:* select five clips on three tracks, move them one bar, undo once: all five are back. A locked clip in the set stays put.
+## Lane D — Playlists you can come back to (done 2026-12-26)
 
-## Lane D — Playlists you can come back to
-
-New Playlist and Copy Playlist were taken out because nothing let you choose the old playlist again, so the clips looked lost. The engine half is there: `engine_playlist(track, copy, which)`.
-
-Add a "Playlist" menu to the track header: the track's playlists (`session->playlists()->playlists_for_track(track)`) with the current one marked, New, Copy, Rename. Choosing one calls `track->use_playlist(...)`, then `ReloadKept()`.
-
-*Test:* record three takes on three playlists, switch between them while stopped, save, open again.
+The menu is under **Track > Playlist**, on a right-click on a track, and on the playlist name in the track header. Undo goes back over a change of playlist. Deleting a playlist is not there yet.
 
 ## Lane E — Templates and archive
 
@@ -77,13 +69,11 @@ Add a "Playlist" menu to the track header: the track's playlists (`session->play
 
 - **Window > Big Clock**: a resizable window with the clock from the transport bar, in the chosen format, readable from across a room. It updates only while visible.
 - **Window > Virtual Keyboard**: two octaves, mouse and computer keys, velocity, sends notes to the selected MIDI track. All notes go off when the window closes or loses focus.
-- **Region > Spectrum...**: `engine_loudness()` already finds the loudest frequency. Draw the spectrum of the whole clip. Measure Loudness covers only the first 30 seconds; make it cover the whole clip on a thread.
+- **Region > Spectrum...**: Draw the spectrum of the whole clip. Do it on a thread, as `kWorkLoudness` does.
 
-## Lane I — Long work off the window thread
+## Lane I — Long work off the window thread (done 2026-12-26)
 
-Reverse, Pitch Shift, Strip Silence, Normalize, Combine, Consolidate and Bounce run on the window's thread, so a long clip freezes the window. Give them a thread, a progress line and Cancel.
-
-*Test:* pitch-shift a 5-minute stereo clip: the window answers during the work, and Cancel leaves the clip as it was.
+Reverse, Pitch Shift, Strip Silence, Normalize, Measure Loudness, Consolidate and Bounce. For more of the same: fill an `EngineWork`, call `MainWindow::StartWork()`, do the long part in `engine_work_run()`, which must change nothing anybody sees, and put the result in place in `engine_work_place()` and `MainWindow::FinishWork()`. Combine makes no new audio and stays on the window's thread.
 
 ## Not coming back
 

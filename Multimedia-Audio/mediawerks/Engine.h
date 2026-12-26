@@ -62,6 +62,9 @@ struct EngineTrack {
 	int		insert_on[4];
 	// First two aux sends, by target route name. Empty means Off.
 	char	send[2][96];
+	// The playlist it uses. Empty for a bus.
+	char	playlist[32];
+	char	playlist_name[96];
 };
 
 struct EngineRegion {
@@ -237,11 +240,8 @@ bool engine_region(int index, EngineRegion* out);
 // trim, split, mute, delete, region gain, fades, and a drag onto another
 // audio track. A clip with an empty region id is left alone. This does not save.
 class Song;
-void engine_sync_arrangement(Song& song);
-
-// Peak-normalize the region to just under 0 dB. scale_out receives the
-// gain the region kept. False when the region is missing or silent.
-bool engine_normalize_region(const char* id, float* scale_out);
+// True when MIDI clips changed: their notes moved too, so read it all again.
+bool engine_sync_arrangement(Song& song);
 
 // One region just placed on a playlist. path is the copied source.
 struct EnginePlacement {
@@ -253,14 +253,9 @@ struct EnginePlacement {
 	int		channels;
 };
 
-// Copies path into the open session and places one whole-file region
-// on that audio track at beat. A MIDI file is refused. False when the
-// track is missing or the read fails.
-bool engine_import_file(const char* path, const char* track, double beat,
-	EnginePlacement* out);
-// The same in two steps, so a window need not wait for a long file. Read
+// An import takes two steps, so a window need not wait for a long file. Read
 // copies the file into the session and may run on any thread. Place puts the
-// result on a track, on the window's thread, and frees it. Read returns NULL
+// result as a clip on an audio track, on the window's thread, and frees it. Read returns NULL
 // on failure or after a cancel. One read runs at a time.
 struct EngineImport;
 EngineImport* engine_import_read(const char* path);
@@ -274,36 +269,91 @@ float engine_import_progress();
 void engine_import_cancel();
 void engine_import_allow();
 bool engine_import_cancelled();
-// Bounces two regions on the same audio playlist into one new source.
-// The two old regions leave the playlist. False when either id is
-// missing or they are not on the same track.
-bool engine_combine_regions(const char* id_a, const char* id_b,
+// Joins regions of one audio track into a compound region. They leave the
+// playlist. engine_uncombine_region() brings them back.
+bool engine_combine_regions(const std::vector<std::string>& ids,
 	EnginePlacement* out);
-// Bounce one region to a new source. processing 0 reads the playlist.
-// processing 1 runs through the track outputs. The result stays off the
-// playlist. False when the region is missing.
-bool engine_bounce_region(const char* id, int processing, EnginePlacement* out);
+
+// Work that reads whole clips. engine_work_run() does the long part on a
+// thread of its own and changes nothing anybody sees. engine_work_place() then
+// puts the results in the arrangement, on the window's thread. Deleting the
+// work instead drops what was made. Progress, cancel and allow are those of
+// the import.
+enum {
+	kWorkReverse = 0,
+	kWorkPitch,			// semitones
+	kWorkStrip,			// silence off both ends
+	kWorkNormalize,
+	kWorkLoudness,
+	kWorkBounce,		// to a new file; the clip stays. processing
+	kWorkConsolidate	// ids are track names. start, end, processing
+};
+struct EngineWorkHeld;
+struct EngineWorkItem {
+	std::string		id;
+	bool			ok;
+	// For the person, when it is not ok.
+	std::string		why;
+	// The new clip. Strip sets the beats, normalize scale, loudness lufs.
+	EnginePlacement	placed;
+	double			start_beats;
+	double			length_beats;
+	double			offset_beats;
+	float			scale;
+	float			lufs;
+	// The files of a new sound, and the waveform the thread read from them.
+	std::string		path[2];
+	int				peaks;
+	std::shared_ptr<EngineWorkHeld>	held;
+
+	EngineWorkItem(const std::string& id)
+		: id(id), ok(false), placed(), start_beats(0), length_beats(0),
+			offset_beats(0), scale(1.f), lufs(0), peaks(-1) {}
+};
+struct EngineWork {
+	int				kind;
+	float			semitones;
+	// 1 goes through the effects and the fader of the track.
+	int				processing;
+	double			start;
+	double			end;
+	std::vector<EngineWorkItem>	items;
+
+	EngineWork(int kind)
+		: kind(kind), semitones(0), processing(0), start(0), end(0) {}
+};
+// False when nothing came of it, or after a cancel.
+bool engine_work_run(EngineWork* work);
+// How many of the items are in place. The others say why not.
+int engine_work_place(EngineWork* work);
 // Write the region's audio into the session export folder. A region that
 // already is its whole source is reported and not written again.
 bool engine_export_region(const char* id, const char* target);
-// Bounce a beat range on one audio track. replace 1 cuts that range and
-// puts a non-whole-file copy back (consolidate). processing 1 refuses
-// when the bounced channel count would not fit the track.
-bool engine_bounce_range(const char* track, double start_beat, double end_beat,
-	int processing, int replace, EnginePlacement* out);
 // Split a compound audio region back into the pieces it was made from.
 bool engine_uncombine_region(const char* id);
 // Shift later regions on that audio track. Markers and the tempo map stay.
 bool engine_insert_time(const char* track, double beat, double length);
 // Cut a span and close the gap on that audio track.
 bool engine_remove_time(const char* track, double beat, double length);
-// copy 0 makes an empty playlist, 1 copies the current one. which 0 is
-// the named track, 1 is every audio track, 2 is record-armed audio tracks.
-bool engine_playlist(const char* track, int copy, int which);
+// The playlists of a track: one arrangement of clips each. New makes an empty
+// one, or a copy of the current one, and uses it. All are refused while
+// recording. Read the arrangement again after a change.
+struct EnginePlaylist {
+	std::string	id;
+	std::string	name;
+	bool		current;
+};
+std::vector<EnginePlaylist> engine_playlists(const char* track);
+bool engine_new_playlist(const char* track, int copy);
+bool engine_use_playlist(const char* track, const char* id);
+// False when another playlist has that name.
+bool engine_rename_playlist(const char* track, const char* name);
 // Set the session tempo so this span is one bar. The meter stays.
 bool engine_tempo_from_bar(double start_beat, double end_beat);
 // op 0 lock, 1 opaque, 2 sync at beat, 3 clear sync, 4 raise, 5 lower,
 // 6 top, 7 bottom, 8 move to the original position, 9 reset the envelope.
+// 1 or 0 for what engine_region_op() turns on and off, -1 for the rest.
+int engine_region_flag(const char* id, int op);
 bool engine_region_op(const char* id, int op, double beat);
 // times copies follow the region. fill 1 repeats until the session end,
 // and stops after 32 copies.
@@ -427,14 +477,6 @@ bool engine_export(int mode, const char* target);
 // Why the last export failed, for the user. Ask from the same thread.
 std::string engine_export_error();
 
-// Replaces the region with a new source. Pitch is semitones (0 reverses).
-bool engine_render_region(const char* id, float semitones, int reverse,
-	EnginePlacement* out);
-// Trims leading and trailing silence. scale_out is unused; the length
-// comes back through the arrangement reload.
-bool engine_strip_silence(const char* id);
-// Integrated loudness of the region file, in LUFS. False when it is silent.
-bool engine_loudness(const char* id, float* lufs, float* peak_hz);
 
 bool engine_click_toggle();
 bool engine_click_on();

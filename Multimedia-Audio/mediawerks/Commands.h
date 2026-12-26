@@ -70,6 +70,7 @@ enum {
 	kMsgImportFile		= 'impf',
 	kMsgImportCancel	= 'impc',
 	kMsgExportDone		= 'expd',
+	kMsgWorkDone		= 'wrkd',
 	// A name and folder were picked in the export save panel.
 	kMsgExportChosen	= 'exch',
 	// Sent to the application when the main window has been closed.

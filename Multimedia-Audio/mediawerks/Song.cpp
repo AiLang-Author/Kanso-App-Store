@@ -884,8 +884,7 @@ Song::SpliceNext(int index)
 	clips.erase(clips.begin() + next);
 	if (next < keep)
 		keep--;
-	selectedClip = keep;
-	selectedTrack = clips[keep].track;
+	PickClip(keep);
 	return true;
 }
 
@@ -924,9 +923,180 @@ Song::DuplicateClip(int index)
 	Clip copy = clips[index];
 	copy.startBeat = clips[index].startBeat + clips[index].lengthBeats;
 	clips.insert(clips.begin() + index + 1, copy);
-	selectedClip = index + 1;
-	selectedTrack = copy.track;
+	PickClip(index + 1);
 	return selectedClip;
+}
+
+// One rule for clips and tracks: marks count only while the last one clicked
+// is marked itself. Code that sets selectedClip or selectedTrack to something
+// else therefore selects just that.
+template<class Item>
+static bool
+item_selected(const std::vector<Item>& items, int last, int index)
+{
+	if (index < 0 || index >= (int)items.size() || last < 0
+		|| last >= (int)items.size())
+		return false;
+	return index == last
+		|| (items[(size_t)last].selected && items[(size_t)index].selected);
+}
+
+template<class Item>
+static void
+mark_only(std::vector<Item>& items, const std::vector<int>& which)
+{
+	for (size_t i = 0; i < items.size(); i++)
+		items[i].selected = false;
+	for (size_t i = 0; i < which.size(); i++) {
+		if (which[i] >= 0 && which[i] < (int)items.size())
+			items[(size_t)which[i]].selected = true;
+	}
+}
+
+// Returns the one that counts as clicked last, -1 when nothing is left.
+template<class Item>
+static int
+toggle_item(std::vector<Item>& items, int last, int index)
+{
+	if (index < 0 || index >= (int)items.size())
+		return last;
+	items[(size_t)index].selected = !items[(size_t)index].selected;
+	if (items[(size_t)index].selected)
+		return index;
+	if (last != index)
+		return last;
+	for (int i = (int)items.size() - 1; i >= 0; i--) {
+		if (items[(size_t)i].selected)
+			return i;
+	}
+	return -1;
+}
+
+bool
+Song::ClipSelected(int index) const
+{
+	return item_selected(clips, selectedClip, index);
+}
+
+bool
+Song::TrackSelected(int index) const
+{
+	return item_selected(tracks, selectedTrack, index);
+}
+
+std::vector<int>
+Song::SelectedClips() const
+{
+	std::vector<int> found;
+	for (int i = 0; i < (int)clips.size(); i++) {
+		if (ClipSelected(i))
+			found.push_back(i);
+	}
+	return found;
+}
+
+std::vector<int>
+Song::SelectedTracks() const
+{
+	std::vector<int> found;
+	for (int i = 0; i < (int)tracks.size(); i++) {
+		if (TrackSelected(i))
+			found.push_back(i);
+	}
+	return found;
+}
+
+void
+Song::TidySelection()
+{
+	mark_only(clips, SelectedClips());
+	mark_only(tracks, SelectedTracks());
+}
+
+void
+Song::PickClip(int index)
+{
+	PickClips(std::vector<int>(1, index));
+}
+
+void
+Song::PickClips(const std::vector<int>& which)
+{
+	mark_only(clips, which);
+	selectedClip = -1;
+	for (size_t i = 0; i < which.size(); i++) {
+		if (which[i] >= 0 && which[i] < (int)clips.size())
+			selectedClip = which[i];
+	}
+	if (selectedClip >= 0)
+		selectedTrack = clips[(size_t)selectedClip].track;
+	TidySelection();
+}
+
+void
+Song::ToggleClip(int index)
+{
+	TidySelection();
+	selectedClip = toggle_item(clips, selectedClip, index);
+	if (selectedClip >= 0)
+		selectedTrack = clips[(size_t)selectedClip].track;
+}
+
+void
+Song::PickTrack(int index)
+{
+	PickTracks(std::vector<int>(1, index));
+}
+
+void
+Song::PickTracks(const std::vector<int>& which)
+{
+	mark_only(tracks, which);
+	selectedTrack = -1;
+	for (size_t i = 0; i < which.size(); i++) {
+		if (which[i] >= 0 && which[i] < (int)tracks.size())
+			selectedTrack = which[i];
+	}
+}
+
+void
+Song::ToggleTrack(int index)
+{
+	TidySelection();
+	selectedTrack = toggle_item(tracks, selectedTrack, index);
+}
+
+bool
+Song::SelectedExtents(float* start, float* end) const
+{
+	std::vector<int> which = SelectedClips();
+	for (size_t i = 0; i < which.size(); i++) {
+		const Clip& clip = clips[(size_t)which[i]];
+		float last = clip.startBeat + clip.lengthBeats;
+		if (i == 0 || clip.startBeat < *start)
+			*start = clip.startBeat;
+		if (i == 0 || last > *end)
+			*end = last;
+	}
+	return !which.empty();
+}
+
+bool
+Song::MoveSelected(float beats)
+{
+	float start = 0;
+	float end = 0;
+	if (!SelectedExtents(&start, &end))
+		return false;
+	if (start + beats < 0)
+		beats = -start;
+	std::vector<int> which = SelectedClips();
+	bool changed = false;
+	for (size_t i = 0; i < which.size(); i++) {
+		changed = MoveClip(which[i],
+			clips[(size_t)which[i]].startBeat + beats) || changed;
+	}
+	return changed;
 }
 
 float
