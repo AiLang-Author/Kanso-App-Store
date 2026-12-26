@@ -1206,6 +1206,25 @@ desk_commit(const char *settings, const char *user, const char *reply)
 	free(all);
 }
 
+#define K_TOOLS_READ \
+	"{\"type\":\"function\",\"function\":{\"name\":\"WebSearch\"," \
+	"\"description\":\"Search Google.\"," \
+	"\"parameters\":{\"type\":\"object\",\"properties\":{" \
+	"\"query\":{\"type\":\"string\"}},\"required\":[\"query\"]}}}," \
+	"{\"type\":\"function\",\"function\":{\"name\":\"Read\"," \
+	"\"description\":\"Read a text file under the user home.\"," \
+	"\"parameters\":{\"type\":\"object\",\"properties\":{" \
+	"\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}}," \
+	"{\"type\":\"function\",\"function\":{\"name\":\"Find\"," \
+	"\"description\":\"Find files by name under the user home.\"," \
+	"\"parameters\":{\"type\":\"object\",\"properties\":{" \
+	"\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}}}"
+#define K_TOOL_AGENT \
+	"{\"type\":\"function\",\"function\":{\"name\":\"Agent\"," \
+	"\"description\":\"Give a longer job to a helper agent: research, reading several files, a review, a draft. It can search the web and read and find files, not change them. It does not see this chat, so put everything it needs in task. It returns its result.\"," \
+	"\"parameters\":{\"type\":\"object\",\"properties\":{" \
+	"\"task\":{\"type\":\"string\"}},\"required\":[\"task\"]}}}"
+
 static const char *k_desk_tools =
 	"[{\"type\":\"function\",\"function\":{\"name\":\"WebSearch\","
 	"\"description\":\"Search Google.\","
@@ -1232,30 +1251,25 @@ static const char *k_desk_tools =
 	"\"description\":\"Open a file in StyledEdit.\","
 	"\"parameters\":{\"type\":\"object\",\"properties\":{"
 	"\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}},"
-	"{\"type\":\"function\",\"function\":{\"name\":\"Agent\","
-	"\"description\":\"Give a longer job to a helper agent: research, reading several files, a review, a draft. It can search the web and read and find files, not change them. It does not see this chat, so put everything it needs in task. It returns its result.\","
-	"\"parameters\":{\"type\":\"object\",\"properties\":{"
-	"\"task\":{\"type\":\"string\"}},\"required\":[\"task\"]}}}]";
+	K_TOOL_AGENT "]";
 
 /* What a helper agent gets. Nothing here changes a file or starts a
  * program, and there is no Agent, so a helper cannot start another. */
 static const char *k_agent_tools =
-	"[{\"type\":\"function\",\"function\":{\"name\":\"WebSearch\","
-	"\"description\":\"Search Google.\","
-	"\"parameters\":{\"type\":\"object\",\"properties\":{"
-	"\"query\":{\"type\":\"string\"}},\"required\":[\"query\"]}}},"
-	"{\"type\":\"function\",\"function\":{\"name\":\"Read\","
-	"\"description\":\"Read a text file under the user home.\","
-	"\"parameters\":{\"type\":\"object\",\"properties\":{"
-	"\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}}},"
-	"{\"type\":\"function\",\"function\":{\"name\":\"Find\","
-	"\"description\":\"Find files by name under the user home.\","
-	"\"parameters\":{\"type\":\"object\",\"properties\":{"
-	"\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}}}]";
+	"[" K_TOOLS_READ "]";
+/* The workspace chat looks things up and hands out jobs. It does not change
+ * files or start programs. */
+static const char *k_work_tools =
+	"[" K_TOOLS_READ "," K_TOOL_AGENT "]";
+static const char *k_work_prompt =
+	" WebSearch searches Google. Read reads a file and Find looks for a file by name in the home directory. "
+	"Agent gives a longer job to a helper and returns its result; use it for research or for work on several files, not for small questions. "
+	"You cannot change files or start programs here.";
 static const char *k_agent_prompt =
 	"You are a helper agent on Kanso. Another assistant gave you one task. "
 	"Use the tools when the task needs them. You cannot ask questions. "
 	"Reply with the finished result only, in plain text, as short as the task allows.";
+static const int k_work_rounds = 6;
 static const int k_agent_rounds = 6;
 static const int k_agent_max = 3;	/* helpers in one chat: each one costs money */
 static const long k_agent_secs = 240;
@@ -1707,7 +1721,8 @@ struct desk_ctx {
 	const char *home;
 	const char *settings;
 	const struct cfg *cfg;
-	int helper;
+	const char *who;	/* NULL is the desk chat, which has every tool */
+	int can_agent;
 	int agents;
 };
 
@@ -1721,9 +1736,13 @@ desk_exec(struct desk_ctx *ctx, const char *name, const char *obj)
 	char *b;
 	char *out;
 	/* A model can name a tool that it was not offered. */
-	if (ctx->helper && strcmp(name, "WebSearch") != 0
-		&& strcmp(name, "Read") != 0 && strcmp(name, "Find") != 0)
-		return strdup("a helper agent does not have that tool");
+	if (ctx->who != NULL && strcmp(name, "WebSearch") != 0
+		&& strcmp(name, "Read") != 0 && strcmp(name, "Find") != 0
+		&& !(ctx->can_agent && strcmp(name, "Agent") == 0)) {
+		char msg[80];
+		snprintf(msg, sizeof msg, "%s does not have that tool", ctx->who);
+		return strdup(msg);
+	}
 	if (strcmp(name, "Agent") == 0) {
 		a = desk_arg(obj, "task");
 		out = desk_agent(ctx, a);
@@ -1933,7 +1952,7 @@ desk_agent(struct desk_ctx *ctx, const char *task)
 	sub.home = ctx->home;
 	sub.settings = ctx->settings;
 	sub.cfg = &a;
-	sub.helper = 1;
+	sub.who = "a helper agent";
 	g_deadline = chat_deadline - k_answer_secs;
 	if (g_deadline > now + k_agent_secs)
 		g_deadline = now + k_agent_secs;
@@ -2012,6 +2031,41 @@ worth_retry(const char *resp, long code)
 	return resp != NULL && code != 401 && code != 402 && code != 403 && code != 429;
 }
 
+/* The workspace chat: run the tools it asks for until it answers. Returns
+ * the last response; *msgs keeps the conversation. */
+static char *
+work_chat(struct desk_ctx *ctx, char **msgs, char *resp, long *code, int *ran_tools)
+{
+	int round;
+	for (round = 0; round < k_work_rounds; round++) {
+		int last = round == k_work_rounds - 1;
+		char *ran;
+		char *next;
+		char *body;
+		if (resp == NULL || *code < 200 || *code >= 300)
+			break;
+		if (desk_cut_off(resp) && strstr(resp, "\"tool_calls\"") != NULL)
+			ran = strdup("the tool call was cut off before it finished. Answer with what you have.");
+		else
+			ran = desk_run_calls(ctx, resp);
+		if (ran == NULL)
+			break;
+		*ran_tools = 1;
+		next = desk_with_search(*msgs, ran);
+		free(ran);
+		if (next == NULL)
+			break;
+		free(*msgs);
+		*msgs = next;
+		free(resp);
+		body = build_request(*msgs, ctx->cfg->model, last ? NULL : k_work_tools,
+			0, 0, desk_window(ctx->cfg));
+		resp = body != NULL ? call_upstream(ctx->cfg, body, code) : NULL;
+		free(body);
+	}
+	return resp;
+}
+
 static void
 handle_chat(int fd, const char *req, const char *settings, const char *session, const char *home)
 {
@@ -2027,6 +2081,7 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 	long code = 0;
 	const char *content;
 	int desk;
+	int work;
 	int deepseek;
 	int ran_tools = 0;
 	char *desk_user = NULL;
@@ -2091,14 +2146,18 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 		snprintf(manifest, sizeof manifest, "cc_tools.json");
 	}
 	/* "desk":true is the replicant. He does not get the tool catalog.
-	 * The workspace client does not send that flag. */
+	 * "workspace":true is the workspace window. Any other client gets no
+	 * tools that this program runs. */
 	desk = strstr(req, "\"desk\":true") != NULL
 		|| strstr(req, "\"desk\": true") != NULL;
 	deepseek = strstr(c.upstream, "deepseek") != NULL
 		|| strstr(c.model, "deepseek") != NULL;
+	work = !desk && strstr(req, "\"workspace\":true") != NULL;
 	tools[0] = '\0';
 	blurb[0] = '\0';
-	if (!desk)
+	if (work)
+		snprintf(tools, sizeof tools, "%s", k_work_tools);
+	else if (!desk)
 		load_tool_schemas(manifest, c.profile, settings, tools, sizeof tools, blurb, sizeof blurb);
 	if (desk) {
 		desk_user = last_user_content(req);
@@ -2116,6 +2175,8 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 		if (blurb[0] != '\0' && strlen(sysbuf) + strlen(blurb) + 16 < sizeof sysbuf)
 			snprintf(sysbuf + strlen(sysbuf), sizeof sysbuf - strlen(sysbuf),
 				" Tools: %s", blurb);
+		if (work && strlen(sysbuf) + strlen(k_work_prompt) < sizeof sysbuf)
+			strcat(sysbuf, k_work_prompt);
 		msgs = build_messages(messages, sysbuf);
 	}
 	free(messages);
@@ -2132,7 +2193,7 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 	resp = body != NULL ? call_upstream(&c, body, &code) : NULL;
 	content = (resp != NULL && code >= 200 && code < 300) ? reply_content(resp) : NULL;
 	if (desk) {
-		struct desk_ctx ctx = {home, settings, &c, 0, 0};
+		struct desk_ctx ctx = {home, settings, &c, NULL, 1, 0};
 		int round;
 		for (round = 0; round < 4; round++) {
 			char *ran;
@@ -2177,6 +2238,11 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 					break;
 			}
 		}
+	} else if (work && resp != NULL && code >= 200 && code < 300
+		&& strstr(resp, "\"tool_calls\"") != NULL) {
+		struct desk_ctx ctx = {home, settings, &c, "this chat", 1, 0};
+		resp = work_chat(&ctx, &msgs, resp, &code, &ran_tools);
+		content = (resp != NULL && code >= 200 && code < 300) ? reply_content(resp) : NULL;
 	} else if (content == NULL && worth_retry(resp, code)) {
 		char *body2 = build_request(msgs, c.model, NULL, 0, 0, window);
 		free(resp);

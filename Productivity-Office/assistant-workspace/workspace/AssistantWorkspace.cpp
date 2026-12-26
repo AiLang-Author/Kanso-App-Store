@@ -663,7 +663,7 @@ private:
 		Append(text.String());
 		Append("\n");
 		escaped = Escape(text.String());
-		body.SetTo("{\"method\":\"chat\",\"profile\":\"Desktop\",\"messages\":[{\"role\":\"user\",\"content\":\"");
+		body.SetTo("{\"method\":\"chat\",\"workspace\":true,\"profile\":\"Desktop\",\"messages\":[{\"role\":\"user\",\"content\":\"");
 		body.Append(escaped);
 		body.Append("\"}]}");
 		free(escaped);
