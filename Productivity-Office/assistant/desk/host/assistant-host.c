@@ -526,6 +526,43 @@ build_messages(const char *messages, const char *system)
 	return out;
 }
 
+/* Drop the oldest messages of a workspace chat until the rest is at most
+ * max bytes. The newest message always stays, and the first one kept is the
+ * user's. Works in place. */
+static void
+trim_messages(char *messages, size_t max)
+{
+	size_t len = strlen(messages);
+	const char *keep = NULL;
+	const char *start = NULL;
+	const char *p;
+	int depth = 0;
+	int in_string = 0;
+	if (messages[0] != '[' || len <= max)
+		return;
+	for (p = messages + 1; *p != '\0'; p++) {
+		if (in_string) {
+			if (*p == '\\' && p[1] != '\0')
+				p++;
+			else if (*p == '"')
+				in_string = 0;
+		} else if (*p == '"') {
+			in_string = 1;
+		} else if (*p == '{') {
+			if (depth++ == 0)
+				start = p;
+		} else if (*p == '}') {
+			if (--depth == 0 && strncmp(start, "{\"role\":\"user\"", 14) == 0) {
+				keep = start;
+				if (len - (size_t)(start - messages) + 1 <= max)
+					break;
+			}
+		}
+	}
+	if (keep != NULL && keep > messages + 1)
+		memmove(messages + 1, keep, strlen(keep) + 1);
+}
+
 /* deepseek-flash is a 128k window. A local SmolLM is much smaller.
  * max_tokens is a ceiling the server adds to the prompt, so a 32k
  * write on top of a long desk thread would be rejected. */
@@ -2177,6 +2214,9 @@ handle_chat(int fd, const char *req, const char *settings, const char *session, 
 				" Tools: %s", blurb);
 		if (work && strlen(sysbuf) + strlen(k_work_prompt) < sizeof sysbuf)
 			strcat(sysbuf, k_work_prompt);
+		/* Room for the tools, the system text and an answer. */
+		if (work)
+			trim_messages(messages, (size_t)(desk_window(&c) - 4096) * 3);
 		msgs = build_messages(messages, sysbuf);
 	}
 	free(messages);

@@ -1,6 +1,7 @@
 /* Full Assistant workspace. Kits window on the same per-user socket
  * as the mascot's door and the terminal. It does not open the model port.
  */
+#include "AssistantHistory.h"
 #include "AssistantSession.h"
 
 #include <Application.h>
@@ -99,33 +100,6 @@ read_small(const char* name, char* buf, size_t n)
 	return true;
 }
 
-static void
-unescape(const char* q, BString* out)
-{
-	out->SetTo("");
-	while (*q != '\0' && *q != '"') {
-		if (*q == '\\' && q[1] != '\0') {
-			if (q[1] == 'n')
-				*out << '\n';
-			else if (q[1] == 't')
-				*out << '\t';
-			else if (q[1] == 'r') {
-			} else if (q[1] == 'u') {
-				int i;
-				q += 2;
-				for (i = 0; i < 4 && *q != '\0'; i++)
-					q++;
-				continue;
-			} else {
-				*out << q[1];
-			}
-			q += 2;
-		} else {
-			*out << *q++;
-		}
-	}
-}
-
 static bool
 json_field(const char* buf, const char* key, BString* out)
 {
@@ -156,7 +130,7 @@ json_field(const char* buf, const char* key, BString* out)
 			p += n;
 			continue;
 		}
-		unescape(v + 1, out);
+		out->SetTo(json_unquote(v + 1).c_str());
 		return true;
 	}
 	return false;
@@ -610,7 +584,9 @@ private:
 	{
 		const char* reply = "";
 		const char* thought = "";
+		bool ok = false;
 		BString text;
+		message->FindBool("ok", &ok);
 		message->FindString("reply", &reply);
 		message->FindString("thought", &thought);
 		text.SetTo(reply != NULL ? reply : "");
@@ -619,6 +595,8 @@ private:
 			text.Truncate(text.Length() - 1);
 		if (text.Length() == 0)
 			text.SetTo("The service did not answer.");
+		else if (ok)
+			fHistory.Add(fAsked.String(), text.String());
 		if (fSpin < 0)
 			Append("Assistant: ");
 		else
@@ -645,6 +623,8 @@ private:
 		}
 		fTurns++;
 		SaveCurrent();
+		/* An error is in the transcript only. */
+		session_save_messages(fSessionId.String(), fHistory.Data().c_str());
 		FillSessionMenu();
 	}
 
@@ -652,7 +632,6 @@ private:
 	{
 		BString text(fInput->Text());
 		BString body;
-		char* escaped;
 		AskJob* job;
 		thread_id thread;
 		if (fBusy || text.Length() == 0)
@@ -662,11 +641,10 @@ private:
 		Append("You: ");
 		Append(text.String());
 		Append("\n");
-		escaped = Escape(text.String());
-		body.SetTo("{\"method\":\"chat\",\"workspace\":true,\"profile\":\"Desktop\",\"messages\":[{\"role\":\"user\",\"content\":\"");
-		body.Append(escaped);
-		body.Append("\"}]}");
-		free(escaped);
+		fAsked.SetTo(text);
+		body.SetTo("{\"method\":\"chat\",\"workspace\":true,\"profile\":\"Desktop\",\"messages\":");
+		body.Append(fHistory.Messages(text.String()).c_str());
+		body.Append("}");
 		fBusy = true;
 		fSent = system_time();
 		fWait.SetTo("");
@@ -758,6 +736,7 @@ private:
 		fSessionId.SetTo(id);
 		fTitle.SetTo("New session");
 		fTurns = 0;
+		fHistory.Clear();
 		session_write_current(id);
 	}
 
@@ -825,6 +804,7 @@ private:
 		fSessionId.SetTo(id);
 		fTitle.SetTo("New session");
 		fTurns = 0;
+		fHistory.Clear();
 		fTranscript->SetText("");
 		FitTranscript();
 		model[0] = '\0';
@@ -842,6 +822,7 @@ private:
 		char model[160];
 		int turns = 0;
 		char* text = NULL;
+		char* messages;
 		if (!session_id_ok(id))
 			return;
 		if (strcmp(fSessionId.String(), id) != 0)
@@ -854,6 +835,12 @@ private:
 		fTitle.SetTo(title[0] != '\0' ? title : "New session");
 		fTurns = turns;
 		fTranscript->SetText(text != NULL ? text : "");
+		messages = session_load_messages(id);
+		if (messages != NULL)
+			fHistory.SetData(messages);
+		else
+			fHistory.SetTranscript(text != NULL ? text : "");
+		free(messages);
 		free(text);
 		FitTranscript();
 		fTranscript->ScrollToOffset(fTranscript->TextLength());
@@ -861,36 +848,6 @@ private:
 		fprintf(stderr, "assistant-workspace: session %s (%d turns)\n", id, turns);
 		NotifySessions();
 		FillSessionMenu();
-	}
-
-	static char* Escape(const char* s)
-	{
-		size_t n = 0;
-		const char* p;
-		char* out;
-		char* w;
-		for (p = s; *p; p++)
-			n += (*p == '"' || *p == '\\' || *p == '\n' || *p == '\r') ? 2 : 1;
-		out = (char*)malloc(n + 1);
-		if (out == NULL)
-			return strdup("");
-		w = out;
-		for (p = s; *p; p++) {
-			if (*p == '"' || *p == '\\') {
-				*w++ = '\\';
-				*w++ = *p;
-			} else if (*p == '\n') {
-				*w++ = '\\';
-				*w++ = 'n';
-			} else if (*p == '\r') {
-				*w++ = '\\';
-				*w++ = 'r';
-			} else {
-				*w++ = *p;
-			}
-		}
-		*w = '\0';
-		return out;
 	}
 
 	BStringView* fPose;
@@ -903,6 +860,8 @@ private:
 	BString fSessionId;
 	BString fTitle;
 	BString fWait;
+	BString fAsked;
+	ChatHistory fHistory;
 	int fTurns;
 	bool fBusy;
 	bigtime_t fSent;

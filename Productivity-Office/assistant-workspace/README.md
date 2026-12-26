@@ -31,4 +31,8 @@ Nothing recorded.
 
 It is part of the system image.
 
+Each chat is a folder in `~/.config/kanso/assistant/sessions`. `transcript` is
+what the window shows. `messages` holds the answered turns, which go back to
+the model with each new message, up to about 192 KB. Failed turns are left out.
+
 The Assistant itself is in `../assistant`.

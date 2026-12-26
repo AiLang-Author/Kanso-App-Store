@@ -231,6 +231,34 @@ read_capped(const char* path, size_t cap)
 	return buf;
 }
 
+bool
+session_save_messages(const char* id, const char* data)
+{
+	char folder[720];
+	char meta[760];
+	char text[760];
+	char path[760];
+	if (!session_folder(id, folder, sizeof folder, meta, sizeof meta,
+		text, sizeof text))
+		return false;
+	if (snprintf(path, sizeof path, "%s/messages", folder) >= (int)sizeof path)
+		return false;
+	return write_bytes(path, data, strlen(data));
+}
+
+char*
+session_load_messages(const char* id)
+{
+	char root[512];
+	char path[760];
+	if (!session_id_ok(id) || !assistant_dir(root, sizeof root))
+		return NULL;
+	if (snprintf(path, sizeof path, "%s/sessions/%s/messages", root, id)
+		>= (int)sizeof path)
+		return NULL;
+	return read_capped(path, 1024 * 1024);
+}
+
 static void
 parse_meta(const char* text, char* title, size_t title_n,
 	char* model, size_t model_n, int* turns)

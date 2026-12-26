@@ -28,6 +28,9 @@ bool session_save(const char* id, const char* title, const char* model,
 	int turns, const char* transcript);
 bool session_load(const char* id, char* title, size_t title_n,
 	char* model, size_t model_n, int* turns, char** transcript);
+/* The answered turns, beside the transcript. NULL when there is no file. */
+bool session_save_messages(const char* id, const char* data);
+char* session_load_messages(const char* id);
 bool session_read_current(char* id, size_t n);
 bool session_write_current(const char* id);
 int session_list(SessionInfo* rows, int cap);
