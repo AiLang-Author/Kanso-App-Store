@@ -1,6 +1,6 @@
 date: 2026-12-27
 commit: the one that adds this file
-version: 0.2.0
+version: 0.2.0.1
 machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.5 and the build after it
 result: OK
 screenshot: docs/screenshot.png
@@ -14,3 +14,6 @@ Sound        Each of the five changes the sound of the track in a mixdown when
 Song         Saved, quit and opened again with Reverb: the mixdown is the same.
 
 Not tested   A guitar played live, MIDI learn, a real sound card.
+
+Wheel        Rolling the wheel up turns a knob up. Before 0.2.0.1 it was the
+             other way round.

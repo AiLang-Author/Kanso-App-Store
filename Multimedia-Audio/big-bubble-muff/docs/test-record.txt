@@ -1,6 +1,6 @@
 date: 2026-12-27
 commit: the one that adds this file
-version: 0.1.0
+version: 0.1.0.1
 machine: QEMU, Kanso OS V1 Beta R4.1, the MediaWerks build after 9.11.0.5
 result: OK
 screenshot: docs/screenshot.png
@@ -15,3 +15,6 @@ Sound        Changes the sound of the track in a mixdown: a pure tone gets the
 Song         Saved, quit and opened again: the mixdown sounds the same.
 
 Not tested   A guitar played live, a real sound card.
+
+Wheel        Rolling the wheel up turns a knob up. Before 0.1.0.1 it was the
+             other way round.

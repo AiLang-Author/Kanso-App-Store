@@ -1,6 +1,6 @@
 date: 2026-12-27
 commit: the one that adds this file
-version: 1.0.1
+version: 1.0.1.1
 machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.4 before release
 result: OK
 screenshot: docs/screenshot.png
@@ -14,3 +14,6 @@ Song         Saved, quit and opened again: the plug-in is in its place before
              a second one, and Input is where it was.
 
 Not tested   A .nam capture, a guitar, the pedals and the cabinet page, Kasen.
+
+Wheel        Rolling the wheel up turns a knob up. Before 1.0.1.1 it was the
+             other way round.

@@ -405,7 +405,8 @@ HaikuCairoPlugView::pointerWheel(int x, int y, float deltaY)
 {
 	if (deltaY == 0)
 		return;
-	onMouseWheel(x, y, deltaY > 0 ? 1 : -1, pointerMods());
+	// The system counts down as more, the editors up.
+	onMouseWheel(x, y, deltaY > 0 ? -1 : 1, pointerMods());
 }
 
 bool
