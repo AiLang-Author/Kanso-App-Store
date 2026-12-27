@@ -107,6 +107,18 @@ bool QHaikuIntegration::isOpenGLEnabled()
 
 }
 
+// Set one "NAME=value" entry. setenv() keeps its own copy.
+static void putEnvironment(const QString& entry)
+{
+	const QByteArray bytes = entry.toUtf8();
+	const char* text = bytes.constData();
+	int equals = 0;
+	while (text[equals] != '\0' && text[equals] != '=')
+		equals++;
+	if (equals > 0 && text[equals] == '=')
+		setenv(QByteArray(text, equals).constData(), text + equals + 1, 1);
+}
+
 QHaikuIntegration *QHaikuIntegration::createHaikuIntegration(const QStringList& parameters, int &argc, char **argv)
 {
 	SimpleCrypt crypt(Q_UINT64_C(0x3de48151623423de));
@@ -139,7 +151,8 @@ QHaikuIntegration *QHaikuIntegration::createHaikuIntegration(const QStringList& 
 	QProcess proc;
 	QStringList envList = QProcess::systemEnvironment();
 
-	if ( envList.filter("HOME=").size() == 0 ) {
+	const bool environmentMissing = envList.filter("HOME=").size() == 0;
+	if (environmentMissing) {
 		proc.start("/bin/sh", QStringList() << "-c" << "source /boot/system/boot/SetupEnvironment; env ");
 		proc.waitForFinished();
 		QString resultSystemEnv(proc.readAllStandardOutput());
@@ -205,10 +218,13 @@ QHaikuIntegration *QHaikuIntegration::createHaikuIntegration(const QStringList& 
 			}
 		}
 
-		// Rebuild environment arrays
-		clearenv();
-		for ( const auto& envValue : envList )
-			putenv(envValue.toUtf8().data());
+		// Kanso: only when the environment was completed above. putEnvironment()
+		// copies: putenv() kept pointers into temporary strings, so getenv()
+		// and every child process saw freed memory.
+		if (environmentMissing) {
+			for ( const auto& envValue : envList )
+				putEnvironment(envValue);
+		}
 	}
 
 	// Enable software rendering for QML
@@ -230,7 +246,7 @@ QHaikuIntegration *QHaikuIntegration::createHaikuIntegration(const QStringList& 
 				http_proxy += username + ":" + password + "@";
 			http_proxy += settings.value("http_proxy_address", QString("")).toString() + ":";
 			http_proxy += QString::number(settings.value("http_proxy_port", 8080).toInt()) + "/";
-			putenv(http_proxy.toUtf8().data());
+			putEnvironment(http_proxy);
 		}
 		if (settings.value("https_proxy_enable", false).toBool()) {
 			QString username = settings.value("https_proxy_username", QString("")).toString();
@@ -242,7 +258,7 @@ QHaikuIntegration *QHaikuIntegration::createHaikuIntegration(const QStringList& 
 				https_proxy += username + ":" + password + "@";
 			https_proxy += settings.value("https_proxy_address", QString("")).toString() + ":";
 			https_proxy += QString::number(settings.value("https_proxy_port", 8080).toInt()) + "/";
-			putenv(https_proxy.toUtf8().data());
+			putEnvironment(https_proxy);
 		}
 		if (settings.value("ftp_proxy_enable", false).toBool()) {
 			QString username = settings.value("ftp_proxy_username", QString("")).toString();
@@ -254,12 +270,12 @@ QHaikuIntegration *QHaikuIntegration::createHaikuIntegration(const QStringList& 
 				ftp_proxy += username + ":" + password + "@";
 			ftp_proxy += settings.value("ftp_proxy_address", QString("")).toString() + ":";
 			ftp_proxy += QString::number(settings.value("ftp_proxy_port", 8080).toInt()) + "/";
-			putenv(ftp_proxy.toUtf8().data());
+			putEnvironment(ftp_proxy);
 		}
 		QString no_proxy = settings.value("no_proxy_list", QString("")).toString();
 		if (!no_proxy.isEmpty()) {
 			no_proxy = "no_proxy=\"" + no_proxy + "\"";
-			putenv(no_proxy.toUtf8().data());
+			putEnvironment(no_proxy);
 		}
 	}
 	settings.endGroup();

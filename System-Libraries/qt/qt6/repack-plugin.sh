@@ -3,7 +3,7 @@
 # libqhaiku.so. Qt itself is not touched.
 #
 #   QT_KPAC=/path/to/qt6-base-6.10.3-x86_64.kpac \
-#   OUT=/path/to/qt6-base-6.10.3.1-x86_64.kpac ./repack-plugin.sh
+#   OUT=/path/to/qt6-base-6.10.3.2-x86_64.kpac ./repack-plugin.sh
 #
 # Needs a Kanso OS checkout with its build folder (KANSO_OS_DIR), the
 # buildroot host tools (KANSO_BR) and the Qt headers and moc that
@@ -11,7 +11,7 @@
 # SDK compiler and linked against the libraries in the package.
 set -eu
 
-VERSION=6.10.3.1
+VERSION=6.10.3.2
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 STORE=$(CDPATH= cd -- "$ROOT/../../.." && pwd)
 QT_KPAC=${QT_KPAC:?set QT_KPAC to the published qt6-base package}
