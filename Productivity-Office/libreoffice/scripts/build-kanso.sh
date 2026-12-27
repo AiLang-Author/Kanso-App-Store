@@ -63,6 +63,7 @@ cd "$SRC"
 	--disable-dependency-tracking \
 	--disable-cups \
 	--disable-dbus \
+	--disable-dconf \
 	--disable-gio \
 	--disable-gstreamer-1-0 \
 	--disable-nss \
