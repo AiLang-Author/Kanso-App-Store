@@ -1,0 +1,16 @@
+date: 2026-12-27
+commit: the one that adds this file
+version: 1.0.1
+machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.4 before release
+result: OK
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from the FX panel of a track. Closed and
+             opened again. Undo while it is open closes it, redo brings the
+             plug-in back.
+Sound        Input and Clean turned by mouse. The track plays through it,
+             and both meters in the window move while the song plays.
+Song         Saved, quit and opened again: the plug-in is in its place before
+             a second one, and Input is where it was.
+
+Not tested   A .nam capture, a guitar, the pedals and the cabinet page, Kasen.

@@ -1,110 +1,48 @@
 #!/bin/bash
-# Stage the Haiku NAMp bundle and write an unsigned .kpac.
+# Pack the plug-in that build.sh made into an unsigned .kpac.
 # Signing is a separate kpac sign, and this script does not publish.
+#
+# usage: KPAC=<kpac tool> ./pack-kpac.sh
 STORE_CATEGORY=Multimedia-Audio
 set -euo pipefail
 STORE=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-OS=${KANSO_OS_DIR:?set KANSO_OS_DIR to a Kanso OS checkout}
-BR=${KANSO_BR_OUT:-$HOME/kanso-br}
 TMP=${TMPDIR:-/tmp}
+BUILD=${NAMP_OUT:-${KANSO_SOURCES_DIR:-$STORE/sources}/namp-build}
+BUNDLE=$BUILD/plugin/VST3/Release/NAMp-rations.vst3
+SO=$BUNDLE/Contents/x86_64-haiku/NAMp-rations.so
+STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
+STAGE=${NAMP_STAGE:-$TMP/namp-kpac-stage}
+VERSION=1.0.1
+OUT=${NAMP_KPAC_OUT:-$BUILD/namp-$VERSION-x86_64.kpac}
+KPAC=${KPAC:-/usr/local/bin/kpac}
+META=$STAGE.kpacmeta
 
-ROOT="${NAMP_BUILD:-$OS/build/ports/namp-host}"
-BUNDLE="$ROOT/VST3/Release/NAMp-rations.vst3"
-SO="$BUNDLE/Contents/x86_64-haiku/NAMp-rations.so"
-STAGE="${NAMP_STAGE:-$TMP/namp-kpac-stage}"
-OUT="${NAMP_KPAC_OUT:-$OS/build/kpac/namp-1.0.0-x86_64.kpac}"
-KPAC="${KPAC:-/usr/local/bin/kpac}"
-PATCHELF="${PATCHELF:-$(command -v patchelf || true)}"
-if [[ -z "$PATCHELF" && -x $BR/host/bin/patchelf ]]; then
-	PATCHELF=$BR/host/bin/patchelf
-fi
-META="$STAGE.kpacmeta"
-PRIV="$STAGE/usr/lib/kanso/namp"
-
-if [[ ! -f "$SO" ]]; then
-	echo "missing $SO" >&2
-	exit 1
-fi
-if [[ -z "$PATCHELF" || ! -x "$PATCHELF" ]]; then
-	echo "patchelf not found" >&2
-	exit 1
-fi
+[ -f "$SO" ] || { echo "missing $SO, run build.sh" >&2; exit 1; }
 
 rm -rf "$STAGE"
-mkdir -p "$STAGE/usr/lib/kanso/add-ons/media/VST3" "$PRIV"
-cp -a "$BUNDLE" "$STAGE/usr/lib/kanso/add-ons/media/VST3/NAMp-rations.vst3"
-INSTALLED_SO="$STAGE/usr/lib/kanso/add-ons/media/VST3/NAMp-rations.vst3/Contents/x86_64-haiku/NAMp-rations.so"
-chmod 755 "$INSTALLED_SO"
+VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
+mkdir -p "$VST3" "$STAGE/usr/share/licenses/namp"
+cp -a "$BUNDLE" "$VST3/"
+"$STRIP" --strip-unneeded "$VST3/NAMp-rations.vst3/Contents/x86_64-haiku/NAMp-rations.so"
+chmod 755 "$VST3/NAMp-rations.vst3/Contents/x86_64-haiku/NAMp-rations.so"
+LICENSES=$STAGE/usr/share/licenses/namp
+cp "$STORE/Multimedia-Audio/namp/LICENSE" "${KANSO_SOURCES_DIR:-$STORE/sources}/NAMp-rations/NOTICE" "$LICENSES/"
+cp "$BUILD/src/cairo/COPYING-MPL-1.1" "$LICENSES/cairo-MPL-1.1"
+cp "$BUILD/src/pixman/COPYING" "$LICENSES/pixman"
 
-skip() {
-	case "$1" in
-		libc.so.6|libm.so.6|libmvec.so.1|libdl.so.2|libpthread.so.0|librt.so.1|libbe.so|libkanso.so)
-			return 0 ;;
-		ld-linux-*)
-			return 0 ;;
-	esac
-	return 1
-}
-
-find_soname() {
-	# ldconfig lists x32 before x86-64. The first match is the wrong ABI.
-	ldconfig -p | awk -v s="$1" '$1 == s && $0 ~ /x86-64/ { print $NF; exit }'
-}
-
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-queue="$work/q"
-seen="$work/seen"
-touch "$queue" "$seen"
-echo "$INSTALLED_SO" >> "$queue"
-
-while [[ -s "$queue" ]]; do
-	bin=$(head -n 1 "$queue")
-	tail -n +2 "$queue" > "$queue.next"
-	mv "$queue.next" "$queue"
-	readelf -d "$bin" | awk '/NEEDED/ { gsub(/[\[\]]/, "", $5); print $5 }' > "$work/need"
-	while IFS= read -r soname; do
-		[[ -z "$soname" ]] && continue
-		if grep -qxF "$soname" "$seen"; then
-			continue
-		fi
-		echo "$soname" >> "$seen"
-		if skip "$soname"; then
-			continue
-		fi
-		src=$(find_soname "$soname")
-		if [[ -z "$src" || ! -e "$src" ]]; then
-			echo "cannot find $soname" >&2
-			exit 1
-		fi
-		real=$(readlink -f "$src")
-		cp -a "$real" "$PRIV/$soname"
-		chmod 755 "$PRIV/$soname"
-		class=$(readelf -h "$PRIV/$soname" | awk '/Class:/ { print $2; exit }')
-		if [[ "$class" != ELF64 ]]; then
-			echo "$soname from $real is $class, want ELF64" >&2
-			exit 1
-		fi
-		"$PATCHELF" --set-rpath '$ORIGIN' "$PRIV/$soname"
-		echo "$PRIV/$soname" >> "$queue"
-	done < "$work/need"
-done
-
-"$PATCHELF" --set-rpath '$ORIGIN/../../../../../../namp' "$INSTALLED_SO"
-
-cat > "$META" <<'EOF'
+cat > "$META" <<EOF
 name namp
-version 1.0.0
+version $VERSION
 architecture x86_64
-summary Neural amp pedalboard for Kasen
-provides namp = 1.0.0
+summary Guitar amp and pedalboard plug-in for MediaWerks and Kasen
+provides namp = $VERSION
 requires kanso_base >= 2026.4
 net no
 EOF
 
 DEPS=${KANSO_DEPS:-$STORE/App-Store-Scripts-Tools-Packager/kpac-deps.sh}
 "$DEPS" --stage "$STAGE" --append "$META" --origin "$STORE/Multimedia-Audio/namp" \
-	--private-dir usr/lib/kanso/namp --private-dir usr/lib/kanso/add-ons
+	--private-dir usr/lib/kanso/add-ons
 
 "$KPAC" create --stage "$STAGE" --meta "$META" --output "$OUT"
 "$KPAC" info "$OUT"
