@@ -1,8 +1,9 @@
 #!/bin/sh
-# Stage LibreOffice 24.8.7.2.3 and write an unsigned .kpac.
+# Stage LibreOffice 24.8.7.2.4 and write an unsigned .kpac.
 # Does not sign and does not publish.
 #
-#   LO_TREE=/path/to/instdir QT_TREE=/path/to/qt6 BGLSTUB=/path/to/libbglstub.so ./pack-kpac.sh
+#   LO_TREE=/path/to/instdir QT_TREE=/path/to/qt6 BGLSTUB=/path/to/libbglstub.so \
+#     CUPSLIB=/path/to/libcups.so.2 KANSO_SRC=/path/to/kanso ./pack-kpac.sh
 #
 # LO_TREE is the install tree (program/, share/, and extra/ for libraries
 # the base image does not have). QT_TREE is the qt6-base library package,
@@ -12,6 +13,10 @@
 # extra/, because qt6-base does not promise to keep its own copies.
 # BGLSTUB is libbglstub.so, which the launcher preloads: the Qt haiku
 # plug-in uses BGLView functions no system library has.
+# CUPSLIB is libcups.so.2 from Kanso's own image build. It is in the package
+# because Kanso up to R4.1 has none, and LibreOffice does not start without
+# it. There it finds no printers; later images print.
+# KANSO_SRC is a Kanso OS checkout; the launcher uses its Locale Kit headers.
 # The HaikuPorts recipe in this directory is not the build that produced
 # the store package.
 STORE_CATEGORY=Productivity-Office
@@ -23,10 +28,13 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 LO_TREE=${LO_TREE:?set LO_TREE to the LibreOffice instdir}
 QT_TREE=${QT_TREE:?set QT_TREE to the unpacked qt6-base folder}
 BGLSTUB=${BGLSTUB:?set BGLSTUB to libbglstub.so}
+CUPSLIB=${CUPSLIB:?set CUPSLIB to libcups.so.2 from the Kanso image build}
 STAGE=${STAGE:-$KPAC_OUT/work/libreoffice-stage}
-OUT=${OUT:-$KPAC_OUT/libreoffice-24.8.7.2.3-x86_64.kpac}
+OUT=${OUT:-$KPAC_OUT/libreoffice-24.8.7.2.4-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
-CC=${CC:-gcc}
+KANSO_SRC=${KANSO_SRC:?set KANSO_SRC to a Kanso OS checkout}
+KANSO_BR=${KANSO_BR:-$HOME/kanso-br}
+CXX=${CXX:-$KANSO_BR/host/bin/x86_64-buildroot-linux-gnu-g++}
 
 [ -x "$LO_TREE/program/soffice.bin" ] || {
 	echo "pack-kpac: missing $LO_TREE/program/soffice.bin" >&2
@@ -48,7 +56,13 @@ L=$STAGE/usr/lib/kanso/libreoffice
 rm -rf "$L/qt6"
 rm -f "$L"/extra/libQt6*
 cp "$BGLSTUB" "$L/extra/libbglstub.so"
-chmod 755 "$L/extra/libbglstub.so"
+cp -L "$CUPSLIB" "$L/extra/libcups.so.2"
+chmod 755 "$L/extra/libbglstub.so" "$L/extra/libcups.so.2"
+readelf -d "$L/program/libvcllo.so" | grep -q 'libcups' \
+	&& [ -f "$L/share/psprint/driver/SGENPRT.PS" ] || {
+	echo "pack-kpac: this LO_TREE cannot print; use --enable-cups" >&2
+	exit 1
+}
 # LibreOffice's own needs that the base image and LO_TREE lack.
 for so in libicuuc.so.74 libicui18n.so.74 libicudata.so.74 libX11.so.6 \
 	libxcb.so.1 libXau.so.6 libXdmcp.so.6 libbsd.so.0 libmd.so.0; do
@@ -72,8 +86,11 @@ python3 "$STORE/App-Store-Scripts-Tools-Packager/kpac-self-contained.py" "$STAGE
 # Drop setuid and the sticky bit. kpac create rejects both.
 find "$STAGE" -perm /7000 -exec chmod a-s,a-t {} +
 
-"$CC" -O2 -s -march=x86-64 -mtune=generic \
-	-o "$STAGE/usr/bin/LibreOffice" "$ROOT/launcher.c"
+"$CXX" -std=c++17 -Wall -Wno-multichar -O2 -s -march=x86-64 -mtune=generic \
+	-I"$KANSO_SRC/src/kanso/libs/include/flat" -I"$KANSO_SRC/src/kanso/libs/include" \
+	-o "$STAGE/usr/bin/LibreOffice" "$ROOT/launcher.cpp" \
+	-Wl,--as-needed "$KANSO_BR/target/usr/lib/libbe.so" \
+	-Wl,-rpath-link,"$KANSO_BR/target/usr/lib"
 chmod 755 "$STAGE/usr/bin/LibreOffice"
 ln -s ../../../bin/LibreOffice "$STAGE/usr/share/kanso/apps/LibreOffice"
 
@@ -81,14 +98,14 @@ meta=$(mktemp)
 trap 'rm -f "$meta"' EXIT
 cat > "$meta" << 'EOF'
 name libreoffice
-version 24.8.7.2.3
+version 24.8.7.2.4
 architecture x86_64
 summary Office suite with Writer, Calc, Impress, Draw, Math, and Base
 kind app
 net no
-provides libreoffice = 24.8.7.2.3
+provides libreoffice = 24.8.7.2.4
 requires kanso_base >= 2026.4
-requires qt6-base >= 6.10.3.1
+requires qt6-base >= 6.10.3.2
 applet	Productivity	LibreOffice	/usr/bin/LibreOffice
 EOF
 

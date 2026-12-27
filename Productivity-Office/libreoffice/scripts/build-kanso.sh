@@ -61,7 +61,7 @@ cd "$SRC"
 	--enable-release-build \
 	--disable-ccache \
 	--disable-dependency-tracking \
-	--disable-cups \
+	--enable-cups \
 	--disable-dbus \
 	--disable-dconf \
 	--disable-gio \

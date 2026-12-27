@@ -1,12 +1,13 @@
 --- a/configure.ac
 +++ b/configure.ac
-@@ -5613,6 +5613,10 @@
+@@ -5613,6 +5613,11 @@
          AC_DEFINE(USING_X11)
      else
          disable_x11_tests
 +        # Kanso has no X server. --enable-qt6 still builds the Qt VCL plugin.
 +        if test "$enable_qt6" = yes; then
 +            test_qt6=yes
++            test_cups=yes
 +        fi
          if test "$DISABLE_DYNLOADING" = TRUE; then
              test_qt5=yes
@@ -264,3 +265,98 @@
  
      if(!bIgnoreMigration && m_pImpl->m_sConnectURL == "sdbc:embedded:hsqldb")
      {
+--- a/vcl/Module_vcl.mk
++++ b/vcl/Module_vcl.mk
+@@ -69,14 +69,20 @@
+     AllLangMoTarget_vcl \
+ ))
+ 
+-ifeq ($(USING_X11),TRUE)
++# CUPS needs the generic PPD: without SGENPRT.PS there are no printers at all.
++ifneq (,$(filter TRUE,$(USING_X11) $(ENABLE_CUPS)))
+ $(eval $(call gb_Module_add_targets,vcl,\
+-    $(if $(ENABLE_GEN),Library_vclplug_gen) \
+     Package_fontunxppds \
+     Package_fontunxpsprint \
+ ))
+ endif
+ 
++ifeq ($(USING_X11),TRUE)
++$(eval $(call gb_Module_add_targets,vcl,\
++    $(if $(ENABLE_GEN),Library_vclplug_gen) \
++))
++endif
++
+ ifneq ($(ENABLE_GTK3),)
+ $(eval $(call gb_Module_add_targets,vcl,\
+     Library_vclplug_gtk3 \
+--- a/vcl/Library_vcl.mk
++++ b/vcl/Library_vcl.mk
+@@ -578,7 +578,6 @@
+ $(eval $(call gb_Library_add_exception_objects,vcl,\
+     vcl/unx/generic/desktopdetect/desktopdetector \
+     vcl/unx/generic/window/sessioninhibitor \
+-    vcl/unx/generic/printer/cpdmgr \
+ ))
+ 
+ $(eval $(call gb_Library_use_externals,vcl,\
+@@ -629,6 +628,7 @@
+ $(eval $(call gb_Library_add_exception_objects,vcl,\
+     $(if $(USE_HEADLESS_CODE), \
+         $(if $(ENABLE_CUPS), \
++            vcl/unx/generic/printer/cpdmgr \
+             vcl/unx/generic/printer/cupsmgr \
+             vcl/unx/generic/printer/printerinfomanager \
+         , \
+--- a/Repository.mk
++++ b/Repository.mk
+@@ -978,7 +978,7 @@
+ 	$(call gb_Helper_optional,DESKTOP,\
+ 		$(if $(filter-out WNT,$(OS)),$(if $(ENABLE_MACOSX_SANDBOX),,shell_senddoc))) \
+ 	$(call gb_Helper_optional,DESKTOP,$(if $(filter-out EMSCRIPTEN MACOSX WNT,$(OS)),svx_gengal)) \
+-	$(if $(USING_X11),vcl_fontunxppds) \
++	$(if $(USING_X11)$(ENABLE_CUPS),vcl_fontunxppds) \
+ 	$(if $(filter $(OS),MACOSX),vcl_osxres) \
+ 	xmloff_dtd \
+ 	xmlscript_dtd \
+--- a/vcl/unx/generic/printer/cupsmgr.cxx
++++ b/vcl/unx/generic/printer/cupsmgr.cxx
+@@ -493,9 +493,8 @@
+                         // remember the default context for later use
+                         PPDContext& rContext = m_aDefaultContexts[ aPrinter ];
+                         rContext.setParser( pNewParser );
+-                        // set system default paper; printer CUPS PPD options
+-                        // may overwrite it
+-                        setDefaultPaper( rContext );
++                        // Keep the paper the CUPS queue names: it is what the
++                        // printer says it holds.
+                         for( int i = 0; i < pPPD->num_groups; i++ )
+                             updatePrinterContextInfo( pPPD->groups + i, rContext );
+ 
+--- a/i18nutil/source/utility/paper.cxx
++++ b/i18nutil/source/utility/paper.cxx
+@@ -308,6 +308,24 @@
+ // _NL_PAPER_WIDTH / HEIGHT not available with android unified headers
+ #if defined(LC_PAPER) && defined(_GNU_SOURCE) && !defined(ANDROID)
+         // try LC_PAPER
++        // Kanso ships few locales, so newlocale() fails for most names. The
++        // country in the name is enough.
++        const char* pLocale = getenv("LC_ALL");
++        if (!pLocale || !*pLocale)
++            pLocale = getenv("LC_PAPER");
++        if (!pLocale || !*pLocale)
++            pLocale = getenv("LANG");
++        const std::string_view aName(pLocale ? pLocale : "");
++        const size_t nCountry = aName.find('_');
++        if (nCountry != std::string_view::npos && aName.size() >= nCountry + 3)
++        {
++            css::lang::Locale aNamed;
++            aNamed.Country = OUString::fromUtf8(aName.substr(nCountry + 1, 2));
++            aInstance = PaperInfo::getDefaultPaperForLocale(aNamed);
++            bInitialized = true;
++            return aInstance;
++        }
++
+         locale_t loc = newlocale(LC_PAPER_MASK, "", static_cast<locale_t>(0));
+         if (loc != static_cast<locale_t>(0))
+         {

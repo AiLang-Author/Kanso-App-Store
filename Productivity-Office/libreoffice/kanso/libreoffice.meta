@@ -1,9 +1,9 @@
 name libreoffice
-version 24.8.7.2.3
+version 24.8.7.2.4
 architecture x86_64
 summary Office suite with Writer, Calc, Impress, Draw, Math, and Base
-provides libreoffice = 24.8.7.2.3
+provides libreoffice = 24.8.7.2.4
 requires kanso_base >= 2026.4
-requires qt6-base >= 6.10.3.1
+requires qt6-base >= 6.10.3.2
 kind app
 applet	Productivity	LibreOffice	/usr/bin/LibreOffice

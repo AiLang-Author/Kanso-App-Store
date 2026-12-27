@@ -13,7 +13,11 @@
  * documents). Upstream's oosplash does that; without it the first start ends
  * with no window.
  *
- * Build: cc -O2 -o LibreOffice launcher.c
+ * Kanso sets no locale variables, and without one LibreOffice makes every page
+ * A4. The launcher passes the region from the Locale preferences, for the
+ * paper size only.
+ *
+ * Build: c++ -O2 -o LibreOffice launcher.cpp -lbe, with the Kanso headers
  */
 #include <errno.h>
 #include <signal.h>
@@ -22,6 +26,9 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include <FormattingConventions.h>
+#include <Locale.h>
 
 #define PKG "/usr/lib/kanso/libreoffice"
 #define QT "/usr/lib/kanso/lib/qt6-base"
@@ -77,9 +84,32 @@ run(char** argv)
 	return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 }
 
+static void
+set_paper_region()
+{
+	const char* const names[] = {"LC_ALL", "LC_PAPER", "LANG"};
+	for (const char* name : names) {
+		const char* value = getenv(name);
+		if (value != NULL && *value != '\0')
+			return;
+	}
+	BFormattingConventions conventions;
+	if (BLocale::Default()->GetFormattingConventions(&conventions) != B_OK)
+		return;
+	const char* country = conventions.CountryCode();
+	if (country == NULL || strlen(country) != 2)
+		return;
+	// LibreOffice reads only the country from this name.
+	char value[16];
+	snprintf(value, sizeof(value), "en_%s.UTF-8", country);
+	setenv("LC_PAPER", value, 1);
+}
+
+
 int
 main(int argc, char** argv)
 {
+	set_paper_region();
 	setenv("LD_PRELOAD", PKG "/extra/libbglstub.so", 1);
 	setenv("QT_PLUGIN_PATH", QT "/plugins", 1);
 	setenv("QT_QPA_PLATFORM", "haiku", 1);
