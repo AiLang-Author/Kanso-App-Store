@@ -1,22 +1,27 @@
 date: 2026-12-26
-commit: 6ab0eb036cd14307afe37f222f283aad954c633b
-version: 24.8.7.2.2
+commit: fb2d1d56f4ca4c21271a05efca390f1c749fb42d
+version: 24.8.7.2.3
 machine: QEMU x86_64
 result: OK
 screenshot: docs/screenshot.png
 
 Tested in Kanso OS V1 Beta R4.1 through the installer helper, with a test
-signing key and a re-signed copy of the store's qt6-base 6.10.3.
+signing key, together with qt6-base 6.10.3.1.
 
 Installed    Alone it is refused and names qt6-base. With qt6-base: a clean
-             install and an update from the store's 24.8.7.2. Removing it
-             also removes qt6-base when nothing else uses it.
-Started      First start with no profile, later starts, and from the Start
-             menu. Exit from the File menu and SIGTERM both end it cleanly.
-Writer       Typed, saved as .odt, exited, opened the file again.
-Calc         Numbers and a formula (12 * 30 = 360), saved as .ods.
-Others       Impress, Draw, Math and Base opened.
-Converted    .odt to .docx and .pdf, .ods to .xlsx and .pdf; .docx and .xlsx
+             install and an update from 24.8.7.2.2. Removing it also removes
+             qt6-base when nothing else uses it.
+Started      First start with no profile, and later starts.
+Quit         Alt+Q and a scripting quit. Unsaved document: Cancel keeps it
+             open and answers no, Don't Save quits and answers yes. Clean
+             documents and the start window quit at once.
+Base         New Firebird database, table, two rows, saved, reopened with
+             the rows. An HSQLDB database converted and showed its rows.
+Converted    .txt to .odt, .docx and .pdf; .csv to .xlsx; .docx and .xlsx
              read back with the same content.
 
-Not tested   The App Store window. Printing. A real PC. Large documents.
+From 24.8.7.2.2, not repeated: typing and saving in Writer and Calc, opening
+Draw and Math, the Start menu, File > Exit.
+
+Not tested   The App Store window. Printing. Shutting down Kanso with an
+             unsaved document. A real PC. Large documents.
