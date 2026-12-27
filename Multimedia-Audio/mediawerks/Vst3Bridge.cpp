@@ -493,6 +493,25 @@ vst3_attach_view(Vst3Plug* plug, void* parent)
 	return 1;
 }
 
+static int
+resize_view(Steinberg::IPlugView* view, int* width, int* height)
+{
+	if (view == NULL || view->canResize() != Steinberg::kResultTrue)
+		return 0;
+	Steinberg::ViewRect rect(0, 0, *width, *height);
+	view->checkSizeConstraint(&rect);
+	if (view->onSize(&rect) != Steinberg::kResultTrue)
+		return 0;
+	return view_size(view, width, height) ? 1 : 0;
+}
+
+int
+vst3_resize_view(Vst3Plug* plug, int* width, int* height)
+{
+	return plug != NULL && plug->pi != NULL && plug->attached
+		? resize_view(plug->pi->view(), width, height) : 0;
+}
+
 int
 vst3_attach(Vst3Plug* plug, unsigned long window)
 {
@@ -605,6 +624,13 @@ vst3_live_attach_view(const std::shared_ptr<ARDOUR::Plugin>& plugin, void* paren
 	Vst3Live* live = new Vst3Live();
 	live->plugin = vst;
 	return live;
+}
+
+int
+vst3_live_resize_view(Vst3Live* live, int* width, int* height)
+{
+	return live != NULL && live->plugin
+		? resize_view(live->plugin->view(), width, height) : 0;
 }
 
 void

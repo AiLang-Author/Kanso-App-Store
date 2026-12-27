@@ -79,6 +79,11 @@ Vst3Live*	vst3_live_attach_view(const std::shared_ptr<ARDOUR::Plugin>& plugin,
 				void* view);
 // What the processor reports, such as meters, for the view to show.
 void		vst3_live_refresh(Vst3Live* live);
+
+// Ask an attached view to take the size, or the nearest one it can have, which
+// comes back. 0 when the view has only one size.
+int			vst3_resize_view(Vst3Plug* plug, int* width, int* height);
+int			vst3_live_resize_view(Vst3Live* live, int* width, int* height);
 // Ardour's plugin list does not see the VST3 folders.
 // This builds a PluginInfo load() can use from the module we already scanned.
 // NULL when the path is not an ELF module or the uid is not 32 characters.

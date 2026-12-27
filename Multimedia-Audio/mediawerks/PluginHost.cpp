@@ -12,7 +12,10 @@
 #include <Directory.h>
 #include <Entry.h>
 #include <MessageFilter.h>
+#include <MessageRunner.h>
+#include <Messenger.h>
 #include <Path.h>
+#include <Screen.h>
 #include <View.h>
 #include <Window.h>
 #include <image.h>
@@ -33,6 +36,7 @@
 
 #include "ardour/ladspa.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <cmath>
@@ -910,18 +914,73 @@ public:
 		:
 		BWindow(frame, title, B_TITLED_WINDOW,
 			B_NOT_RESIZABLE | B_NOT_ZOOMABLE | B_ASYNCHRONOUS_CONTROLS),
-		fClosing(false)
+		fClosing(false),
+		fPlug(NULL),
+		fLive(NULL),
+		fSnap(NULL)
 	{
 		fHolder = new BView(Bounds(), "plug-in", B_FOLLOW_ALL, B_WILL_DRAW);
 		fHolder->SetViewColor(24, 24, 28);
 		AddChild(fHolder);
 	}
 
+	~PlugWindow() override { delete fSnap; }
+
 	// A knob that is turned changes the engine from here.
 	void DispatchMessage(BMessage* message, BHandler* target) override
 	{
 		engine_thread_ready();
 		BWindow::DispatchMessage(message, target);
+	}
+
+	// Once the view is in, before the window shows. A view that can change its
+	// size is made to fit the screen, and then the window can be resized.
+	void Fit(Vst3Plug* plug, Vst3Live* live)
+	{
+		fPlug = plug;
+		fLive = live;
+		int width = Bounds().IntegerWidth() + 1;
+		int height = Bounds().IntegerHeight() + 1;
+		BRect screen = BScreen(this).Frame();
+		// Room for the tab above and the Deskbar below.
+		const int above = 28;
+		const int below = 34;
+		int room = screen.IntegerHeight() + 1 - above - below;
+		int fitted = std::min(height, room);
+		if (Resize(&width, &fitted)) {
+			SetFlags(Flags() & ~B_NOT_RESIZABLE);
+			ResizeTo(width - 1, fitted - 1);
+			height = fitted;
+		}
+		MoveOnScreen();
+		float top = std::max(screen.top + above,
+			screen.bottom - below - height);
+		if (Frame().top > top)
+			MoveTo(Frame().left, top);
+	}
+
+	void FrameResized(float width, float height) override
+	{
+		int w = (int)width + 1;
+		int h = (int)height + 1;
+		if (!Resize(&w, &h) || (w == (int)width + 1 && h == (int)height + 1))
+			return;
+		// The view keeps its shape. The window follows when the drag is over.
+		delete fSnap;
+		BMessage snap(kMsgSnap);
+		fSnap = new BMessageRunner(BMessenger(this), &snap, 250000, 1);
+	}
+
+	void MessageReceived(BMessage* message) override
+	{
+		if (message->what != kMsgSnap) {
+			BWindow::MessageReceived(message);
+			return;
+		}
+		int w = Bounds().IntegerWidth() + 1;
+		int h = Bounds().IntegerHeight() + 1;
+		if (Resize(&w, &h))
+			ResizeTo(w - 1, h - 1);
 	}
 
 	// plugin_editors_pump() takes the view out and then the window.
@@ -935,8 +994,21 @@ public:
 	bool Closing() const { return fClosing; }
 
 private:
+	static const uint32 kMsgSnap = 'snap';
+
+	bool Resize(int* width, int* height)
+	{
+		return (fLive != NULL ? vst3_live_resize_view(fLive, width, height)
+			: vst3_resize_view(fPlug, width, height)) != 0;
+	}
+
 	BView*				fHolder;
 	std::atomic<bool>	fClosing;
+	// The one the view belongs to. release_voice() takes the view out and quits
+	// this window under one lock.
+	Vst3Plug*			fPlug;
+	Vst3Live*			fLive;
+	BMessageRunner*		fSnap;
 };
 
 struct Voice {
@@ -1878,7 +1950,7 @@ open_native(Voice* voice, const Effect* effect)
 			window->Quit();
 			return false;
 		}
-		window->MoveOnScreen();
+		window->Fit(voice->vst3, voice->live);
 		window->Show();
 		window->Unlock();
 	}
