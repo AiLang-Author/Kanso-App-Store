@@ -65,6 +65,7 @@
 #include "ardour/meter.h"
 #include "ardour/monitor_control.h"
 #include "ardour/mute_control.h"
+#include "ardour/audioplaylist.h"
 #include "ardour/playlist.h"
 #include "ardour/plugin.h"
 #include "ardour/plugin_insert.h"
@@ -6818,26 +6819,6 @@ export_leaf(const std::string& text)
 	return out;
 }
 
-struct MixPiece {
-	SNDFILE*	file[2];
-	int			channels;
-	int64_t		start;
-	int64_t		offset;
-	int64_t		length;
-	float		scale;
-};
-
-static void
-close_pieces(std::vector<MixPiece>& pieces)
-{
-	for (size_t i = 0; i < pieces.size(); i++) {
-		for (int c = 0; c < 2; c++) {
-			if (pieces[i].file[c] != NULL)
-				sf_close(pieces[i].file[c]);
-		}
-	}
-}
-
 // done is how much of the whole export came before this file, and share is
 // this file's part of it. A cancelled or failed file is removed.
 // Why the last export failed, in words for the user. Written by the export
@@ -6943,9 +6924,11 @@ place_export(const std::string& from, const std::string& to, float done,
 	return ok;
 }
 
+// What the track plays: clips on top cover the ones below, with their gain and
+// fades. The track's own fader and effects come later and are not in it.
 static bool
-write_mix(const std::vector<MixPiece>& pieces, const std::string& path,
-	int64_t frames, int rate, float done, float share)
+write_stem(const std::shared_ptr<ARDOUR::AudioPlaylist>& playlist,
+	const std::string& path, int64_t frames, int rate, float done, float share)
 {
 	SF_INFO info;
 	memset(&info, 0, sizeof(info));
@@ -6958,9 +6941,9 @@ write_mix(const std::vector<MixPiece>& pieces, const std::string& path,
 			+ sf_strerror(NULL) + ").");
 	}
 	const int chunk = 16384;
-	std::vector<float> left((size_t)chunk);
-	std::vector<float> right((size_t)chunk);
-	std::vector<float> readBuf((size_t)chunk * 2);
+	std::vector<float> side((size_t)chunk);
+	std::vector<float> mixdown((size_t)chunk);
+	std::vector<float> gain((size_t)chunk);
 	std::vector<float> interleaved((size_t)chunk * 2);
 	bool whole = true;
 	for (int64_t pos = 0; pos < frames; pos += chunk) {
@@ -6969,50 +6952,22 @@ write_mix(const std::vector<MixPiece>& pieces, const std::string& path,
 			break;
 		}
 		gExportDone.store(done + share * (float)pos / (float)frames);
-		int n = chunk;
-		if (pos + n > frames)
-			n = (int)(frames - pos);
-		std::fill(left.begin(), left.begin() + n, 0.f);
-		std::fill(right.begin(), right.begin() + n, 0.f);
-		for (size_t p = 0; p < pieces.size(); p++) {
-			const MixPiece& piece = pieces[p];
-			if (piece.file[0] == NULL)
-				continue;
-			if (pos + n <= piece.start || pos >= piece.start + piece.length)
-				continue;
-			int64_t from = pos > piece.start ? pos : piece.start;
-			int64_t to = pos + n;
-			if (to > piece.start + piece.length)
-				to = piece.start + piece.length;
-			int64_t skip = from - pos;
-			int count = (int)(to - from);
-			sf_count_t at = (sf_count_t)(piece.offset + (from - piece.start));
-			if (sf_seek(piece.file[0], at, SEEK_SET) < 0)
-				continue;
-			sf_count_t got = sf_readf_float(piece.file[0], readBuf.data(), count);
-			for (sf_count_t i = 0; i < got; i++) {
-				float sample = readBuf[(size_t)i] * piece.scale;
-				left[(size_t)(skip + i)] += sample;
-				if (piece.channels < 2)
-					right[(size_t)(skip + i)] += sample;
+		int n = (int)std::min<int64_t>(chunk, frames - pos);
+		for (int c = 0; c < 2 && whole; c++) {
+			if (playlist->read(side.data(), mixdown.data(), gain.data(),
+					Temporal::timepos_t(pos), Temporal::timecnt_t(n),
+					(uint32_t)c).samples() != n) {
+				whole = export_failed("The clips could not be read.");
 			}
-			if (piece.channels > 1 && piece.file[1] != NULL) {
-				if (sf_seek(piece.file[1], at, SEEK_SET) < 0)
-					continue;
-				got = sf_readf_float(piece.file[1], readBuf.data(), count);
-				for (sf_count_t i = 0; i < got; i++)
-					right[(size_t)(skip + i)] += readBuf[(size_t)i] * piece.scale;
-			}
+			for (int i = 0; i < n; i++)
+				interleaved[(size_t)i * 2 + (size_t)c] = side[(size_t)i];
 		}
-		for (int i = 0; i < n; i++) {
-			interleaved[(size_t)i * 2] = left[(size_t)i];
-			interleaved[(size_t)i * 2 + 1] = right[(size_t)i];
-		}
-		if (sf_writef_float(out, interleaved.data(), n) != n) {
+		if (whole && sf_writef_float(out, interleaved.data(), n) != n) {
 			whole = export_failed(std::string("The temporary file could not be "
 				"written (") + sf_strerror(out) + ").");
-			break;
 		}
+		if (!whole)
+			break;
 	}
 	if (sf_close(out) != 0)
 		whole = false;
@@ -7192,7 +7147,7 @@ engine_export(int mode, const char* target)
 	}
 	struct Group {
 		std::string name;
-		std::vector<MixPiece> pieces;
+		std::shared_ptr<ARDOUR::AudioPlaylist> playlist;
 		int64_t frames;
 	};
 	std::vector<Group> groups;
@@ -7208,54 +7163,27 @@ engine_export(int mode, const char* target)
 				= std::dynamic_pointer_cast<ARDOUR::Track>(route);
 			if (!track || track->data_type() != ARDOUR::DataType::AUDIO)
 				continue;
-			std::shared_ptr<ARDOUR::Playlist> playlist = track->playlist();
-			if (!playlist)
+			Group group;
+			group.playlist = std::dynamic_pointer_cast<ARDOUR::AudioPlaylist>(
+				track->playlist());
+			if (!group.playlist)
 				continue;
-			std::shared_ptr<ARDOUR::RegionList> listed = playlist->region_list();
+			std::shared_ptr<ARDOUR::RegionList> listed
+				= group.playlist->region_list();
 			if (!listed)
 				continue;
-			Group group;
 			group.name = route->name();
 			group.frames = 0;
 			for (auto const& region : *listed) {
 				if (!region || region->whole_file() || region->muted())
 					continue;
-				std::shared_ptr<ARDOUR::AudioRegion> audio
-					= std::dynamic_pointer_cast<ARDOUR::AudioRegion>(region);
-				if (!audio)
-					continue;
-				MixPiece piece;
-				memset(&piece, 0, sizeof(piece));
-				piece.start = audio->position().samples();
-				piece.offset = audio->start().samples();
-				piece.length = audio->length().samples();
-				piece.scale = audio->scale_amplitude();
-				const ARDOUR::SourceList& sources = audio->sources();
-				int opened = 0;
-				for (size_t c = 0; c < sources.size() && opened < 2; c++) {
-					std::shared_ptr<ARDOUR::FileSource> file
-						= std::dynamic_pointer_cast<ARDOUR::FileSource>(sources[c]);
-					if (!file)
-						continue;
-					SF_INFO info;
-					memset(&info, 0, sizeof(info));
-					piece.file[opened] = sf_open(file->path().c_str(), SFM_READ, &info);
-					if (piece.file[opened] != NULL)
-						opened++;
-				}
-				piece.channels = opened;
-				if (opened < 1)
-					continue;
-				if (piece.start + piece.length > group.frames)
-					group.frames = piece.start + piece.length;
-				group.pieces.push_back(piece);
+				group.frames = std::max<int64_t>(group.frames,
+					region->position().samples() + region->length().samples());
 			}
-			if (!group.pieces.empty())
+			if (group.frames > 0)
 				groups.push_back(group);
 		}
 	} catch (const std::exception& error) {
-		for (size_t i = 0; i < groups.size(); i++)
-			close_pieces(groups[i].pieces);
 		return export_failed(std::string("The tracks could not be read (")
 			+ error.what() + ").");
 	}
@@ -7278,15 +7206,13 @@ engine_export(int mode, const char* target)
 			name = leaf + "-" + std::to_string(n);
 		std::string path = dir + "/" + name + ".wav";
 		// One missing stem is a failed export.
-		wrote = write_mix(groups[i].pieces, scratch.file, groups[i].frames,
+		wrote = write_stem(groups[i].playlist, scratch.file, groups[i].frames,
 				gRate, share * i, share * 0.5f)
 			&& place_export(scratch.file, path, share * (i + 0.5f),
 				share * 0.5f);
 		if (wrote)
 			files.push_back(path);
 	}
-	for (size_t i = 0; i < groups.size(); i++)
-		close_pieces(groups[i].pieces);
 	if (!wrote && made) {
 		for (size_t i = 0; i < files.size(); i++)
 			unlink(files[i].c_str());
@@ -7903,6 +7829,7 @@ engine_export_region(const char* id, const char* target)
 	}
 	const ARDOUR::samplecnt_t chunk = 4096;
 	std::vector<float> block((size_t)chunk);
+	std::vector<float> mixdown((size_t)chunk);
 	std::vector<float> gain((size_t)chunk, 1.f);
 	std::vector<float> interleaved((size_t)chunk * (size_t)channels);
 	ARDOUR::samplepos_t pos = audio->position_sample();
@@ -7917,8 +7844,10 @@ engine_export_region(const char* id, const char* target)
 		gExportDone.store(0.5f * (float)((double)(whole - left) / (double)whole));
 		ARDOUR::samplecnt_t n = left > chunk ? chunk : left;
 		for (int c = 0; c < channels; c++) {
+			// The clip is laid over what is in block, so that must be silence.
+			std::fill(block.begin(), block.begin() + n, 0.f);
 			std::fill(gain.begin(), gain.begin() + n, 1.f);
-			if (audio->read_at(block.data(), block.data(), gain.data(), pos, n,
+			if (audio->read_at(block.data(), mixdown.data(), gain.data(), pos, n,
 				(uint32_t)c) != n) {
 				ok = false;
 				break;

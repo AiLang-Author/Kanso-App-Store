@@ -27,6 +27,10 @@ Long edits   Pitch shift of a 5-minute stereo clip: 43 s, the window answered
 Mixdown      Levels, mute, fader; with ACE Delay on a track; with a MIDI track
              playing ACE Reasonable Synth. A 5-minute mix is full length.
 Raw stems    Ignore faders and mute.
+             (after 9.11.0.2) Overlapping clips, fades, mono and muted clips:
+             with the faders at 0 dB the stems add up to the mixdown within
+             0.00001. A single exported clip has its fades. Cancel keeps the
+             file that was there.
 Options      (after 9.11.0.2) Undo depth and backup are kept after quitting
              and are not touched by undo. The metronome choices are saved but
              were not listened to. Song details, tempo and
