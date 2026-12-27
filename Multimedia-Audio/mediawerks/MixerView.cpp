@@ -5,9 +5,11 @@
 #include <PopUpMenu.h>
 #include <Region.h>
 #include <Window.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "Commands.h"
 #include "Dialogs.h"
@@ -20,6 +22,7 @@ static const float kBar = 22.f;
 static const float kStrip = 108.f;
 static const float kSide = 200.f;
 static const float kChainPitch = 22.f;
+static const float kScrollBar = 10.f;
 static const int kPageFx = 1;
 static const int kPageRoute = 2;
 
@@ -163,7 +166,9 @@ MixerView::MixerView(Studio* studio)
 	fOpen(-1),
 	fPage(kPageFx),
 	fEdit(0),
-	fKnob(0)
+	fKnob(0),
+	fScroll(0),
+	fThumbGrab(-1)
 {
 	// No server erase before Draw. A fader move used to flash the strip.
 	SetViewColor(B_TRANSPARENT_COLOR);
@@ -216,14 +221,127 @@ MixerView::Pitch(int index) const
 	return index == OpenIndex() ? kStrip + kSide : kStrip;
 }
 
+float
+MixerView::TracksWidth() const
+{
+	float width = 4;
+	for (int i = 0; i < (int)fStudio->GetSong().tracks.size(); i++)
+		width += Pitch(i);
+	return width;
+}
+
+// Where the track strips end. The master strip stays at the right edge when
+// they do not all fit, unless that would leave no room for a track.
+float
+MixerView::TracksRight() const
+{
+	const Song& song = fStudio->GetSong();
+	float width = Bounds().Width();
+	if (!song.hasMaster)
+		return width;
+	float master = Pitch((int)song.tracks.size());
+	if (TracksWidth() + master <= width || width - master < kStrip)
+		return width;
+	return width - master;
+}
+
+float
+MixerView::MaxScroll() const
+{
+	const Song& song = fStudio->GetSong();
+	float width = TracksWidth();
+	float right = TracksRight();
+	if (song.hasMaster && right >= Bounds().Width())
+		width += Pitch((int)song.tracks.size());
+	return width > right ? width - right : 0;
+}
+
+float
+MixerView::Scroll() const
+{
+	return std::min(fScroll, MaxScroll());
+}
+
+void
+MixerView::ScrollStrips(float to)
+{
+	to = std::max(0.f, std::min(floorf(to), MaxScroll()));
+	if (to == fScroll)
+		return;
+	fScroll = to;
+	Invalidate();
+}
+
+// Scrolls until the whole strip is in sight.
+void
+MixerView::Reveal(int index)
+{
+	if (index >= (int)fStudio->GetSong().tracks.size())
+		return;
+	BRect channel = ChannelRect(index);
+	float right = TracksRight();
+	if (channel.right + 4 > right)
+		ScrollStrips(Scroll() + channel.right + 4 - right);
+	channel = ChannelRect(index);
+	if (channel.left < 4)
+		ScrollStrips(Scroll() + channel.left - 4);
+}
+
+BRect
+MixerView::ScrollRect() const
+{
+	if (MaxScroll() <= 0)
+		return BRect();
+	float bottom = Bounds().Height();
+	return BRect(0, bottom - kScrollBar, TracksRight() - 1, bottom);
+}
+
+BRect
+MixerView::ThumbRect() const
+{
+	BRect bar = ScrollRect();
+	if (!bar.IsValid())
+		return bar;
+	float room = TracksRight();
+	float thumb = std::max(24.f, bar.Width() * room / (room + MaxScroll()));
+	float left = bar.left + (bar.Width() - thumb) * Scroll() / MaxScroll();
+	return BRect(left, bar.top + 1, left + thumb, bar.bottom - 1);
+}
+
 BRect
 MixerView::ChannelRect(int index) const
 {
-	float x = 4;
-	for (int i = 0; i < index; i++)
-		x += Pitch(i);
+	float x = 4 - Scroll();
+	int tracks = (int)fStudio->GetSong().tracks.size();
+	if (index >= tracks && TracksRight() < Bounds().Width())
+		x = TracksRight();
+	else {
+		for (int i = 0; i < index; i++)
+			x += Pitch(i);
+	}
 	float right = x + Pitch(index) - 4;
-	return BRect(x, kBar + 2, right, Bounds().Height() - 4);
+	float bottom = Bounds().Height() - 4;
+	if (MaxScroll() > 0)
+		bottom -= kScrollBar;
+	return BRect(x, kBar + 2, right, bottom);
+}
+
+// A strip can be partly under the master strip.
+bool
+MixerView::ChannelHas(int index, BPoint where) const
+{
+	return ChannelRect(index).Contains(where)
+		&& (index >= (int)fStudio->GetSong().tracks.size()
+			|| where.x < TracksRight());
+}
+
+bool
+MixerView::MeterShown(int index) const
+{
+	BRect meter = MeterRect(index);
+	return meter.left >= 0
+		&& (index >= (int)fStudio->GetSong().tracks.size()
+			|| meter.right < TracksRight());
 }
 
 BRect
@@ -406,7 +524,7 @@ static BBitmap* gMeterBits = NULL;
 static BView* gMeterView = NULL;
 static float gMeterW = -1.f;
 static float gMeterH = -1.f;
-static int gMeterPx[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+static std::vector<int> gMeterPx;
 
 static float
 snap_y(float y)
@@ -501,8 +619,10 @@ MixerView::DrawMeter(int index)
 	if (meter.Width() < 1.f || meter.Height() < 1.f)
 		return;
 	float level = MeterLevel(index);
-	if (index >= 0 && index < 8)
-		gMeterPx[index] = meter_pixels(meter, level);
+	if (index >= (int)gMeterPx.size())
+		gMeterPx.resize((size_t)index + 1, -1);
+	if (index >= 0)
+		gMeterPx[(size_t)index] = meter_pixels(meter, level);
 	BRect local(0, 0, meter.Width(), meter.Height());
 	if (!meter_buffer(local.Width(), local.Height()) || !gMeterBits->Lock()) {
 		paint_meter(fDraw, meter, level);
@@ -521,12 +641,12 @@ MixerView::PumpMeters()
 		return;
 	const Song& song = fStudio->GetSong();
 	int count = channel_count(song);
-	if (count > 8)
-		count = 8;
 	for (int i = 0; i < count; i++) {
+		if (!MeterShown(i))
+			continue;
 		BRect meter = MeterRect(i);
 		int px = meter_pixels(meter, MeterLevel(i));
-		if (gMeterPx[i] == px)
+		if (i < (int)gMeterPx.size() && gMeterPx[(size_t)i] == px)
 			continue;
 		DrawMeter(i);
 	}
@@ -629,7 +749,7 @@ MixerView::HitAt(BPoint where) const
 	const Song& song = fStudio->GetSong();
 	int open = OpenIndex();
 	for (int i = 0; i < channel_count(song); i++) {
-		if (!ChannelRect(i).Contains(where))
+		if (!ChannelHas(i, where))
 			continue;
 		const Track* held = channel_at(song, i);
 		if (held == NULL)
@@ -678,7 +798,7 @@ MixerView::Draw(BRect updateRect)
 	for (int i = 0; i < count; i++) {
 		BRect meter = MeterRect(i);
 		meter.InsetBy(-1, -1);
-		if (meter.Contains(updateRect)) {
+		if (MeterShown(i) && meter.Contains(updateRect)) {
 			DrawMeter(i);
 			return;
 		}
@@ -738,8 +858,6 @@ void
 MixerView::PaintMixer()
 {
 	const Song& song = fStudio->GetSong();
-	const Drag& drag = fStudio->GetDrag();
-	int open = OpenIndex();
 	ui_fill(fDraw, Bounds(), ui_rgb(20, 20, 24));
 
 	BRect bar = BarRect();
@@ -766,226 +884,248 @@ MixerView::PaintMixer()
 		ui_text(fDraw, BPoint(bar.right - hintW - 8, 15), hint, ui_dim(), 10);
 
 	for (int i = 0; i < channel_count(song); i++) {
-		const Track* held = channel_at(song, i);
-		if (held == NULL)
-			continue;
-		const Track& track = *held;
 		BRect channel = ChannelRect(i);
-		BRect narrow = NarrowRect(i);
-		bool expanded = i == open;
-		rgb_color body = track.bus ? ui_rgb(42, 36, 24)
-			: (song.TrackSelected(i) ? ui_rgb(36, 36, 42) : ui_rgb(28, 28, 32));
-		ui_fill(fDraw, channel, body);
-		ui_fill(fDraw, BRect(channel.left, channel.top, channel.right,
-			channel.top + 3), track.color);
-		fDraw->SetHighColor(ui_line());
-		fDraw->StrokeLine(BPoint(channel.right, channel.top),
-			BPoint(channel.right, channel.bottom));
-
-		fDraw->PushState();
-		fDraw->ClipToRect(narrow);
-		fDraw->PushState();
-		fDraw->ClipToRect(BRect(narrow.left + 4, narrow.top + 4, narrow.right - 4,
-			narrow.top + 18));
-		ui_text(fDraw, BPoint(narrow.left + 4, narrow.top + 16),
-			track.name.String(), ui_text(), 11);
-		fDraw->PopState();
-
-		BRect pan = PanRect(i);
-		float labelY = pan.top + 11;
-		ui_text(fDraw, BPoint(narrow.left + 2, labelY), "L", ui_dim(), 10);
-		ui_text(fDraw, BPoint(narrow.right - 10, labelY), "R", ui_dim(), 10);
-		draw_pan(fDraw, pan, track.pan, track.color);
-
-		char dbText[16];
-		format_db(fader_db(track.fader), dbText, sizeof(dbText));
-		fDraw->SetFontSize(12);
-		float dbW = fDraw->StringWidth(dbText);
-		float dbX = (narrow.left + narrow.right - dbW) / 2.f - 6.f;
-		ui_text(fDraw, BPoint(dbX, narrow.top + 48), dbText, ui_text(), 12);
-		ui_text(fDraw, BPoint(dbX + dbW + 3, narrow.top + 48), "dB", ui_dim(), 9);
-
-		BRect fader = FaderRect(i);
-		ui_fill(fDraw, BRect(fader.left + 5, fader.top, fader.right - 5,
-			fader.bottom), ui_rgb(12, 12, 14));
-		for (int mark = 0; mark < kFaderScaleCount; mark++) {
-			if (kFaderScale[mark].label == NULL)
-				continue;
-			float y = fader.bottom - kFaderScale[mark].pos * fader.Height();
-			fDraw->SetHighColor(ui_rgb(72, 72, 80));
-			fDraw->StrokeLine(BPoint(fader.left - 3, y), BPoint(fader.left, y));
-			fDraw->SetFontSize(9);
-			float labelW = fDraw->StringWidth(kFaderScale[mark].label);
-			ui_text(fDraw, BPoint(fader.left - 5 - labelW, y + 3),
-				kFaderScale[mark].label, ui_dim(), 9);
-		}
-		BRect cap = cap_rect(fader, track.fader);
-		ui_fill(fDraw, cap, ui_rgb(214, 214, 220));
-		fDraw->SetHighColor(ui_rgb(40, 40, 46));
-		fDraw->StrokeLine(BPoint(cap.left + 2, cap.top + 6),
-			BPoint(cap.right - 2, cap.top + 6));
-
-		DrawMeter(i);
-
-		float by = narrow.bottom - 18;
-		ui_button(fDraw, BRect(narrow.left + 4, by, narrow.left + 22,
-			narrow.bottom - 2), "M", track.mute, ui_rgb(180, 150, 40));
-		ui_button(fDraw, BRect(narrow.left + 26, by, narrow.left + 44,
-			narrow.bottom - 2), "S", track.solo, ui_rgb(196, 164, 48));
-		bool fxOn = expanded && fPage == kPageFx;
-		bool sendOn = expanded && fPage == kPageRoute;
-		int used = 0;
-		for (int slot = 0; slot < 4; slot++) {
-			if (track.insert[slot].Length() > 0)
-				used++;
-		}
-		char fxLabel[16];
-		if (used > 0)
-			snprintf(fxLabel, sizeof(fxLabel), "FX%d", used);
-		else
-			snprintf(fxLabel, sizeof(fxLabel), "FX");
-		ui_button(fDraw, FxRect(i), fxLabel, fxOn, ui_accent());
-		ui_button(fDraw, SendRect(i), "Send", sendOn, ui_accent());
-		fDraw->PopState();
-		bool drop = drag.moved && drag.kind == kDragEffect
-			&& drag.hover.track == i && drag.hover.area == kHitMixerInsert;
-		if (drop) {
-			fDraw->SetHighColor(ui_accent());
-			fDraw->StrokeRect(channel);
-		}
-
-		if (!expanded)
+		bool pinned = i >= (int)song.tracks.size();
+		float right = pinned ? Bounds().Width() : TracksRight() - 1;
+		if (channel.right < 0 || channel.left > right)
 			continue;
+		fDraw->PushState();
+		fDraw->ClipToRect(BRect(0, kBar, right, Bounds().Height()));
+		PaintStrip(i);
+		fDraw->PopState();
+	}
+	BRect scroll = ScrollRect();
+	if (scroll.IsValid()) {
+		ui_fill(fDraw, scroll, ui_rgb(24, 24, 28));
+		ui_fill(fDraw, ThumbRect(), ui_rgb(90, 90, 100));
+	}
+}
 
-		BRect editor = EditorRect(i);
-		ui_fill(fDraw, editor, ui_rgb(34, 34, 40));
-		fDraw->SetHighColor(ui_line());
-		fDraw->StrokeLine(BPoint(editor.left, editor.top),
-			BPoint(editor.left, editor.bottom));
-		if (fPage == kPageRoute) {
-			ui_text(fDraw, BPoint(editor.left + 8, editor.top + 18), "Routing",
-				ui_text(), 12);
-			ui_button(fDraw, CloseRect(i), "Close", false, ui_accent());
-			BRect input = InputRect(i);
-			ui_fill(fDraw, input, ui_rgb(26, 26, 30));
-			fDraw->PushState();
-			fDraw->ClipToRect(input);
-			ui_text(fDraw, BPoint(input.left + 8, input.top + 12), "Input",
-				ui_dim(), 10);
-			EngineInput rows[8];
-			int nIn = 0;
-			if (engine_ok())
-				nIn = engine_inputs(track.name.String(), rows, 8);
-			if (nIn < 1) {
-				ui_text(fDraw, BPoint(input.left + 8, input.top + 26),
-					"not connected", ui_text(), 11);
-			}
-			for (int row = 0; row < nIn; row++) {
-				char line[220];
-				snprintf(line, sizeof(line), "%s   %s", rows[row].port,
-					rows[row].other);
-				ui_text(fDraw, BPoint(input.left + 8, input.top + 26 + row * 14),
-					line, ui_text(), 11);
-			}
-			fDraw->PopState();
-			BRect output = RouteRow(i, 0);
-			ui_fill(fDraw, output, ui_rgb(26, 26, 30));
-			ui_text(fDraw, BPoint(output.left + 8, output.top + 12), "Output",
-				ui_dim(), 10);
-			const char* mainOut = track.output.Length() > 0
-				? track.output.String() : "Master";
-			ui_text(fDraw, BPoint(output.left + 8, output.top + 24), mainOut,
-				ui_text(), 12);
-			for (int slot = 0; slot < 2; slot++) {
-				BRect row = RouteRow(i, slot + 1);
-				ui_fill(fDraw, row, ui_rgb(26, 26, 30));
-				char title[16];
-				snprintf(title, sizeof(title), "Send %d", slot + 1);
-				ui_text(fDraw, BPoint(row.left + 8, row.top + 12), title,
-					ui_dim(), 10);
-				const char* dest = track.send[slot].Length() > 0
-					? track.send[slot].String() : "Off";
-				ui_text(fDraw, BPoint(row.left + 8, row.top + 24), dest,
-					ui_text(), 12);
-			}
+void
+MixerView::PaintStrip(int i)
+{
+	const Song& song = fStudio->GetSong();
+	const Drag& drag = fStudio->GetDrag();
+	int open = OpenIndex();
+	const Track* held = channel_at(song, i);
+	if (held == NULL)
+		return;
+	const Track& track = *held;
+	BRect channel = ChannelRect(i);
+	BRect narrow = NarrowRect(i);
+	bool expanded = i == open;
+	rgb_color body = track.bus ? ui_rgb(42, 36, 24)
+		: (song.TrackSelected(i) ? ui_rgb(36, 36, 42) : ui_rgb(28, 28, 32));
+	ui_fill(fDraw, channel, body);
+	ui_fill(fDraw, BRect(channel.left, channel.top, channel.right,
+		channel.top + 3), track.color);
+	fDraw->SetHighColor(ui_line());
+	fDraw->StrokeLine(BPoint(channel.right, channel.top),
+		BPoint(channel.right, channel.bottom));
+
+	fDraw->PushState();
+	fDraw->ClipToRect(narrow);
+	fDraw->PushState();
+	fDraw->ClipToRect(BRect(narrow.left + 4, narrow.top + 4, narrow.right - 4,
+		narrow.top + 18));
+	ui_text(fDraw, BPoint(narrow.left + 4, narrow.top + 16),
+		track.name.String(), ui_text(), 11);
+	fDraw->PopState();
+
+	BRect pan = PanRect(i);
+	float labelY = pan.top + 11;
+	ui_text(fDraw, BPoint(narrow.left + 2, labelY), "L", ui_dim(), 10);
+	ui_text(fDraw, BPoint(narrow.right - 10, labelY), "R", ui_dim(), 10);
+	draw_pan(fDraw, pan, track.pan, track.color);
+
+	char dbText[16];
+	format_db(fader_db(track.fader), dbText, sizeof(dbText));
+	fDraw->SetFontSize(12);
+	float dbW = fDraw->StringWidth(dbText);
+	float dbX = (narrow.left + narrow.right - dbW) / 2.f - 6.f;
+	ui_text(fDraw, BPoint(dbX, narrow.top + 48), dbText, ui_text(), 12);
+	ui_text(fDraw, BPoint(dbX + dbW + 3, narrow.top + 48), "dB", ui_dim(), 9);
+
+	BRect fader = FaderRect(i);
+	ui_fill(fDraw, BRect(fader.left + 5, fader.top, fader.right - 5,
+		fader.bottom), ui_rgb(12, 12, 14));
+	for (int mark = 0; mark < kFaderScaleCount; mark++) {
+		if (kFaderScale[mark].label == NULL)
 			continue;
-		}
-		draw_power(fDraw, header_power(editor), track.chainOn);
-		ui_text(fDraw, BPoint(editor.left + 26, editor.top + 18), "Inserts",
-			track.chainOn ? ui_text() : ui_dim(), 12);
+		float y = fader.bottom - kFaderScale[mark].pos * fader.Height();
+		fDraw->SetHighColor(ui_rgb(72, 72, 80));
+		fDraw->StrokeLine(BPoint(fader.left - 3, y), BPoint(fader.left, y));
+		fDraw->SetFontSize(9);
+		float labelW = fDraw->StringWidth(kFaderScale[mark].label);
+		ui_text(fDraw, BPoint(fader.left - 5 - labelW, y + 3),
+			kFaderScale[mark].label, ui_dim(), 9);
+	}
+	BRect cap = cap_rect(fader, track.fader);
+	ui_fill(fDraw, cap, ui_rgb(214, 214, 220));
+	fDraw->SetHighColor(ui_rgb(40, 40, 46));
+	fDraw->StrokeLine(BPoint(cap.left + 2, cap.top + 6),
+		BPoint(cap.right - 2, cap.top + 6));
+
+	DrawMeter(i);
+
+	float by = narrow.bottom - 18;
+	ui_button(fDraw, BRect(narrow.left + 4, by, narrow.left + 22,
+		narrow.bottom - 2), "M", track.mute, ui_rgb(180, 150, 40));
+	ui_button(fDraw, BRect(narrow.left + 26, by, narrow.left + 44,
+		narrow.bottom - 2), "S", track.solo, ui_rgb(196, 164, 48));
+	bool fxOn = expanded && fPage == kPageFx;
+	bool sendOn = expanded && fPage == kPageRoute;
+	int used = 0;
+	for (int slot = 0; slot < 4; slot++) {
+		if (track.insert[slot].Length() > 0)
+			used++;
+	}
+	char fxLabel[16];
+	if (used > 0)
+		snprintf(fxLabel, sizeof(fxLabel), "FX%d", used);
+	else
+		snprintf(fxLabel, sizeof(fxLabel), "FX");
+	ui_button(fDraw, FxRect(i), fxLabel, fxOn, ui_accent());
+	ui_button(fDraw, SendRect(i), "Send", sendOn, ui_accent());
+	fDraw->PopState();
+	bool drop = drag.moved && drag.kind == kDragEffect
+		&& drag.hover.track == i && drag.hover.area == kHitMixerInsert;
+	if (drop) {
+		fDraw->SetHighColor(ui_accent());
+		fDraw->StrokeRect(channel);
+	}
+
+	if (!expanded)
+		return;
+
+	BRect editor = EditorRect(i);
+	ui_fill(fDraw, editor, ui_rgb(34, 34, 40));
+	fDraw->SetHighColor(ui_line());
+	fDraw->StrokeLine(BPoint(editor.left, editor.top),
+		BPoint(editor.left, editor.bottom));
+	if (fPage == kPageRoute) {
+		ui_text(fDraw, BPoint(editor.left + 8, editor.top + 18), "Routing",
+			ui_text(), 12);
 		ui_button(fDraw, CloseRect(i), "Close", false, ui_accent());
-		ui_text(fDraw, BPoint(editor.left + 8, editor.top + 36), "top first",
+		BRect input = InputRect(i);
+		ui_fill(fDraw, input, ui_rgb(26, 26, 30));
+		fDraw->PushState();
+		fDraw->ClipToRect(input);
+		ui_text(fDraw, BPoint(input.left + 8, input.top + 12), "Input",
 			ui_dim(), 10);
-
-		int slots[4];
-		int count = Filled(track, slots);
-		for (int visual = 0; visual < count; visual++) {
-			int slot = slots[visual];
-			BRect row = ChainRow(i, visual);
-			bool selected = slot == fEdit;
-			bool hot = drag.moved
-				&& (drag.kind == kDragEffect || drag.kind == kDragChain)
-				&& drag.hover.area == kHitMixerInsert
-				&& drag.hover.track == i && drag.hover.slot == slot;
-			ui_fill(fDraw, row, hot ? ui_mix(ui_accent(), 24, 0.5f)
-				: (selected ? ui_rgb(48, 56, 68) : ui_rgb(26, 26, 30)));
-			if (selected) {
-				fDraw->SetHighColor(ui_accent());
-				fDraw->StrokeLine(BPoint(row.left, row.top),
-					BPoint(row.left, row.bottom));
-			}
-			for (int grip = 0; grip < 3; grip++) {
-				float gy = row.top + 4 + grip * 3;
-				ui_fill(fDraw, BRect(row.left + 4, gy, row.left + 12, gy + 1),
-					ui_dim());
-			}
-			bool heard = track.chainOn && track.insertOn[slot];
-			draw_power(fDraw, row_power(row), heard);
-			char label[64];
-			snprintf(label, sizeof(label), "%d  %s", visual + 1,
-				track.insert[slot].String());
-			fDraw->PushState();
-			BRect clip = row;
-			clip.left += 32;
-			clip.right -= 4;
-			fDraw->ClipToRect(clip);
-			ui_text(fDraw, BPoint(row.left + 34, row.top + 15), label,
-				heard ? ui_text() : ui_dim(), 11);
-			fDraw->PopState();
+		EngineInput rows[8];
+		int nIn = 0;
+		if (engine_ok())
+			nIn = engine_inputs(track.name.String(), rows, 8);
+		if (nIn < 1) {
+			ui_text(fDraw, BPoint(input.left + 8, input.top + 26),
+				"not connected", ui_text(), 11);
 		}
+		for (int row = 0; row < nIn; row++) {
+			char line[220];
+			snprintf(line, sizeof(line), "%s   %s", rows[row].port,
+				rows[row].other);
+			ui_text(fDraw, BPoint(input.left + 8, input.top + 26 + row * 14),
+				line, ui_text(), 11);
+		}
+		fDraw->PopState();
+		BRect output = RouteRow(i, 0);
+		ui_fill(fDraw, output, ui_rgb(26, 26, 30));
+		ui_text(fDraw, BPoint(output.left + 8, output.top + 12), "Output",
+			ui_dim(), 10);
+		const char* mainOut = track.output.Length() > 0
+			? track.output.String() : "Master";
+		ui_text(fDraw, BPoint(output.left + 8, output.top + 24), mainOut,
+			ui_text(), 12);
+		for (int slot = 0; slot < 2; slot++) {
+			BRect row = RouteRow(i, slot + 1);
+			ui_fill(fDraw, row, ui_rgb(26, 26, 30));
+			char title[16];
+			snprintf(title, sizeof(title), "Send %d", slot + 1);
+			ui_text(fDraw, BPoint(row.left + 8, row.top + 12), title,
+				ui_dim(), 10);
+			const char* dest = track.send[slot].Length() > 0
+				? track.send[slot].String() : "Off";
+			ui_text(fDraw, BPoint(row.left + 8, row.top + 24), dest,
+				ui_text(), 12);
+		}
+		return;
+	}
+	draw_power(fDraw, header_power(editor), track.chainOn);
+	ui_text(fDraw, BPoint(editor.left + 26, editor.top + 18), "Inserts",
+		track.chainOn ? ui_text() : ui_dim(), 12);
+	ui_button(fDraw, CloseRect(i), "Close", false, ui_accent());
+	ui_text(fDraw, BPoint(editor.left + 8, editor.top + 36), "top first",
+		ui_dim(), 10);
 
-		BRect add = ChainRow(i, count);
-		bool addHot = drag.moved
+	int slots[4];
+	int count = Filled(track, slots);
+	for (int visual = 0; visual < count; visual++) {
+		int slot = slots[visual];
+		BRect row = ChainRow(i, visual);
+		bool selected = slot == fEdit;
+		bool hot = drag.moved
 			&& (drag.kind == kDragEffect || drag.kind == kDragChain)
-			&& drag.hover.area == kHitMixerInsert && drag.hover.track == i
-			&& drag.hover.slot >= count;
-		ui_fill(fDraw, add, addHot ? ui_mix(ui_accent(), 24, 0.4f)
-			: ui_rgb(26, 26, 30));
-		ui_text(fDraw, BPoint(add.left + 8, add.top + 12),
-			count < 4 ? "+  Add" : "Inserts full", ui_dim(), 11);
-
-		if (fEdit < 0 || fEdit >= 4 || track.insert[fEdit].Length() == 0)
-			continue;
-		ui_text(fDraw, BPoint(editor.left + 8, add.bottom + 22),
-			track.insert[fEdit].String(), ui_text(), 12);
-		const Effect* effect = song.FindEffect(track.insert[fEdit].String());
-		int knobs = param_slots(song, track.insert[fEdit].String());
-		for (int knob = 0; knob < knobs; knob++) {
-			BRect row = KnobRow(i, knob);
-			if (row.bottom > editor.bottom)
-				break;
-			const char* label = "";
-			if (effect != NULL && knob < effect->paramCount)
-				label = effect->paramName[knob].String();
-			ui_text(fDraw, BPoint(row.left, row.top + 13), label,
-				ui_dim(), 11);
-			BRect trackRect(row.left + 58, row.top + 6, row.right, row.top + 10);
-			ui_fill(fDraw, trackRect, ui_rgb(16, 16, 18));
-			float x = trackRect.left
-				+ track.knob[fEdit][knob] * trackRect.Width();
-			ui_fill(fDraw, BRect(x - 4, row.top + 2, x + 4, row.top + 14),
-				ui_text());
+			&& drag.hover.area == kHitMixerInsert
+			&& drag.hover.track == i && drag.hover.slot == slot;
+		ui_fill(fDraw, row, hot ? ui_mix(ui_accent(), 24, 0.5f)
+			: (selected ? ui_rgb(48, 56, 68) : ui_rgb(26, 26, 30)));
+		if (selected) {
+			fDraw->SetHighColor(ui_accent());
+			fDraw->StrokeLine(BPoint(row.left, row.top),
+				BPoint(row.left, row.bottom));
 		}
+		for (int grip = 0; grip < 3; grip++) {
+			float gy = row.top + 4 + grip * 3;
+			ui_fill(fDraw, BRect(row.left + 4, gy, row.left + 12, gy + 1),
+				ui_dim());
+		}
+		bool heard = track.chainOn && track.insertOn[slot];
+		draw_power(fDraw, row_power(row), heard);
+		char label[64];
+		snprintf(label, sizeof(label), "%d  %s", visual + 1,
+			track.insert[slot].String());
+		fDraw->PushState();
+		BRect clip = row;
+		clip.left += 32;
+		clip.right -= 4;
+		fDraw->ClipToRect(clip);
+		ui_text(fDraw, BPoint(row.left + 34, row.top + 15), label,
+			heard ? ui_text() : ui_dim(), 11);
+		fDraw->PopState();
+	}
+
+	BRect add = ChainRow(i, count);
+	bool addHot = drag.moved
+		&& (drag.kind == kDragEffect || drag.kind == kDragChain)
+		&& drag.hover.area == kHitMixerInsert && drag.hover.track == i
+		&& drag.hover.slot >= count;
+	ui_fill(fDraw, add, addHot ? ui_mix(ui_accent(), 24, 0.4f)
+		: ui_rgb(26, 26, 30));
+	ui_text(fDraw, BPoint(add.left + 8, add.top + 12),
+		count < 4 ? "+  Add" : "Inserts full", ui_dim(), 11);
+
+	if (fEdit < 0 || fEdit >= 4 || track.insert[fEdit].Length() == 0)
+		return;
+	ui_text(fDraw, BPoint(editor.left + 8, add.bottom + 22),
+		track.insert[fEdit].String(), ui_text(), 12);
+	const Effect* effect = song.FindEffect(track.insert[fEdit].String());
+	int knobs = param_slots(song, track.insert[fEdit].String());
+	for (int knob = 0; knob < knobs; knob++) {
+		BRect row = KnobRow(i, knob);
+		if (row.bottom > editor.bottom)
+			break;
+		const char* label = "";
+		if (effect != NULL && knob < effect->paramCount)
+			label = effect->paramName[knob].String();
+		ui_text(fDraw, BPoint(row.left, row.top + 13), label,
+			ui_dim(), 11);
+		BRect trackRect(row.left + 58, row.top + 6, row.right, row.top + 10);
+		ui_fill(fDraw, trackRect, ui_rgb(16, 16, 18));
+		float x = trackRect.left
+			+ track.knob[fEdit][knob] * trackRect.Width();
+		ui_fill(fDraw, BRect(x - 4, row.top + 2, x + 4, row.top + 14),
+			ui_text());
 	}
 }
 
@@ -1096,10 +1236,20 @@ MixerView::MouseDown(BPoint where)
 		return;
 	}
 
+	if (ScrollRect().IsValid() && ScrollRect().Contains(where)) {
+		// A press beside the thumb brings its middle there.
+		BRect thumb = ThumbRect();
+		fThumbGrab = thumb.Contains(where) ? where.x - thumb.left
+			: thumb.Width() / 2.f;
+		SetMouseEventMask(B_POINTER_EVENTS);
+		DragThumb(where.x);
+		return;
+	}
+
 	Song& song = fStudio->GetSong();
 	int open = OpenIndex();
 	for (int i = 0; i < channel_count(song); i++) {
-		if (!ChannelRect(i).Contains(where))
+		if (!ChannelHas(i, where))
 			continue;
 		Track* held = channel_at(song, i);
 		if (held == NULL)
@@ -1134,6 +1284,7 @@ MixerView::MouseDown(BPoint where)
 				int slots[4];
 				int count = Filled(track, slots);
 				fEdit = count > 0 ? slots[0] : 0;
+				Reveal(i);
 			}
 			fStudio->InvalidateSong();
 			return;
@@ -1144,6 +1295,7 @@ MixerView::MouseDown(BPoint where)
 			else {
 				fOpen = i;
 				fPage = kPageRoute;
+				Reveal(i);
 			}
 			fStudio->InvalidateSong();
 			return;
@@ -1342,6 +1494,10 @@ MixerView::MouseMoved(BPoint where, uint32 transit, const BMessage* message)
 {
 	(void)transit;
 	(void)message;
+	if (fThumbGrab >= 0) {
+		DragThumb(where.x);
+		return;
+	}
 	Drag& drag = fStudio->GetDrag();
 	if (drag.kind == kDragConsole) {
 		BPoint screen = ConvertToScreen(where);
@@ -1426,6 +1582,10 @@ MixerView::MouseMoved(BPoint where, uint32 transit, const BMessage* message)
 void
 MixerView::MouseUp(BPoint where)
 {
+	if (fThumbGrab >= 0) {
+		fThumbGrab = -1;
+		return;
+	}
 	Drag& drag = fStudio->GetDrag();
 	if (drag.kind == kDragConsole) {
 		fStudio->EndConsoleDrag(ConvertToScreen(where));
@@ -1473,4 +1633,29 @@ MixerView::MouseUp(BPoint where)
 	if (drag.kind == kDragFader || drag.kind == kDragPan
 		|| drag.kind == kDragEffect || drag.kind == kDragFile)
 		fStudio->EndDrag(ConvertToScreen(where));
+}
+
+void
+MixerView::DragThumb(float x)
+{
+	BRect bar = ScrollRect();
+	float travel = bar.Width() - ThumbRect().Width();
+	if (bar.IsValid() && travel > 0)
+		ScrollStrips((x - fThumbGrab - bar.left) / travel * MaxScroll());
+}
+
+void
+MixerView::MessageReceived(BMessage* message)
+{
+	if (message->what != B_MOUSE_WHEEL_CHANGED) {
+		BView::MessageReceived(message);
+		return;
+	}
+	// The strips only go sideways, so either direction of the wheel does.
+	float dx = 0;
+	float dy = 0;
+	message->FindFloat("be:wheel_delta_x", &dx);
+	message->FindFloat("be:wheel_delta_y", &dy);
+	if (dx + dy != 0.f)
+		ScrollStrips(Scroll() + (dx + dy) * 60.f);
 }

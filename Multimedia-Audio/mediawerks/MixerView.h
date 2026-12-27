@@ -18,6 +18,7 @@ public:
 	virtual	void				MouseMoved(BPoint where, uint32 transit,
 									const BMessage* message);
 	virtual	void				MouseUp(BPoint where);
+	virtual	void				MessageReceived(BMessage* message);
 
 			Hit					HitAt(BPoint where) const;
 			void				NoteInsertRemoved(int track, int slot);
@@ -26,6 +27,17 @@ public:
 private:
 			int					OpenIndex() const;
 			float				Pitch(int index) const;
+			float				TracksWidth() const;
+			float				TracksRight() const;
+			float				MaxScroll() const;
+			float				Scroll() const;
+			void				ScrollStrips(float to);
+			void				Reveal(int index);
+			BRect				ScrollRect() const;
+			BRect				ThumbRect() const;
+			void				DragThumb(float x);
+			bool				ChannelHas(int index, BPoint where) const;
+			bool				MeterShown(int index) const;
 			BRect				ChannelRect(int index) const;
 			BRect				NarrowRect(int index) const;
 			BRect				EditorRect(int index) const;
@@ -45,6 +57,7 @@ private:
 			float				MeterLevel(int index) const;
 			void				DrawMeter(int index);
 			void				PaintMixer();
+			void				PaintStrip(int index);
 			bool				PrepareBuffer(BRect bounds);
 			BRect				BarRect() const;
 			void				ReorderChain(int track, int fromSlot, int toSlot);
@@ -59,6 +72,9 @@ private:
 			int					fPage;
 			int					fEdit;
 			int					fKnob;
+			float				fScroll;
+			// Where the thumb of the scroll bar is held, or -1.
+			float				fThumbGrab;
 };
 
 #endif
