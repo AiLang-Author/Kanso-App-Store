@@ -253,6 +253,7 @@ MainWindow::MainWindow()
 	fShowTips(true),
 	fRunner(NULL),
 	fPluginRunner(NULL),
+	fBackupRunner(NULL),
 	fMenu(NULL),
 	fMixerItem(NULL),
 	fTipsItem(NULL),
@@ -335,6 +336,8 @@ MainWindow::MainWindow()
 		delete fPluginRunner;
 		fPluginRunner = NULL;
 	}
+	BMessage backup(kMsgBackup);
+	fBackupRunner = new BMessageRunner(BMessenger(this), &backup, 120000000);
 }
 
 MainWindow::~MainWindow()
@@ -342,6 +345,8 @@ MainWindow::~MainWindow()
 	plugin_editors_shutdown();
 	delete fPluginRunner;
 	fPluginRunner = NULL;
+	delete fBackupRunner;
+	fBackupRunner = NULL;
 	delete fRunner;
 	fRunner = NULL;
 	delete fOpenPanel;
@@ -3105,6 +3110,8 @@ MainWindow::QuitRequested()
 	plugin_editors_shutdown();
 	delete fPluginRunner;
 	fPluginRunner = NULL;
+	delete fBackupRunner;
+	fBackupRunner = NULL;
 	delete fRunner;
 	fRunner = NULL;
 	if (fMixerWindow != NULL) {
@@ -3233,6 +3240,14 @@ MainWindow::MessageReceived(BMessage* message)
 			}
 			InvalidatePlayhead(previous, fSong.playhead);
 			}
+			break;
+		case kMsgBackup:
+			// An import or export has the engine.
+			if (fImporting || !options().backup || !engine_ok())
+				break;
+			SyncDirty();
+			if (fDirty)
+				engine_backup();
 			break;
 		case kMsgPlay:
 			TogglePlay();
@@ -6324,6 +6339,7 @@ MainWindow::OpenSession(const char* name, const char* folder)
 		return;
 	if (fPlaying)
 		Stop();
+	ask_about_backup(folder, name);
 	if (!engine_open_session(folder, name)) {
 		tell_problem("The session was not opened.");
 		if (engine_session_reopened()) {

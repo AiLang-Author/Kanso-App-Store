@@ -31,10 +31,15 @@ Raw stems    Ignore faders and mute.
              with the faders at 0 dB the stems add up to the mixdown within
              0.00001. A single exported clip has its fades. Cancel keeps the
              file that was there.
-Options      (after 9.11.0.2) Undo depth and backup are kept after quitting
-             and are not touched by undo. The metronome choices are saved but
+Options      (after 9.11.0.2) Undo depth is kept after quitting and is not
+             touched by undo. The metronome choices are saved but
              were not listened to. Song details, tempo and
              key are saved with the song, undo, and are empty in a new one.
+Backup       (after 9.11.0.2) Before this, no backup was ever written. Now
+             unsaved work is written every two minutes. The program was killed
+             after an edit and in the middle of a recording: the next start
+             asks, and both the backup and the last save open. A recovered
+             song counts as unsaved.
 Keyboard     (after 9.11.0.2) An armed MIDI track is heard after In was
              switched on and off, and its meter shows the notes.
 Recording    Start, count-in, preroll, stop and forget.

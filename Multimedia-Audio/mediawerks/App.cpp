@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include "Commands.h"
+#include "Dialogs.h"
 #include "Engine.h"
 #include "MainWindow.h"
 #include "Paths.h"
@@ -51,6 +52,13 @@ has_session(const std::string& folder, const std::string& name)
 	return access((folder + "/" + name + ".ardour").c_str(), R_OK) == 0;
 }
 
+static bool
+start_session(const std::string& folder, const std::string& name)
+{
+	ask_about_backup(folder.c_str(), name.c_str());
+	return engine_start(folder.c_str(), name.c_str());
+}
+
 // Opens Projects/Untitled, or makes it. A folder of that name without a
 // session in it is somebody's, so the next number is used.
 static void
@@ -63,7 +71,7 @@ start_untitled()
 		std::string folder = paths().projects + "/" + name;
 		if (access(folder.c_str(), F_OK) == 0 && !has_session(folder, name))
 			continue;
-		engine_start(folder.c_str(), name.c_str());
+		start_session(folder, name);
 		return;
 	}
 }
@@ -84,7 +92,7 @@ public:
 		std::string folder;
 		std::string name;
 		if (!paths_last_session(&folder, &name) || !has_session(folder, name)
-			|| !engine_start(folder.c_str(), name.c_str()))
+			|| !start_session(folder, name))
 			start_untitled();
 		MainWindow* window = new MainWindow();
 		fWindow = BMessenger(window);

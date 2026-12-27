@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <time.h>
 
 // libardour. Playback uses ALSA pcm "default" (PipeWire). Dummy is the fallback.
 
@@ -144,6 +145,15 @@ typedef void (*EngineCrashFn)(const char* text);
 void engine_set_crash_handler(EngineCrashFn fn);
 bool engine_save();
 bool engine_dirty();
+// Writes the unsaved session next to the saved one. A save or a normal close
+// removes it, so one that is there at the next open is from a crash.
+void engine_backup();
+// True when there is one. Times are of the backup and of the last save.
+bool engine_backup_found(const char* dir, const char* snap, time_t* backup,
+	time_t* saved);
+// For the next session that is opened. Without this the backup is used.
+// Not using it deletes it.
+void engine_backup_use(bool use);
 // Why the last save, snapshot, copy, rename, open or new session failed,
 // in words for the person.
 const char* engine_session_problem();

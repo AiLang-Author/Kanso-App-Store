@@ -944,9 +944,57 @@ engine_set_crash_handler(EngineCrashFn fn)
 	gCrash = fn;
 }
 
+static bool gBackupUse = true;
+static bool gBackupUsed = false;
+
+// Ardour asks this while it opens a session that has a backup.
+static int
+backup_answer()
+{
+	gBackupUsed = gBackupUse;
+	gBackupUse = true;
+	fprintf(stderr, "engine: backup %s\n", gBackupUsed ? "used" : "dropped");
+	return gBackupUsed ? 1 : 0;
+}
+
+// Ardour calls a session it just opened clean. After a backup it is not: the
+// work is in no saved file yet, and closing deletes the backup.
+static void
+note_backup(ARDOUR::Session* session)
+{
+	if (gBackupUsed && session != NULL)
+		session->set_dirty();
+	gBackupUsed = false;
+}
+
+void
+engine_backup_use(bool use)
+{
+	gBackupUse = use;
+}
+
+bool
+engine_backup_found(const char* dir, const char* snap, time_t* backup,
+	time_t* saved)
+{
+	std::string file = Glib::build_filename(dir, ARDOUR::legalize_for_path(
+		std::string(snap) + ARDOUR::pending_suffix));
+	struct stat info;
+	if (stat(file.c_str(), &info) != 0 || !S_ISREG(info.st_mode))
+		return false;
+	*backup = info.st_mtime;
+	file = Glib::build_filename(dir,
+		std::string(snap) + ARDOUR::statefile_suffix);
+	*saved = stat(file.c_str(), &info) == 0 ? info.st_mtime : 0;
+	return true;
+}
+
 void
 engine_prepare()
 {
+	static PBD::ScopedConnection asked;
+	ARDOUR::Session::AskAboutPendingState.connect_same_thread(asked,
+		backup_answer);
 	const Paths& p = paths();
 	std::string user = ":" + paths_user_plugins();
 	setenv("XDG_CONFIG_HOME", p.settings.c_str(), 1);
@@ -1084,6 +1132,7 @@ engine_start(const char* session_dir, const char* snapshot)
 			gBackend.c_str(), snapshot, rate, count,
 			(long long)session->transport_sample());
 		gStatus = line;
+		note_backup(session);
 		collect_arrangement(session, (int)rate);
 		log_master(session);
 		gPhase.store(kReady);
@@ -2647,6 +2696,21 @@ engine_dirty()
 	return session->dirty();
 }
 
+void
+engine_backup()
+{
+	ARDOUR::Session* session = borrow_session();
+	if (session == NULL || !session->writable()
+		|| session->actively_recording() || session->exporting())
+		return;
+	ensure_pool();
+	Temporal::TempoMap::fetch();
+	gint64 begin = g_get_monotonic_time();
+	int rc = session->save_state("", true);
+	fprintf(stderr, "engine: backup %d %d ms\n", rc,
+		(int)((g_get_monotonic_time() - begin) / 1000));
+}
+
 bool
 engine_session_info(char* dir, int dirSize, char* snap, int snapSize)
 {
@@ -2785,6 +2849,7 @@ exchange_session(Make make, const char* tag)
 	int rate = (int)audio->sample_rate();
 	if (rate < 1)
 		rate = gRate > 0 ? gRate : 48000;
+	note_backup(gSession);
 	collect_arrangement(gSession, rate);
 	char line[240];
 	snprintf(line, sizeof(line), "%s ready, %s",

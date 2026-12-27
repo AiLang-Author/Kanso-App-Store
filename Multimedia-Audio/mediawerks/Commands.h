@@ -36,6 +36,8 @@ enum {
 	kMsgOpenInstrument	= 'oins',
 	kMsgRemoveInsert	= 'rmin',
 	kMsgPluginPump		= 'plgp',
+	// Unsaved work goes to a backup file now and then.
+	kMsgBackup			= 'bkup',
 	kMsgMeters			= 'mtrs',
 	kMsgOpenChosen		= 'opch',
 	kMsgImportChosen	= 'imch',

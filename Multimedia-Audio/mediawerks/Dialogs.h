@@ -22,6 +22,9 @@ BWindow*	show_prompt(BMessenger target, BRect over, const char* title,
 BWindow*	show_value_prompt(BMessenger target, BRect over, const char* title,
 				const char* prompt, const char* initial, const char* action,
 				float low, float high);
+// Before a session is opened: after a crash there is a backup, and the person
+// says whether to open that or the last save.
+void		ask_about_backup(const char* folder, const char* name);
 BWindow*	show_add_route(BMessenger target, BRect over, const Song& song);
 // Opens an X11 editor for this plug-in. The returned window is always NULL;
 // the editor is not a BWindow of sliders.

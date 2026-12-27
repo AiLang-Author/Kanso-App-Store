@@ -23,8 +23,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "Commands.h"
+#include "Engine.h"
 #include "Ui.h"
 #include "PluginHost.h"
 #include "Song.h"
@@ -839,4 +841,32 @@ show_instrument_window(const Effect* effect, const char* track)
 {
 	plugin_editor_open(effect, track);
 	return NULL;
+}
+
+static BString
+when_text(time_t when)
+{
+	char text[64];
+	struct tm local;
+	strftime(text, sizeof(text), "%b %d, %H:%M:%S",
+		localtime_r(&when, &local));
+	return BString(text);
+}
+
+void
+ask_about_backup(const char* folder, const char* name)
+{
+	engine_backup_use(true);
+	time_t backup = 0;
+	time_t saved = 0;
+	if (!engine_backup_found(folder, name, &backup, &saved))
+		return;
+	BString text("\"");
+	text << name << "\" was not closed properly. There is a backup of it.\n\n"
+		<< "Backup:  " << when_text(backup) << "\n"
+		<< "Last save:  " << when_text(saved) << "\n\n"
+		<< "Opening the last save deletes the backup.";
+	BAlert* alert = new BAlert("Backup", text.String(), "Open Last Save",
+		"Open Backup", NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+	engine_backup_use(alert->Go() != 0);
 }

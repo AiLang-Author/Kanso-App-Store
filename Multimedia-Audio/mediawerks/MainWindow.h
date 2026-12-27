@@ -205,6 +205,7 @@ private:
 			bool				fShowTips;
 			BMessageRunner*		fRunner;
 			BMessageRunner*		fPluginRunner;
+			BMessageRunner*		fBackupRunner;
 
 			BMenuBar*			fMenu;
 			BMenuItem*			fMixerItem;
