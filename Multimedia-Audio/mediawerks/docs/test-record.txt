@@ -1,6 +1,6 @@
 date: 2026-12-27
-commit: 563b145
-version: 9.11.0.4
+commit: 983adcc
+version: 9.11.0.5
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -129,6 +129,15 @@ Plug-ins     NAMp Rations, a VST3 with a native window: open, turn knobs,
              bypassing are steps to undo; a removed plug-in comes back with
              its settings, and adding one leaves the others as they are.
              With the plug-in scan off, undo no longer empties the tracks.
+             Plug-ins without a window of their own get a native one with
+             every setting: drag, switch, double-click for the default,
+             scroll, close, undo while it is open (ACE Compressor, ACE EQ
+             with 24 settings, ACE Delay). It and the console follow each
+             other, also with the console detached. Opened from the Effects
+             tab it says that it is not on a track.
+Amp model    NAMp Rations with an example capture of the Neural Amp Modeler
+             project (A2.nam): a 440 Hz tone comes out with the harmonics of
+             an amp, and the mixdown is the same after save and reopen.
 
 Does not work yet
              A microphone through Kanso's own sound server (F-030). MediaWerks

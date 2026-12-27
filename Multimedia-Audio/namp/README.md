@@ -27,8 +27,8 @@ Open MediaWerks, add NAMp Rations to an audio track from FX, and double-click it
 
 ## What does not work
 
-- The small sliders in the MediaWerks FX panel do not follow knobs turned in the plug-in's window until the song is opened again or an edit is undone.
-- No amp captures come with it. Load `.nam` files from "Captures, MIDI, Settings".
+- No amp captures come with it. Load `.nam` files from "Captures, MIDI, Settings". The newer A2 captures work too.
+- Not tried yet: playing a guitar through it live.
 - NAMp Rack, the stand-alone program, is not packaged.
 
 ## Notes
