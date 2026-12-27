@@ -23,6 +23,10 @@ public:
 			Hit					HitAt(BPoint where) const;
 			void				NoteInsertRemoved(int track, int slot);
 			void				PumpMeters();
+			// Reads the open plug-in's first knobs from the engine: its own
+			// window or automation may have turned them. Call it on the main
+			// window's thread. PumpMeters() draws what changed.
+			void				FollowKnobs();
 
 private:
 			int					OpenIndex() const;
@@ -72,6 +76,8 @@ private:
 			int					fPage;
 			int					fEdit;
 			int					fKnob;
+			// The knobs as last painted.
+			float				fShown[3];
 			float				fScroll;
 			// Where the thumb of the scroll bar is held, or -1.
 			float				fThumbGrab;

@@ -3205,6 +3205,11 @@ MainWindow::MessageReceived(BMessage* message)
 				RestartAudio();
 			}
 			if (fMixer != NULL && !fMixer->IsHidden()) {
+				static int knobTick = 0;
+				if (++knobTick >= 3) {
+					knobTick = 0;
+					fMixer->FollowKnobs();
+				}
 				if (fMixerDetached && fMixerWindow != NULL)
 					fMixerWindow->PostMessage(kMsgMeters);
 				else

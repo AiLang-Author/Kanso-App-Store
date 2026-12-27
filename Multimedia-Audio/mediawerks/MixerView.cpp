@@ -170,6 +170,8 @@ MixerView::MixerView(Studio* studio)
 	fScroll(0),
 	fThumbGrab(-1)
 {
+	for (int knob = 0; knob < 3; knob++)
+		fShown[knob] = -1;
 	// No server erase before Draw. A fader move used to flash the strip.
 	SetViewColor(B_TRANSPARENT_COLOR);
 }
@@ -653,6 +655,37 @@ MixerView::PumpMeters()
 			continue;
 		DrawMeter(i);
 	}
+	const Track* track = channel_at(song, OpenIndex());
+	if (track == NULL || fEdit < 0 || fEdit >= 4
+		|| track->insert[fEdit].Length() == 0)
+		return;
+	int knobs = param_slots(song, track->insert[fEdit].String());
+	for (int knob = 0; knob < knobs && knob < 3; knob++) {
+		if (fabsf(track->knob[fEdit][knob] - fShown[knob]) < 0.002f)
+			continue;
+		// Also when the row is not painted, so it is not asked for again.
+		fShown[knob] = track->knob[fEdit][knob];
+		// The grip is wider than the row when it is at the end.
+		Invalidate(KnobRow(OpenIndex(), knob).InsetByCopy(-5, 0));
+	}
+}
+
+void
+MixerView::FollowKnobs()
+{
+	if (!engine_ok() || fStudio->GetDrag().kind == kDragKnob)
+		return;
+	Track* track = channel_at(fStudio->GetSong(), OpenIndex());
+	int slot = fEdit;
+	if (track == NULL || slot < 0 || slot >= 4
+		|| track->insert[slot].Length() == 0)
+		return;
+	engine_thread_ready();
+	float live[3];
+	int got = plugin_insert_params(track->name.String(),
+		track->insert[slot].String(), live, 3);
+	for (int knob = 0; knob < got; knob++)
+		track->knob[slot][knob] = live[knob];
 }
 
 void
@@ -1147,6 +1180,8 @@ MixerView::PaintStrip(int i)
 		ui_fill(fDraw, trackRect, ui_rgb(16, 16, 18));
 		float x = trackRect.left
 			+ track.knob[fEdit][knob] * trackRect.Width();
+		if (knob < 3)
+			fShown[knob] = track.knob[fEdit][knob];
 		ui_fill(fDraw, BRect(x - 4, row.top + 2, x + 4, row.top + 14),
 			ui_text());
 	}
