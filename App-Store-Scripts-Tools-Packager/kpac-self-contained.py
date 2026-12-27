@@ -194,6 +194,10 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     stage = os.path.abspath(argv[1])
+    if not os.path.isdir(stage):
+        # A misplaced option here used to check nothing and report success.
+        print("no such folder: %s" % argv[1], file=sys.stderr)
+        return 2
     root = os.path.expanduser("~/kanso-br/target")
     check = "--check" in argv
     if "--base" in argv:
