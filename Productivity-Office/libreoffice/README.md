@@ -21,8 +21,8 @@ The Kanso edits are `kanso/kanso-build.patch`.
 
 ## Dependencies
 
-The package requires `kanso_base` and `qt6-base`: the installer fetches Qt from
-the store. The Qt haiku plug-in uses four `BGLView` functions no system library
+The package requires `kanso_base` and `qt6-base` 6.10.3.1 or later: the
+installer fetches Qt from the store. An older `qt6-base` drops quit requests. The Qt haiku plug-in uses four `BGLView` functions no system library
 has, so the package carries `libbglstub.so` and the launcher preloads it.
 ICU 74 and the X11 libraries cairo links are in the package.
 
@@ -34,13 +34,19 @@ Open Writer and Calc, type, save, and open the file again.
 
 ## What does not work
 
-- Base cannot create a new database (no HSQLDB or Firebird in this build). It
-  can open or connect to one.
-- Nobody has rerun the full build from this folder. For 24.8.7.2.2 only
-  `configmgr` was rebuilt, with dconf off, in the tree the earlier packages
-  came from.
+- Printing. Kanso's print server has no printer drivers yet. Export to PDF
+  works.
+- Base has no Java, so Java database drivers (JDBC) do not work.
+- Nobody has rerun the full build from this folder. The packages come from an
+  older tree in which only the changed parts were rebuilt: `configmgr` for
+  24.8.7.2.2; Firebird, Base and the Qt 6 part for 24.8.7.2.3.
 
 ## Notes
+
+- Base uses the built-in Firebird engine. A database made with the older HSQLDB
+  engine is converted when its tables are opened; Base asks first.
+- Alt+Q, `hey ... quit` and the system's shutdown ask about unsaved documents.
+  LibreOffice answers after the user has chosen.
 
 Why earlier packages did not start:
 

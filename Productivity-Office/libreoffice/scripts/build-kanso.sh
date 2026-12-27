@@ -69,7 +69,7 @@ cd "$SRC"
 	--disable-nss \
 	--disable-opencl \
 	--disable-skia \
-	--disable-firebird-sdbc \
+	--enable-firebird-sdbc \
 	--disable-postgresql-sdbc \
 	--disable-odk \
 	--disable-zxing \

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stage LibreOffice 24.8.7.2.2 and write an unsigned .kpac.
+# Stage LibreOffice 24.8.7.2.3 and write an unsigned .kpac.
 # Does not sign and does not publish.
 #
 #   LO_TREE=/path/to/instdir QT_TREE=/path/to/qt6 BGLSTUB=/path/to/libbglstub.so ./pack-kpac.sh
@@ -24,7 +24,7 @@ LO_TREE=${LO_TREE:?set LO_TREE to the LibreOffice instdir}
 QT_TREE=${QT_TREE:?set QT_TREE to the unpacked qt6-base folder}
 BGLSTUB=${BGLSTUB:?set BGLSTUB to libbglstub.so}
 STAGE=${STAGE:-$KPAC_OUT/work/libreoffice-stage}
-OUT=${OUT:-$KPAC_OUT/libreoffice-24.8.7.2.2-x86_64.kpac}
+OUT=${OUT:-$KPAC_OUT/libreoffice-24.8.7.2.3-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 CC=${CC:-gcc}
 
@@ -81,14 +81,14 @@ meta=$(mktemp)
 trap 'rm -f "$meta"' EXIT
 cat > "$meta" << 'EOF'
 name libreoffice
-version 24.8.7.2.2
+version 24.8.7.2.3
 architecture x86_64
 summary Office suite with Writer, Calc, Impress, Draw, Math, and Base
 kind app
 net no
-provides libreoffice = 24.8.7.2.2
+provides libreoffice = 24.8.7.2.3
 requires kanso_base >= 2026.4
-requires qt6-base >= 6.10.3
+requires qt6-base >= 6.10.3.1
 applet	Productivity	LibreOffice	/usr/bin/LibreOffice
 EOF
 

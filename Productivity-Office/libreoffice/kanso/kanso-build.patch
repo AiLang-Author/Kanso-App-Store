@@ -150,3 +150,117 @@
 +}
 +
 +/* vim:set shiftwidth=4 softtabstop=4 expandtab: */
+--- a/vcl/inc/qt5/QtInstance.hxx
++++ b/vcl/inc/qt5/QtInstance.hxx
+@@ -74,6 +74,12 @@
+     DECL_DLLPRIVATE_LINK(updateStyleHdl, Timer*, void);
+     void AfterAppInit() override;
+ 
++    // true while LibreOffice itself ends the Qt event loop
++    bool m_bInDoQuit;
++    // true while the user is asked about unsaved documents
++    bool m_bInShutdown;
++    bool eventFilter(QObject* pObject, QEvent* pEvent) override;
++
+ private Q_SLOTS:
+     bool ImplYield(bool bWait, bool bHandleAllCurrentEvents);
+     static void deleteObjectLater(QObject* pObject);
+--- a/vcl/qt5/QtInstance.cxx
++++ b/vcl/qt5/QtInstance.cxx
+@@ -260,6 +260,8 @@
+     , m_aUpdateStyleTimer("vcl::qt5 m_aUpdateStyleTimer")
+     , m_bUpdateFonts(false)
+     , m_pActivePopup(nullptr)
++    , m_bInDoQuit(false)
++    , m_bInShutdown(false)
+ {
+     ImplSVData* pSVData = ImplGetSVData();
+     const OUString sToolkit = "qt" + OUString::number(QT_VERSION_MAJOR);
+@@ -291,6 +293,7 @@
+     connect(qApp, &QGuiApplication::primaryScreenChanged, this, &QtInstance::primaryScreenChanged);
+     connect(qApp, &QGuiApplication::screenAdded, this, &QtInstance::screenAdded);
+     connect(qApp, &QGuiApplication::screenRemoved, this, &QtInstance::screenRemoved);
++    qApp->installEventFilter(this);
+ 
+ #ifndef EMSCRIPTEN
+     m_bSupportsOpenGL = true;
+@@ -777,7 +780,37 @@
+ void QtInstance::DoQuit()
+ {
+     if (Application::IsOnSystemEventLoop())
++    {
++        m_bInDoQuit = true;
+         QApplication::quit();
++        m_bInDoQuit = false;
++    }
++}
++
++// Alt+Q, "Quit" in the Deskbar and the end of the session reach Qt as
++// QEvent::Quit. Qt then closes one window after the other, which LibreOffice
++// vetoes, and nothing happens. Do what the X11 session manager code does
++// instead: SalEvent::Shutdown asks about unsaved documents and then quits.
++// The sender waits, and gets the real answer: whether the event is accepted
++// decides if a shutdown of the computer goes on or was refused.
++bool QtInstance::eventFilter(QObject* pObject, QEvent* pEvent)
++{
++    if (pEvent->type() != QEvent::Quit || pObject != QCoreApplication::instance() || m_bInDoQuit)
++        return QObject::eventFilter(pObject, pEvent);
++
++    SolarMutexGuard aGuard;
++    pEvent->ignore();
++    SalFrame* pFrame = anyFrame();
++    // The question about unsaved documents may be on the screen already.
++    if (!pFrame || m_bInShutdown)
++        return true;
++    m_bInShutdown = true;
++    // false: LibreOffice is quitting
++    const bool bRefused = pFrame->CallCallback(SalEvent::Shutdown, nullptr);
++    m_bInShutdown = false;
++    if (!bRefused)
++        pEvent->accept();
++    return true;
+ }
+ 
+ void QtInstance::setActivePopup(QtFrame* pFrame)
+--- a/dbaccess/source/ui/dlg/generalpage.cxx
++++ b/dbaccess/source/ui/dlg/generalpage.cxx
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include <config_features.h>
++#include <config_java.h>
+ #include <core_resource.hxx>
+ #include "dsnItem.hxx"
+ #include "generalpage.hxx"
+@@ -156,7 +157,8 @@
+                 if (m_xEmbeddedDBType->find_text(sDisplayName) == -1 &&
+                     dbaccess::ODsnTypeCollection::isEmbeddedDatabase(sURLPrefix))
+                 {
+-#if !HAVE_FEATURE_MACOSX_SANDBOX
++// Without Java, Firebird is the only embedded database there is.
++#if !HAVE_FEATURE_MACOSX_SANDBOX && HAVE_FEATURE_JAVA
+                     if( !officecfg::Office::Common::Misc::ExperimentalMode::get()
+                         && sURLPrefix.startsWith("sdbc:embedded:firebird") )
+                         continue;
+--- a/dbaccess/source/core/dataaccess/datasource.cxx
++++ b/dbaccess/source/core/dataaccess/datasource.cxx
+@@ -68,6 +68,7 @@
+ #include <set>
+ 
+ #include <config_firebird.h>
++#include <config_java.h>
+ 
+ using namespace ::com::sun::star::sdbc;
+ using namespace ::com::sun::star::sdbcx;
+@@ -538,8 +539,11 @@
+         bIgnoreMigration = true;
+     }
+ 
++#if HAVE_FEATURE_JAVA
++    // Without Java an HSQLDB database can only be opened by migrating it.
+     if (!officecfg::Office::Common::Misc::ExperimentalMode::get())
+         bIgnoreMigration = true;
++#endif
+ 
+     if(!bIgnoreMigration && m_pImpl->m_sConnectURL == "sdbc:embedded:hsqldb")
+     {
