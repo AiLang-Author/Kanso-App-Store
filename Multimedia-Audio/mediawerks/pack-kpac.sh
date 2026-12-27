@@ -7,7 +7,7 @@
 # KANSO_BASE_PROVIDES   list of the libraries Kanso OS itself has
 # KANSO_REPO_PROVIDES   list of the libraries the store's library packages have
 # KPAC                  kpac program (default: kpac on PATH)
-# PACKAGE_REVISION      added to the version, for a rebuild of the same version
+# PACKAGE_REVISION      another last number, for a rebuild of the same version
 #
 # Everything lands in /usr/lib/kanso/mediawerks. The program finds the engine
 # from its own place there, so /usr/bin/MediaWerks only starts it.
@@ -25,7 +25,8 @@ OUTDIR=$ENGINE_OUT/kpac
 STAGE=$OUTDIR/stage
 ROOT=$STAGE/usr/lib/kanso/mediawerks
 NAME=mediawerks
-VERSION=9.11.0.${PACKAGE_REVISION:-1}
+VERSION=9.11.0.6
+[ -z "${PACKAGE_REVISION:-}" ] || VERSION=9.11.0.$PACKAGE_REVISION
 
 for f in "$P/bin/ardour-ui" "$P/bin/ardour-preview" "$P/share/ardour9" "$P/etc/ardour9"; do
 	[ -e "$f" ] || { echo "pack-kpac: missing $f (build first)" >&2; exit 1; }

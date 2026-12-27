@@ -1,6 +1,6 @@
 date: 2026-12-27
-commit: 983adcc
-version: 9.11.0.5
+commit: 539fa49
+version: 9.11.0.6
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -147,3 +147,9 @@ Does not work yet
 
 Not tested   A real sound card, real MIDI hardware, clips longer than 10
              minutes, VST3s with an X11 window in this version.
+
+9.11.0.6     The packed files were run: Big Bubble Muff opens in a native window
+             that fits a screen of 1280x800, a knob turned by mouse is heard in
+             the mixdown, and the song sounds the same after save, quit and
+             open. Resizing by the corner keeps the pedal's shape. NAMp Rations
+             and Rations Boost still open at their own size.
