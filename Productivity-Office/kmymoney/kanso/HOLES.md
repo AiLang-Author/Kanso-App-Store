@@ -1,4 +1,4 @@
-# KMyMoney 5.2.2.2 on Kanso
+# KMyMoney 5.2.2.3 on Kanso
 
 Unknown quality. Do not treat this package as finished.
 
@@ -29,7 +29,21 @@ from the constructor (`createActions`). That is the load-time abort.
 OFX and iCalendar do the same and are not in this build. Reconciliation
 calls it from `plug()`, which does not run when the cast fails.
 
-## This package
+## 5.2.2.3
+
+The same program as 5.2.2.2, on the shared packages `qt6-base`, `qt6-svg` and
+`bglstub` instead of its own Qt. With `qt6-svg` the icons show. Settings are
+kept now: the old Qt plug-in destroyed the environment, so the settings path
+was wrong. Its developer files (CMake, `.prl`, `.a`) are gone.
+
+Run on Kanso R4.1 in a VM: installed and upgraded from 5.2.2.1 through the
+installer, new-file wizard, saved, quit, and the next start opened that file.
+R4.1's installer leaves the old version's files behind on an upgrade, so the
+program looks in the shared Qt first.
+
+The two sections below describe 5.2.2.2, which carried its own Qt.
+
+## 5.2.2.2
 
 `KDECMakeSettings.cmake` sets `BUILD_SHARED_LIBS` ON. One
 `libkmm_plugin.so.5` holds `pluginInterfaces()` and the `Plugin`
@@ -81,8 +95,6 @@ the guest.
 
 ## Stand-in holes
 
-- Settings are not kept: after a normal Quit the next start shows the
-  new-file wizard again instead of the last file. Cause not found.
 - Menu XML merge is incomplete: import and export show up more than once
   in the File menu, some titles are raw names ("kmmtools"), and the
   context menus appear in the menu bar.

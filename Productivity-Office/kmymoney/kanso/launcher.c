@@ -1,5 +1,6 @@
 /* Deskbar launcher. BusyBox sh drops LD_LIBRARY_PATH, so the
- * executable and its plugins find libraries from their RUNPATH.
+ * executable and its plugins find libraries from their RUNPATH. Qt comes
+ * from the shared packages qt6-base and qt6-svg.
  */
 #include <stdlib.h>
 #include <unistd.h>
@@ -11,7 +12,9 @@ main(int argc, char **argv)
 	char **args;
 	int i;
 
-	if (setenv("QT_PLUGIN_PATH", "/usr/lib/kanso/kmymoney/plugins", 1) != 0)
+	if (setenv("QT_PLUGIN_PATH",
+			"/usr/lib/kanso/lib/qt6-base/plugins:"
+			"/usr/lib/kanso/lib/qt6-svg/plugins", 1) != 0)
 		return 127;
 	if (setenv("QT_QPA_PLATFORM", "haiku", 1) != 0)
 		return 127;
