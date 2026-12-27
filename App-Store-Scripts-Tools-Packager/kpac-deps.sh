@@ -26,7 +26,7 @@
 #                     [--readelf PATH] [--repo-provides FILE]
 #                     [--private-dir REL]... [--origin APP_FOLDER]
 #
-# --origin records the App Store folder and commit the package is built
+# --origin records the source folder and commit the package is built
 # from (kpac-origin.py). kpac-sign.sh refuses a package without them. It
 # needs --append.
 set -eu

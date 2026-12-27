@@ -53,7 +53,7 @@ App-Store-Scripts-Tools-Packager/kpac-needed-check.sh BASE_PROVIDES DIR
 
 ## 3. Sign and publish
 
-Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package, and prints any findings as a warning. A package that records none, or was packed with uncommitted changes in that folder, is refused.
+Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package, and prints any findings as a warning. A program of the Kanso OS repository, such as the App Store itself, records its folder there instead; the script checks that `KANSO_OS_DIR` has that commit and skips the app folder check. A package that records no folder, or was packed with uncommitted changes, is refused.
 
 ```sh
 App-Store-Scripts-Tools-Packager/kpac-sign.sh PACKAGE.kpac --key KEY.pem --pub KEY.pub
@@ -65,7 +65,7 @@ App-Store-Scripts-Tools-Packager/kpac-publish.sh PACKAGE.kpac --host SSH_TARGET 
 | Tool | Job |
 |---|---|
 | `kpac-deps.sh` | Writes a package's `requires` and `provides`. Every packer calls it, including the Kanso OS build |
-| `kpac-origin.py` | Records the app folder and commit in a package, through `kpac-deps.sh --origin APP_FOLDER`. They are the attributes `KANSO:origin_folder` and `KANSO:origin_commit`, because `kpac create` refuses an unknown metadata line |
+| `kpac-origin.py` | Records the source folder and commit in a package, through `kpac-deps.sh --origin APP_FOLDER`. They are the attributes `KANSO:origin_folder` and `KANSO:origin_commit`, because `kpac create` refuses an unknown metadata line |
 | `kpac-pack-lib.py` | Packs the shared libraries listed in `System-Libraries/<group>/packages.json` as library packages |
 | `kpac-share-qt.py` | Repacks a Qt app onto the shared Qt packages |
 | `launchers/` | Launcher sources that `kpac-share-qt.py` compiles |

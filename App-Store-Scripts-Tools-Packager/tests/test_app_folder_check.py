@@ -312,9 +312,9 @@ class Origin(Store):
         return subprocess.run(["git", "-C", self.store] + list(arguments),
             check=True, capture_output=True, text=True).stdout.strip()
 
-    def origin(self):
+    def origin(self, folder=APP):
         subprocess.run([sys.executable, "-I", ORIGIN, "write",
-            "--folder", os.path.join(self.store, APP),
+            "--folder", os.path.join(self.store, folder),
             "--stage", self.stage, "--append", self.meta], check=True)
         with open(self.meta) as handle:
             rows = [line.rstrip("\n").split("\t") for line in handle]
@@ -327,6 +327,29 @@ class Origin(Store):
     def test_uncommitted_change_is_marked(self):
         self.add("GoodApp.cpp", "\n")
         self.assertTrue(self.origin()[1].endswith("-dirty"))
+
+    def os_program(self):
+        """The same repository, as a Kanso OS one with the program in it."""
+        for path in ("src/kanso/apps/depot/a.cpp", "src/kanso/libs/b.cpp"):
+            path = os.path.join(self.store, path)
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w"):
+                pass
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@localhost",
+            "commit", "-q", "-m", "os")
+
+    def test_os_program_is_marked_as_one(self):
+        self.os_program()
+        self.assertEqual(self.origin("src/kanso/apps/depot"),
+            ["kanso-os:src/kanso/apps/depot", self.git("rev-parse", "HEAD")])
+
+    def test_os_program_needs_its_libraries_committed(self):
+        self.os_program()
+        with open(os.path.join(self.store, "src/kanso/libs/b.cpp"), "w") as f:
+            f.write("changed\n")
+        self.assertTrue(
+            self.origin("src/kanso/apps/depot")[1].endswith("-dirty"))
 
 
 if __name__ == "__main__":

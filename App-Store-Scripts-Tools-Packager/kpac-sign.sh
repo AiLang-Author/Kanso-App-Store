@@ -7,7 +7,10 @@
 # no symbol version the base system lacks. One failing package stops the
 # run, and nothing is signed. The App Store folder it was built from, at the
 # commit recorded in the package, is checked with app-folder-check.py too:
-# its findings are printed as a warning and do not stop the run. A package
+# its findings are printed as a warning and do not stop the run. A program of
+# the Kanso OS repository, such as the App Store itself, records that instead:
+# its commit has to be in KANSO_OS_DIR (default ~/kanso-wt/main), and the app
+# folder check, which is for App Store folders, is not run on it. A package
 # that records no folder, or was built with uncommitted changes in it, is
 # refused. A package that already has a signature is
 # verified only.
@@ -75,6 +78,16 @@ check_folder() {
 	*-dirty)
 		echo "kpac-sign: $1: $folder had uncommitted changes when it was packed" >&2
 		return 1
+		;;
+	esac
+	case $folder in
+	kanso-os:*)
+		if ! git -C "$os_dir" cat-file -e \
+				"$commit:${folder#kanso-os:}" 2>/dev/null; then
+			echo "kpac-sign: $1: $os_dir has no ${folder#kanso-os:} at commit $commit" >&2
+			return 1
+		fi
+		return 0
 		;;
 	esac
 	tree=$(mktemp -d "$check_dir/kpac-folder-XXXXXX")
