@@ -512,6 +512,14 @@ static const AskFirst kAskFirst[] = {
 };
 
 static void
+tell_audio(const char* what)
+{
+	(new BAlert("Audio", what, "OK", NULL, NULL, B_WIDTH_AS_USUAL,
+		B_WARNING_ALERT))->Go(NULL);
+	fprintf(stderr, "ui: told: %s\n", what);
+}
+
+static void
 start_roll_runner(MainWindow* window, BMessageRunner** runner, bool* playing,
 	TransportView* transport, Song& song)
 {
@@ -846,7 +854,7 @@ MainWindow::TakeMixer()
 			track.input = strip.input != 0;
 			for (int slot = 0; slot < 2; slot++)
 				track.send[slot] = info.send[slot];
-			char wired[32];
+			char wired[96];
 			wired[0] = '\0';
 			engine_output_label(track.name.String(), wired,
 				(int)sizeof(wired));
@@ -3190,6 +3198,11 @@ MainWindow::MessageReceived(BMessage* message)
 			plugin_sync_transport(fPlaying, fSong);
 			engine_keep_clean();
 			SyncDirty();
+			if (engine_audio_lost()) {
+				tell_audio("The sound card stopped. It may have been "
+					"unplugged.");
+				RestartAudio();
+			}
 			if (fMixer != NULL && !fMixer->IsHidden()) {
 				if (fMixerDetached && fMixerWindow != NULL)
 					fMixerWindow->PostMessage(kMsgMeters);
@@ -3256,6 +3269,7 @@ MainWindow::MessageReceived(BMessage* message)
 			UpdateTitle();
 			LoadArrangement();
 			InvalidateSong();
+			TellAudioProblem();
 			break;
 		case kMsgStop:
 			Stop();
@@ -3865,6 +3879,8 @@ MainWindow::MessageReceived(BMessage* message)
 		}
 		case kMsgOptionsResult:
 			engine_apply_options();
+			if (message->FindBool("audio"))
+				RestartAudio();
 			fSong.ScanPlugins();
 			if (fInspector != NULL)
 				fInspector->RescanFolders();
@@ -4717,6 +4733,29 @@ MainWindow::AddTrack()
 }
 
 void
+MainWindow::TellAudioProblem()
+{
+	std::string problem = engine_audio_problem();
+	if (!problem.empty())
+		tell_audio(problem.c_str());
+}
+
+// The devices in the options are opened. Everything stops for a moment.
+void
+MainWindow::RestartAudio()
+{
+	if (ImportBusy())
+		return;
+	if (fPlaying)
+		Stop();
+	if (!engine_audio_restart())
+		tell_audio("The sound card could not be started.");
+	TellAudioProblem();
+	LoadArrangement(true);
+	InvalidateSong();
+}
+
+void
 MainWindow::UpdateTitle()
 {
 	fSong.sessionName = fSessionName;
@@ -4725,9 +4764,9 @@ MainWindow::UpdateTitle()
 		title << "*";
 	if (engine_ok()) {
 		const char* backend = engine_backend();
-		if (backend == NULL || backend[0] == '\0')
-			backend = "Dummy";
-		title << " - MediaWerks [" << backend << "]";
+		title << " - MediaWerks";
+		if (backend == NULL || strcmp(backend, "ALSA") != 0)
+			title << " [no sound card]";
 	}
 	else
 		title << " - MediaWerks";
@@ -5240,7 +5279,7 @@ MainWindow::LoadArrangement(bool keep)
 		track.playlist = info.playlist;
 		track.playlistName = info.playlist_name;
 		track.output = "Master";
-		char wired[32];
+		char wired[96];
 		engine_output_label(track.name.String(), wired, (int)sizeof(wired));
 		if (wired[0] != '\0')
 			track.output = wired;
@@ -5323,7 +5362,7 @@ MainWindow::LoadArrangement(bool keep)
 	fSong.master.channels = 2;
 	fSong.master.fader = kFaderUnity;
 	fSong.master.color = ui_rgb(210, 176, 64);
-	fSong.master.output = "HDMI";
+	fSong.master.output = "Main Out";
 	EngineStrip master;
 	if (engine_master(&master)) {
 		if (master.name[0] != '\0')
@@ -5349,8 +5388,7 @@ MainWindow::LoadArrangement(bool keep)
 				fSong.master.insertOn[slot] ? "on" : "bypassed");
 		}
 	}
-	fSong.LoadHardwareOutputs();
-	char wired[32];
+	char wired[96];
 	engine_output_label(fSong.master.name.String(), wired, (int)sizeof(wired));
 	if (wired[0] != '\0')
 		fSong.master.output = wired;

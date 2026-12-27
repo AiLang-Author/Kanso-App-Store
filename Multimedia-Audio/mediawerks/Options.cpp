@@ -19,6 +19,8 @@ Options::Options()
 	scanPlugins(true),
 	clickAccent(true),
 	clickOnlyRecording(false),
+	hearArmed(false),
+	bufferSize(256),
 	projects(paths().projects),
 	samples(paths().samples),
 	plugins(paths_user_plugins())
@@ -43,6 +45,10 @@ tidy(Options* chosen)
 		chosen->recentSessions = 1;
 	if (chosen->recentSessions > 50)
 		chosen->recentSessions = 50;
+	int size = 64;
+	while (size < chosen->bufferSize && size < 4096)
+		size *= 2;
+	chosen->bufferSize = size;
 	if (chosen->projects.empty())
 		chosen->projects = fresh.projects;
 	if (chosen->samples.empty())
@@ -80,6 +86,14 @@ read_options()
 			found.clickAccent = number != 0;
 		else if (strcmp(line, "click-recording") == 0)
 			found.clickOnlyRecording = number != 0;
+		else if (strcmp(line, "monitor-armed") == 0)
+			found.hearArmed = number != 0;
+		else if (strcmp(line, "buffer") == 0)
+			found.bufferSize = number;
+		else if (strcmp(line, "audio-output") == 0)
+			found.audioOutput = value;
+		else if (strcmp(line, "audio-input") == 0)
+			found.audioInput = value;
 		else if (strcmp(line, "projects") == 0)
 			found.projects = value;
 		else if (strcmp(line, "samples") == 0)
@@ -122,9 +136,13 @@ options_set(const Options& chosen)
 		return false;
 	}
 	fprintf(file, "undo %d\nrecent %d\nbackup %d\nscan %d\naccent %d\n"
-		"click-recording %d\n", now.undoSteps,
+		"click-recording %d\nmonitor-armed %d\nbuffer %d\n", now.undoSteps,
 		now.recentSessions, now.backup, now.scanPlugins, now.clickAccent,
-		now.clickOnlyRecording);
+		now.clickOnlyRecording, now.hearArmed, now.bufferSize);
+	if (!now.audioOutput.empty())
+		fprintf(file, "audio-output %s\n", now.audioOutput.c_str());
+	if (!now.audioInput.empty())
+		fprintf(file, "audio-input %s\n", now.audioInput.c_str());
 	if (now.projects != fresh.projects)
 		fprintf(file, "projects %s\n", now.projects.c_str());
 	if (now.samples != fresh.samples)

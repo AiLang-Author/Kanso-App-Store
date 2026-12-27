@@ -58,6 +58,7 @@
 #include "ardour/interthread_info.h"
 #include "ardour/internal_send.h"
 #include "ardour/playlist_source.h"
+#include "ardour/auditioner.h"
 #include "ardour/io.h"
 #include "ardour/location.h"
 #include "ardour/audio_buffer.h"
@@ -127,6 +128,13 @@ struct PlugLane {
 
 static bool plugin_lane(const std::shared_ptr<ARDOUR::Route>& route,
 	int slot, int param, PlugLane* out, bool create);
+
+// The engine declares this and uses the filter, but never defines it.
+void
+ARDOUR::MidiPort::set_inbound_filter(MidiFilter filter)
+{
+	_inbound_midi_filter = filter;
+}
 
 namespace {
 
@@ -210,6 +218,9 @@ std::atomic<int> gPhase(kIdle);
 std::string gStatus = "Engine is not connected.";
 std::string gDetail = "Ardour UI prototype. The engine is not connected.";
 std::string gBackend = "Dummy";
+// The device went away while it ran, such as a USB card that was unplugged.
+std::atomic<bool> gAudioLost(false);
+std::atomic<bool> gAudioClosing(false);
 std::vector<EngineTrack> gTracks;
 EngineTrack gMasterChain;
 std::vector<EngineRegion> gRegions;
@@ -729,38 +740,64 @@ log_master(ARDOUR::Session* session)
 // ALSA "default" is the PipeWire plugin. The socket belongs to the
 // signed-in user. ARDOUR_ALSA_DEVICE skips the hw card scan. Debug 512
 // forces two channels. Never hw:1,11.
-bool
-start_alsa(ARDOUR::AudioEngine* engine, float rate)
-{
-	char runtime[64];
-	const char* env = getenv("XDG_RUNTIME_DIR");
-	if (env != NULL && env[0] != '\0')
-		snprintf(runtime, sizeof(runtime), "%s", env);
-	else
-		snprintf(runtime, sizeof(runtime), "/run/user/%u",
-			(unsigned)geteuid());
-	setenv("XDG_RUNTIME_DIR", runtime, 0);
-	setenv("PIPEWIRE_RUNTIME_DIR", runtime, 1);
-	fprintf(stderr, "engine: pipewire runtime %s\n", runtime);
-	setenv("ARDOUR_ALSA_DEVICE", "default", 1);
-	setenv("ARDOUR_ALSA_DEBUG", "512", 1);
+// Why the chosen devices are not the ones in use. Empty when they are.
+static std::string gAudioProblem;
 
+static std::vector<std::string>
+physical_ports(ARDOUR::DataType type, bool capture)
+{
+	std::vector<std::string> found;
+	ARDOUR::AudioEngine* engine = ARDOUR::AudioEngine::instance();
+	if (engine == NULL)
+		return found;
+	engine->get_ports("", type, (ARDOUR::PortFlags)(ARDOUR::IsPhysical
+		| (capture ? ARDOUR::IsOutput : ARDOUR::IsInput)), found);
+	// capture_10 comes after capture_2.
+	std::sort(found.begin(), found.end(), [](const std::string& a,
+			const std::string& b) {
+		bool mainA = a.compare(0, 7, "system:") == 0;
+		bool mainB = b.compare(0, 7, "system:") == 0;
+		return mainA != mainB ? mainA : PBD::naturally_less(a.c_str(), b.c_str());
+	});
+	return found;
+}
+
+// out is "default" for the output that Kanso plays through, or a card as
+// "hw:ID,0". in is empty for no input, or a card. The input is opened on the
+// card itself: Kanso links programs that play, not programs that record, and
+// a capture stream from "default" would wait for its link forever.
+static bool
+open_alsa(ARDOUR::AudioEngine* engine, float rate, const std::string& out,
+	const std::string& in, float inRate, int buffer)
+{
+	// The engine takes the device from here, by name.
+	setenv("ARDOUR_ALSA_DEVICE", out.c_str(), 1);
+	setenv("ARDOUR_ALSA_DEBUG", "512", 1);
+	bool one = in == out;
+	if (in.empty() || one)
+		unsetenv("ARDOUR_ALSA_EXT");
+	else {
+		// Two cards have two clocks. The engine keeps them together, and
+		// with a small buffer a hiccup of either costs a second of sound.
+		buffer = std::max(buffer, 1024);
+		char second[160];
+		snprintf(second, sizeof(second), "%s@%d/%d*3", in.c_str(),
+			(int)inRate, buffer);
+		setenv("ARDOUR_ALSA_EXT", second, 1);
+	}
+	// A new backend would pull the ports from under an open session.
 	std::shared_ptr<ARDOUR::AudioBackend> backend
-		= engine->set_backend("ALSA", "ardour-ui", "");
+		= engine->current_backend_name() == "ALSA" ? engine->current_backend()
+			: engine->set_backend("ALSA", "ardour-ui", "");
 	if (!backend) {
 		fprintf(stderr, "engine: ALSA backend was not created\n");
 		return false;
 	}
 	const std::string none = ARDOUR::AudioBackend::get_standard_device_name(
 		ARDOUR::AudioBackend::DeviceNone);
-	// No microphone yet. Kanso links programs that play, not programs that
-	// record: a capture stream would wait for its link forever, here.
-	if (backend->set_input_device_name(none) != 0) {
-		fprintf(stderr, "engine: ALSA input device was rejected\n");
-		return false;
-	}
-	if (backend->set_output_device_name("default") != 0) {
-		fprintf(stderr, "engine: ALSA output device was rejected\n");
+	if (backend->set_input_device_name(one ? out : none) != 0
+		|| backend->set_output_device_name(out) != 0) {
+		fprintf(stderr, "engine: ALSA device was rejected\n");
 		return false;
 	}
 	// The sequencer lets other programs use the keyboards too, and finds
@@ -781,21 +818,88 @@ start_alsa(ARDOUR::AudioEngine* engine, float rate)
 		fprintf(stderr, "engine: ALSA sample rate was rejected\n");
 		return false;
 	}
-	if (engine->set_buffer_size(256) != 0)
+	if (engine->set_buffer_size((uint32_t)buffer) != 0)
 		fprintf(stderr, "engine: ALSA kept its default buffer size\n");
-	if (engine->current_backend_name() != "ALSA") {
-		fprintf(stderr, "engine: backend is %s, wanted ALSA\n",
-			engine->current_backend_name().c_str());
-		return false;
-	}
 	if (engine->start() != 0) {
 		fprintf(stderr, "engine: ALSA did not start: %s\n",
 			engine->get_last_backend_error().c_str());
 		return false;
 	}
-	fprintf(stderr, "engine: ALSA default started, midi %s\n",
+	// The card may have run at another rate than asked. Everything would play
+	// at the wrong pitch.
+	if (fabs((double)engine->sample_rate() - (double)rate) > 1.0
+		|| physical_ports(ARDOUR::DataType::AUDIO, false).empty()) {
+		engine->stop();
+		fprintf(stderr, "engine: ALSA %s cannot play at %.0f\n", out.c_str(),
+			rate);
+		return false;
+	}
+	fprintf(stderr, "engine: ALSA out %s in %s buffer %d, %d inputs, midi %s\n",
+		out.c_str(), in.empty() ? "none" : in.c_str(),
+		(int)engine->samples_per_cycle(),
+		(int)physical_ports(ARDOUR::DataType::AUDIO, true).size(),
 		backend->midi_option().c_str());
 	return true;
+}
+
+// Opens the devices from the options, and says in gAudioProblem what had to
+// be left out.
+static bool
+start_alsa(ARDOUR::AudioEngine* engine, float rate)
+{
+	char runtime[64];
+	const char* env = getenv("XDG_RUNTIME_DIR");
+	if (env != NULL && env[0] != '\0')
+		snprintf(runtime, sizeof(runtime), "%s", env);
+	else
+		snprintf(runtime, sizeof(runtime), "/run/user/%u",
+			(unsigned)geteuid());
+	setenv("XDG_RUNTIME_DIR", runtime, 0);
+	setenv("PIPEWIRE_RUNTIME_DIR", runtime, 1);
+
+	Options chosen = options();
+	const std::string system = "default";
+	std::string out = chosen.audioOutput.empty() ? system : chosen.audioOutput;
+	std::string in = chosen.audioInput;
+	gAudioProblem.clear();
+	// A second card that does not know the song's rate is converted.
+	std::vector<float> rates(1, rate);
+	if (!in.empty() && in != out) {
+		if (rate != 48000)
+			rates.push_back(48000);
+		if (rate != 44100)
+			rates.push_back(44100);
+	}
+	bool open = false;
+	for (size_t i = 0; i < rates.size(); i++) {
+		if (open)
+			engine->stop();
+		open = open_alsa(engine, rate, out, in, rates[i], chosen.bufferSize);
+		if (!open || in.empty()
+			|| !physical_ports(ARDOUR::DataType::AUDIO, true).empty())
+			break;
+	}
+	if (!open && out != system) {
+		gAudioProblem = "The chosen audio output could not be opened. It may "
+			"be unplugged, in use by Kanso or another program, or not made "
+			"for this song's sample rate. The system output is used.";
+		open = open_alsa(engine, rate, system, in, rate,
+			chosen.bufferSize);
+	}
+	if (!open) {
+		// As plain as it gets.
+		open = open_alsa(engine, rate, system, "", rate, 256);
+	}
+	if (open && !in.empty()
+		&& physical_ports(ARDOUR::DataType::AUDIO, true).empty()) {
+		if (!gAudioProblem.empty())
+			gAudioProblem += "\n\n";
+		gAudioProblem += "The chosen audio input could not be opened. It may "
+			"be unplugged or in use by another program. There is no input.";
+	}
+	if (!gAudioProblem.empty())
+		fprintf(stderr, "engine: audio problem: %s\n", gAudioProblem.c_str());
+	return open;
 }
 
 bool
@@ -916,6 +1020,43 @@ ready_for_session()
 	engine_apply_options();
 }
 
+// The engine wires new things to the first card by name, and the card of the
+// input ("extern") sorts before the chosen output ("system").
+void
+use_main_output(const std::shared_ptr<ARDOUR::IO>& io)
+{
+	if (!io)
+		return;
+	const std::string second = "extern:playback_";
+	for (uint32_t i = 0; i < io->n_ports().n_audio(); i++) {
+		std::shared_ptr<ARDOUR::Port> port = io->nth(i);
+		std::vector<std::string> others;
+		if (!port)
+			continue;
+		port->get_connections(others);
+		for (size_t k = 0; k < others.size(); k++) {
+			if (others[k].compare(0, second.size(), second) != 0)
+				continue;
+			io->disconnect(port, others[k]);
+			io->connect(port, "system:playback_"
+				+ others[k].substr(second.size()));
+			fprintf(stderr, "engine: %s moved to the main output\n",
+				port->name().c_str());
+		}
+	}
+}
+
+// Nothing in the program sets the output of these two.
+void
+use_main_output_for_clicks(ARDOUR::Session* session)
+{
+	if (session == NULL)
+		return;
+	use_main_output(session->click_io());
+	if (session->the_auditioner())
+		use_main_output(session->the_auditioner()->output());
+}
+
 // A new session with a stereo master, written to disk. NULL when it cannot
 // be saved.
 ARDOUR::Session*
@@ -927,6 +1068,8 @@ create_session(ARDOUR::AudioEngine& engine, const std::string& folder,
 	profile.master_out_channels = 2;
 	std::unique_ptr<ARDOUR::Session> session(new ARDOUR::Session(engine,
 		folder, name, &profile, "", false, 0));
+	if (session->master_out())
+		use_main_output(session->master_out()->output());
 	int rc = session->save_state(name);
 	if (rc != 0) {
 		fprintf(stderr, "engine: new failed save %d\n", rc);
@@ -1069,7 +1212,7 @@ engine_start(const char* session_dir, const char* snapshot)
 		}
 		gBackend = "Dummy";
 		if (start_alsa(engine, rate))
-			gBackend = "HDMI";
+			gBackend = "ALSA";
 		else if (!start_dummy(engine, rate))
 			return false;
 
@@ -1084,6 +1227,12 @@ engine_start(const char* session_dir, const char* snapshot)
 		}
 		engine->set_session(session);
 		gSession = session;
+		static PBD::ScopedConnection halted;
+		engine->Halted.connect_same_thread(halted, [](const char* why) {
+			fprintf(stderr, "engine: audio halted %s\n", why != NULL ? why : "");
+			if (!gAudioClosing.load())
+				gAudioLost.store(true);
+		});
 		fprintf(stderr, "engine: session writable %d mount %d\n",
 			session->writable() ? 1 : 0,
 			directory_is_readonly(session_dir) ? 1 : 0);
@@ -1103,10 +1252,10 @@ engine_start(const char* session_dir, const char* snapshot)
 		}
 
 		char line[640];
-		if (gBackend == "HDMI") {
+		if (gBackend == "ALSA") {
 			snprintf(line, sizeof(line),
 				"Connected to libardour.\n"
-				"Backend: ALSA default (PipeWire, HDMI)\n"
+				"Backend: ALSA\n"
 				"Session: %s (%s)\n"
 				"Folder: %s\n"
 				"Sample rate: %.0f\n"
@@ -1133,6 +1282,7 @@ engine_start(const char* session_dir, const char* snapshot)
 			(long long)session->transport_sample());
 		gStatus = line;
 		note_backup(session);
+		use_main_output_for_clicks(session);
 		collect_arrangement(session, (int)rate);
 		log_master(session);
 		gPhase.store(kReady);
@@ -1881,7 +2031,8 @@ append_other(const std::string& full, std::string* into)
 		text += 10;
 	if (!into->empty())
 		*into += ", ";
-	*into += strncmp(text, "system:", 7) == 0 ? hardware_label(full) : text;
+	*into += strncmp(text, "system:", 7) == 0
+		|| strncmp(text, "extern:", 7) == 0 ? hardware_label(full) : text;
 }
 
 int
@@ -1958,27 +2109,32 @@ input_port(const std::shared_ptr<ARDOUR::Route>& route, int channel)
 std::vector<std::string>
 hardware_inputs(ARDOUR::DataType type)
 {
-	std::vector<std::string> found;
-	ARDOUR::AudioEngine* engine = ARDOUR::AudioEngine::instance();
-	if (engine == NULL)
-		return found;
-	engine->get_ports("", type,
-		(ARDOUR::PortFlags)(ARDOUR::IsOutput | ARDOUR::IsPhysical), found);
-	std::sort(found.begin(), found.end());
-	return found;
+	return physical_ports(type, true);
 }
 
 // A MIDI track that has no input yet hears every keyboard.
-void
-connect_keyboards(const std::shared_ptr<ARDOUR::Route>& route)
+static void
+connect_sources(const std::shared_ptr<ARDOUR::Route>& route)
 {
 	std::shared_ptr<ARDOUR::Port> port = input_port(route, 0);
-	if (!port || port->type() != ARDOUR::DataType::MIDI || port->connected())
+	if (!port || port->connected())
 		return;
-	std::vector<std::string> keys = hardware_inputs(ARDOUR::DataType::MIDI);
-	for (size_t i = 0; i < keys.size(); i++) {
-		int rc = route->input()->connect(port, keys[i]);
-		fprintf(stderr, "engine: keyboard %s -> %s %d\n", keys[i].c_str(),
+	std::vector<std::string> sources = hardware_inputs(port->type());
+	if (port->type() == ARDOUR::DataType::AUDIO) {
+		// The first input left, the second right. One input goes to both.
+		std::shared_ptr<ARDOUR::Port> right = audio_port(route->input(), 1);
+		if (sources.empty() || (right && right->connected()))
+			return;
+		route->input()->connect(port, sources[0]);
+		if (right)
+			route->input()->connect(right, sources[sources.size() > 1 ? 1 : 0]);
+		fprintf(stderr, "engine: input %s -> %s\n", sources[0].c_str(),
+			route->name().c_str());
+		return;
+	}
+	for (size_t i = 0; i < sources.size(); i++) {
+		int rc = route->input()->connect(port, sources[i]);
+		fprintf(stderr, "engine: keyboard %s -> %s %d\n", sources[i].c_str(),
 			route->name().c_str(), rc);
 	}
 }
@@ -2012,6 +2168,51 @@ set_port_other(const std::shared_ptr<ARDOUR::IO>& io,
 	return rc;
 }
 
+// "Main Out" for the only pair, "Main Out 3-4" when there are more.
+static std::string
+hardware_pair_label(const std::string& port)
+{
+	bool main = port.compare(0, 7, "system:") == 0;
+	size_t digits = port.find_last_not_of("0123456789") + 1;
+	int pair = (atoi(port.c_str() + digits) - 1) / 2;
+	std::string base = port.substr(0, digits);
+	size_t others = 0;
+	std::vector<std::string> all
+		= physical_ports(ARDOUR::DataType::AUDIO, false);
+	for (size_t i = 0; i < all.size(); i++)
+		others += all[i].compare(0, base.size(), base) == 0;
+	std::string label = main ? "Main Out" : "Second Out";
+	if (others > 2) {
+		label += " " + std::to_string(pair * 2 + 1) + "-"
+			+ std::to_string(pair * 2 + 2);
+	}
+	return label;
+}
+
+// What a route's output goes into, by the name of the port at the other end.
+static std::string
+destination_label(const std::string& port)
+{
+	if (port.compare(0, 7, "system:") == 0 || port.compare(0, 7, "extern:") == 0)
+		return port.find("playback_") != std::string::npos
+			&& port.find("midi") == std::string::npos
+			? hardware_pair_label(port) : hardware_label(port);
+	size_t colon = port.find(':');
+	size_t from = colon == std::string::npos ? 0 : colon + 1;
+	size_t slash = port.rfind('/');
+	return port.substr(from, slash == std::string::npos || slash < from
+		? std::string::npos : slash - from);
+}
+
+// The port that carries a route's sound, or its notes when it has none.
+static ARDOUR::DataType
+output_type(const std::shared_ptr<ARDOUR::PortSet const>& ports)
+{
+	return ports->num_ports(ARDOUR::DataType::AUDIO) == 0
+		&& ports->num_ports(ARDOUR::DataType::MIDI) > 0
+		? ARDOUR::DataType::MIDI : ARDOUR::DataType::AUDIO;
+}
+
 void
 output_label_of(const std::shared_ptr<ARDOUR::Route>& route, char* dest, size_t size)
 {
@@ -2021,58 +2222,84 @@ output_label_of(const std::shared_ptr<ARDOUR::Route>& route, char* dest, size_t 
 	std::shared_ptr<ARDOUR::PortSet const> ports = route->output()->ports();
 	if (!ports)
 		return;
-	uint32_t n = ports->num_ports(ARDOUR::DataType::AUDIO);
-	bool any = false;
-	bool all_master = n > 0;
-	bool all_hdmi = n > 0;
-	for (uint32_t i = 0; i < n; i++) {
-		std::shared_ptr<ARDOUR::Port> port = ports->port(ARDOUR::DataType::AUDIO, i);
-		if (!port)
-			continue;
+	ARDOUR::DataType type = output_type(ports);
+	std::set<std::string> found;
+	for (uint32_t i = 0; i < ports->num_ports(type); i++) {
+		std::shared_ptr<ARDOUR::Port> port = ports->port(type, i);
 		std::vector<std::string> live;
-		port->get_connections(live);
-		if (live.empty()) {
-			all_master = false;
-			all_hdmi = false;
-			continue;
-		}
-		any = true;
-		for (size_t c = 0; c < live.size(); c++) {
-			if (live[c].find("Master/audio_in") == std::string::npos)
-				all_master = false;
-			if (live[c].find("system:playback_") == std::string::npos)
-				all_hdmi = false;
-		}
+		if (port)
+			port->get_connections(live);
+		for (size_t c = 0; c < live.size(); c++)
+			found.insert(destination_label(live[c]));
 	}
-	if (!any)
-		copy_text(dest, size, "Off");
-	else if (all_master)
-		copy_text(dest, size, "Master");
-	else if (all_hdmi)
-		copy_text(dest, size, "HDMI");
-	else
-		copy_text(dest, size, "Custom");
+	if (found.size() == 1)
+		copy_text(dest, size, *found.begin());
+	else if (found.size() > 1)
+		copy_text(dest, size, "Several");
 }
 
-bool
-playback_port(int index, std::string* name)
+// The channel a MIDI track listens to is its capture filter. The engine
+// changes the channel of recorded notes only, so a track with a channel out
+// uses the capture filter to change what is played live. The channel in is
+// then kept with the track, and filtered where the notes arrive.
+const char* const kMidiNode = "MediaWerksMidi";
+
+int
+midi_channel_in(const std::shared_ptr<ARDOUR::MidiTrack>& track)
 {
-	ARDOUR::AudioEngine* engine = ARDOUR::AudioEngine::instance();
-	if (engine == NULL || name == NULL || index < 0)
-		return false;
-	std::vector<std::string> sinks;
-	ARDOUR::PortFlags flags = (ARDOUR::PortFlags)(ARDOUR::IsInput | ARDOUR::IsPhysical);
-	engine->get_ports("", ARDOUR::DataType::AUDIO, flags, sinks);
-	std::vector<std::string> play;
-	for (size_t i = 0; i < sinks.size(); i++) {
-		if (sinks[i].find("playback_") != std::string::npos)
-			play.push_back(sinks[i]);
+	uint16_t mask = track->get_capture_channel_mask();
+	switch (track->get_capture_channel_mode()) {
+		case ARDOUR::FilterChannels:
+			return mask == 0xffff || mask == 0 ? 0 : ffs(mask);
+		case ARDOUR::ForceChannel: {
+			XMLNode* node = track->extra_xml(kMidiNode);
+			int channel = 0;
+			if (node != NULL)
+				node->get_property("channel-in", channel);
+			return channel < 0 || channel > 16 ? 0 : channel;
+		}
+		default:
+			return 0;
 	}
-	std::sort(play.begin(), play.end());
-	if (index >= (int)play.size())
-		return false;
-	*name = play[(size_t)index];
-	return true;
+}
+
+int
+midi_channel_out(const std::shared_ptr<ARDOUR::MidiTrack>& track)
+{
+	uint16_t mask = track->get_playback_channel_mask();
+	return track->get_playback_channel_mode() != ARDOUR::ForceChannel
+		|| mask == 0 ? 0 : ffs(mask);
+}
+
+// The filter at the port is not part of a saved song: called for every track
+// that is read.
+void
+filter_midi_port(const std::shared_ptr<ARDOUR::MidiTrack>& track)
+{
+	if (!track->input())
+		return;
+	std::shared_ptr<ARDOUR::MidiPort> port = track->input()->midi(0);
+	if (!port)
+		return;
+	int channel = track->get_capture_channel_mode() == ARDOUR::ForceChannel
+		? midi_channel_in(track) : 0;
+	ARDOUR::MidiPort::MidiFilter filter;
+	if (channel > 0) {
+		filter = [channel](ARDOUR::MidiBuffer& notes, ARDOUR::MidiBuffer&) {
+			for (ARDOUR::MidiBuffer::iterator i = notes.begin();
+					i != notes.end();) {
+				Evoral::Event<samplepos_t> event(*i, false);
+				if (event.is_channel_event() && event.channel() != channel - 1)
+					i = notes.erase(i);
+				else
+					++i;
+			}
+			return true;
+		};
+	}
+	PBD::Mutex::Lock lock(
+		ARDOUR::AudioEngine::instance()->process_lock());
+	port->set_inbound_filter(filter);
 }
 
 void
@@ -2130,6 +2357,10 @@ fill_strip(const std::shared_ptr<ARDOUR::Route>& route, EngineStrip* out)
 		"engine: strip %s fader %.2f (%+.1f dB) pan %.2f mute %d solo %d rec %d monitor %d\n",
 		out->name, out->fader, fader_db(out->fader), out->pan,
 		out->mute, out->solo, out->rec, out->input);
+	std::shared_ptr<ARDOUR::MidiTrack> midi
+		= std::dynamic_pointer_cast<ARDOUR::MidiTrack>(route);
+	if (midi)
+		filter_midi_port(midi);
 	log_ports(out->name, route->input(), "in");
 	log_ports(out->name, route->output(), "out");
 	EngineInput inputs[8];
@@ -2563,67 +2794,258 @@ engine_set_input(const char* name, int channel, const char* other_port)
 	return rc == 0;
 }
 
+int
+engine_output_choices(const char* name, EngineEnd* out, int max)
+{
+	ARDOUR::Session* session = borrow_session();
+	if (out == NULL || max <= 0 || session == NULL)
+		return 0;
+	std::shared_ptr<ARDOUR::Route> route = route_for_control(session, name);
+	if (!route || !route->output())
+		return 0;
+	std::shared_ptr<ARDOUR::PortSet const> ports = route->output()->ports();
+	if (!ports)
+		return 0;
+	char now[96];
+	output_label_of(route, now, sizeof(now));
+	int count = 0;
+	auto add = [&](const std::string& id, const std::string& label) {
+		if (count >= max)
+			return;
+		EngineEnd& row = out[count++];
+		memset(&row, 0, sizeof(row));
+		copy_text(row.id, sizeof(row.id), id);
+		copy_text(row.label, sizeof(row.label), label);
+		row.current = label == now;
+	};
+	add("", "Off");
+	if (output_type(ports) == ARDOUR::DataType::MIDI) {
+		std::vector<std::string> all
+			= physical_ports(ARDOUR::DataType::MIDI, false);
+		for (size_t i = 0; i < all.size(); i++)
+			add("port:" + all[i], hardware_label(all[i]));
+		return count;
+	}
+	std::shared_ptr<ARDOUR::Route> master = session->master_out();
+	if (master && !route->is_master())
+		add("route:" + master->name(), master->name());
+	// Only tracks go into a bus, so no bus can end up feeding itself.
+	if (std::dynamic_pointer_cast<ARDOUR::Track>(route)) {
+		std::shared_ptr<ARDOUR::RouteList const> routes = session->get_routes();
+		for (auto const& other : *routes) {
+			if (other && !std::dynamic_pointer_cast<ARDOUR::Track>(other)
+				&& !other->is_singleton() && audio_port(other->input(), 0))
+				add("route:" + other->name(), other->name());
+		}
+	}
+	std::vector<std::string> all = physical_ports(ARDOUR::DataType::AUDIO, false);
+	std::string last;
+	for (size_t i = 0; i < all.size(); i++) {
+		std::string label = hardware_pair_label(all[i]);
+		if (label != last)
+			add("port:" + all[i], label);
+		last = label;
+	}
+	return count;
+}
+
 bool
-engine_set_output(const char* name, const char* which)
+engine_set_output(const char* name, const char* id)
 {
 	ensure_pool();
-	if (which == NULL)
-		return false;
-	bool want_master = strcmp(which, "Master") == 0;
-	bool want_hdmi = strcmp(which, "HDMI") == 0;
-	bool want_off = strcmp(which, "Off") == 0;
-	if (!want_master && !want_hdmi && !want_off)
-		return false;
 	ARDOUR::Session* session = borrow_session();
-	if (session == NULL)
+	if (session == NULL || id == NULL)
 		return false;
 	std::shared_ptr<ARDOUR::Route> route = route_for_control(session, name);
 	if (!route || !route->output())
 		return false;
-	if (want_master && route->is_master())
-		return false;
-	if (want_hdmi && !route->is_master())
-		return false;
-
 	std::shared_ptr<ARDOUR::PortSet> ports = route->output()->ports();
-	uint32_t n = ports ? ports->num_ports(ARDOUR::DataType::AUDIO) : 0;
+	if (!ports)
+		return false;
+	ARDOUR::DataType type = output_type(ports);
+	uint32_t n = ports->num_ports(type);
 	if (n == 0)
 		return false;
-	std::vector<std::string> dest(n);
-	if (want_master) {
-		std::shared_ptr<ARDOUR::Route> master = session->master_out();
-		if (!master)
+	// Where the left and the right side go.
+	std::string to[2];
+	std::string want = id;
+	if (want.compare(0, 6, "route:") == 0) {
+		std::shared_ptr<ARDOUR::Route> other
+			= route_for_control(session, want.c_str() + 6);
+		std::shared_ptr<ARDOUR::Port> left
+			= other ? audio_port(other->input(), 0) : NULL;
+		if (!left || other == route || type != ARDOUR::DataType::AUDIO)
 			return false;
-		for (uint32_t i = 0; i < n; i++) {
-			std::shared_ptr<ARDOUR::Port> in = audio_port(master->input(), (int)i);
-			if (!in)
-				return false;
-			dest[i] = in->name();
-		}
-	} else if (want_hdmi) {
-		for (uint32_t i = 0; i < n; i++) {
-			if (!playback_port((int)i, &dest[i]))
-				return false;
-		}
-	}
+		std::shared_ptr<ARDOUR::Port> right = audio_port(other->input(), 1);
+		to[0] = left->name();
+		to[1] = right ? right->name() : to[0];
+	} else if (want.compare(0, 5, "port:") == 0) {
+		std::vector<std::string> all = physical_ports(type, false);
+		std::vector<std::string>::iterator at
+			= std::find(all.begin(), all.end(), want.substr(5));
+		if (at == all.end())
+			return false;
+		to[0] = to[1] = *at;
+		if (type == ARDOUR::DataType::AUDIO && at + 1 != all.end()
+			&& hardware_pair_label(at[0]) == hardware_pair_label(at[1]))
+			to[1] = at[1];
+	} else if (!want.empty())
+		return false;
 
 	bool ok = true;
 	for (uint32_t i = 0; i < n; i++) {
-		std::shared_ptr<ARDOUR::Port> port = ports->port(ARDOUR::DataType::AUDIO, i);
-		if (set_port_other(route->output(), port, dest[i]) != 0)
+		std::shared_ptr<ARDOUR::Port> port = ports->port(type, i);
+		if (set_port_other(route->output(), port, to[i % 2]) != 0)
+			ok = false;
+		// One channel is heard on both sides.
+		if (n == 1 && to[1] != to[0]
+			&& route->output()->connect(port, to[1]) != 0)
 			ok = false;
 	}
-	char label[32];
+	char label[96];
 	output_label_of(route, label, sizeof(label));
 	fprintf(stderr, "engine: output %s -> %s (%s)\n",
-		route->name().c_str(), which, label);
+		route->name().c_str(), id, label);
 	log_ports(route->name().c_str(), route->output(), "out");
-	if (want_master || want_off) {
-		std::shared_ptr<ARDOUR::Route> master = session->master_out();
-		if (master)
-			log_ports(master->name().c_str(), master->input(), "in");
-	}
 	return ok;
+}
+
+static std::shared_ptr<ARDOUR::MidiTrack>
+midi_track_named(const char* name)
+{
+	ARDOUR::Session* session = borrow_session();
+	return std::dynamic_pointer_cast<ARDOUR::MidiTrack>(session == NULL
+		? std::shared_ptr<ARDOUR::Route>() : route_for_control(session, name));
+}
+
+int
+engine_midi_channel(const char* name, bool out)
+{
+	std::shared_ptr<ARDOUR::MidiTrack> track = midi_track_named(name);
+	if (!track)
+		return -1;
+	return out ? midi_channel_out(track) : midi_channel_in(track);
+}
+
+bool
+engine_set_midi_channel(const char* name, bool out, int channel)
+{
+	std::shared_ptr<ARDOUR::MidiTrack> track = midi_track_named(name);
+	if (!track || channel < 0 || channel > 16)
+		return false;
+	ensure_pool();
+	int in = out ? midi_channel_in(track) : channel;
+	int force = out ? channel : midi_channel_out(track);
+	track->extra_xml(kMidiNode, true)->set_property("channel-in", in);
+	track->set_playback_channel_mode(force == 0 ? ARDOUR::AllChannels
+		: ARDOUR::ForceChannel, force == 0 ? 0xffff : 1 << (force - 1));
+	if (force > 0)
+		track->set_capture_channel_mode(ARDOUR::ForceChannel,
+			1 << (force - 1));
+	else
+		track->set_capture_channel_mode(in == 0 ? ARDOUR::AllChannels
+			: ARDOUR::FilterChannels, in == 0 ? 0xffff : 1 << (in - 1));
+	filter_midi_port(track);
+	if (borrow_session() != NULL)
+		borrow_session()->set_dirty();
+	fprintf(stderr, "engine: midi channel %s %s %d\n", name,
+		out ? "out" : "in", channel);
+	return true;
+}
+
+// The sound cards, from the kernel's own list. "hw:ID,0" stays the same when
+// cards are plugged in another order.
+std::vector<EngineDevice>
+engine_audio_devices()
+{
+	std::map<int, std::pair<std::string, std::string> > cards;
+	std::vector<EngineDevice> found;
+	char line[512];
+	FILE* file = fopen("/proc/asound/cards", "r");
+	if (file == NULL)
+		return found;
+	while (fgets(line, sizeof(line), file) != NULL) {
+		int number = 0;
+		char id[64];
+		// " 0 [Intel          ]: HDA-Intel - HDA Intel"
+		if (sscanf(line, " %d [%63[^] ]", &number, id) != 2)
+			continue;
+		line[strcspn(line, "\n")] = '\0';
+		const char* name = strstr(line, " - ");
+		cards[number] = std::make_pair(std::string(id),
+			std::string(name != NULL ? name + 3 : id));
+	}
+	fclose(file);
+	file = fopen("/proc/asound/pcm", "r");
+	if (file == NULL)
+		return found;
+	std::map<int, int> each;
+	std::vector<int> owner;
+	std::vector<std::string> part;
+	while (fgets(line, sizeof(line), file) != NULL) {
+		int card = 0;
+		int number = 0;
+		char id[128];
+		// "00-03: HDMI 0 : HDMI 0 : playback 1 : capture 1"
+		if (sscanf(line, "%d-%d: %127[^:]", &card, &number, id) != 3
+			|| cards.find(card) == cards.end())
+			continue;
+		EngineDevice device;
+		device.id = "hw:" + cards[card].first + "," + std::to_string(number);
+		device.name = cards[card].second;
+		device.output = strstr(line, ": playback ") != NULL;
+		device.input = strstr(line, ": capture ") != NULL;
+		found.push_back(device);
+		each[card]++;
+		owner.push_back(card);
+		part.push_back(id);
+	}
+	fclose(file);
+	for (size_t i = 0; i < found.size(); i++) {
+		if (each[owner[i]] < 2)
+			continue;
+		size_t end = part[i].find_last_not_of(' ');
+		found[i].name += ", " + part[i].substr(0, end + 1) + " ("
+			+ found[i].id.substr(found[i].id.rfind(',') + 1) + ")";
+	}
+	return found;
+}
+
+bool
+engine_audio_restart()
+{
+	ARDOUR::AudioEngine* engine = ARDOUR::AudioEngine::instance();
+	ARDOUR::Session* session = borrow_session();
+	if (engine == NULL || session == NULL || session->exporting())
+		return false;
+	ensure_pool();
+	Temporal::TempoMap::fetch();
+	if (session->transport_rolling()) {
+		session->request_stop(false, false, ARDOUR::TRS_UI);
+		for (int i = 0; i < 100 && session->transport_rolling(); i++)
+			Glib::usleep(10000);
+	}
+	gAudioLost.store(false);
+	gAudioClosing = true;
+	engine->stop();
+	bool ok = start_alsa(engine, (float)session->nominal_sample_rate());
+	gAudioClosing = false;
+	fprintf(stderr, "engine: audio restarted %d\n", ok ? 1 : 0);
+	return ok;
+}
+
+bool
+engine_audio_lost()
+{
+	return gAudioLost.exchange(false);
+}
+
+std::string
+engine_audio_problem()
+{
+	std::string problem = gAudioProblem;
+	gAudioProblem.clear();
+	return problem;
 }
 
 void
@@ -2850,6 +3272,7 @@ exchange_session(Make make, const char* tag)
 	if (rate < 1)
 		rate = gRate > 0 ? gRate : 48000;
 	note_backup(gSession);
+	use_main_output_for_clicks(gSession);
 	collect_arrangement(gSession, rate);
 	char line[240];
 	snprintf(line, sizeof(line), "%s ready, %s",
@@ -3257,7 +3680,7 @@ engine_set_rec(const char* name, int on)
 		std::sort(caps.begin(), caps.end());
 	}
 	if (want) {
-		connect_keyboards(route);
+		connect_sources(route);
 		// Songs saved before had "playback only" here, which keeps an armed
 		// track's input silent.
 		if (track->monitoring_control()
@@ -3396,7 +3819,7 @@ engine_set_monitor(const char* name, int on)
 		return false;
 	// Automatic plays the track, and its input while it is armed.
 	if (on)
-		connect_keyboards(route);
+		connect_sources(route);
 	int choice = on ? (int)ARDOUR::MonitorInput : (int)ARDOUR::MonitorAuto;
 	std::shared_ptr<ARDOUR::MonitorControl> control = route->monitoring_control();
 	if ((int)control->monitoring_choice() == choice)
@@ -9624,8 +10047,9 @@ engine_apply_options()
 	ARDOUR::Config->set_periodic_safety_backups(chosen.backup);
 	ARDOUR::Config->set_use_click_emphasis(chosen.clickAccent);
 	ARDOUR::Config->set_click_record_only(chosen.clickOnlyRecording);
-	// Nothing else plays an armed track's input here.
-	ARDOUR::Config->set_monitoring_model(ARDOUR::SoftwareMonitoring);
+	// MIDI tracks play what comes in either way.
+	ARDOUR::Config->set_monitoring_model(chosen.hearArmed
+		? ARDOUR::SoftwareMonitoring : ARDOUR::ExternalMonitoring);
 }
 
 // Ardour has no key signature and no length in bars.

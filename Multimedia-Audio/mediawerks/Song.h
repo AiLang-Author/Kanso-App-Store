@@ -108,7 +108,7 @@ struct Track {
 	float		knob[4][3];
 	BString		send[2];
 	// Main path. Arrange tracks sum to Master. The master bus names
-	// the output it is showing (HDMI, and the other jacks on this machine).
+	// the output of the sound card it goes to.
 	BString		output;
 	bool		bus;
 	// Empty means one Volume lane while automation is open. At most two.
@@ -427,13 +427,9 @@ public:
 	BString		year;
 	BString		copyright;
 
-	// Console bus. Not an arrange lane. hardwareOutputs are display names
-	// read from the machine; picking one does not open a card.
+	// Console bus. Not an arrange lane.
 	bool		hasMaster;
 	Track		master;
-	BString		masterOutputId;
-	std::vector<BString>	hardwareOutputs;
-	std::vector<BString>	hardwareIds;
 	int			sampleRate;
 	std::vector<MidiNote>	notes;
 	std::vector<AutoPoint>	autos;
@@ -442,7 +438,6 @@ public:
 	std::shared_ptr<const EngineHeld>		held;
 	std::shared_ptr<const EngineTimeline>	timeline;
 
-	void		LoadHardwareOutputs();
 	void		ScanPlugins();
 	const Effect*	FindEffect(const char* name) const;
 

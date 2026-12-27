@@ -17,7 +17,7 @@ void engine_shutdown();
 bool engine_ok();
 const char* engine_status();
 const char* engine_detail();
-// "HDMI" when ALSA default is running, "Dummy" otherwise.
+// "ALSA" when a sound card is running, "Dummy" otherwise.
 const char* engine_backend();
 
 void engine_roll();
@@ -213,10 +213,30 @@ int engine_input_choices(const char* name, int channel, EngineEnd* out, int max)
 // other_port empty, or "Off", drops the live connections on that input.
 bool engine_set_input(const char* name, int channel, const char* other_port);
 
-// "Master", "HDMI", or "Off". A track can take Master or Off. The master
-// bus can take HDMI or Off. HDMI is the existing system:playback ports.
-// This does not open a device and does not enable capture.
-bool engine_set_output(const char* name, const char* which);
+// Where a track or bus can go. The first row is Off, with an empty id. Then
+// Master, the buses (for tracks) and the outputs of the sound card. A MIDI
+// track without an instrument gets the MIDI outputs.
+int engine_output_choices(const char* name, EngineEnd* out, int max);
+bool engine_set_output(const char* name, const char* id);
+// 0 is every channel, else 1 to 16. -1 when it is not a MIDI track. In: only
+// this channel is recorded and heard. Out: everything is sent on it.
+int engine_midi_channel(const char* name, bool out);
+bool engine_set_midi_channel(const char* name, bool out, int channel);
+
+struct EngineDevice {
+	std::string	id;
+	std::string	name;
+	bool		input;
+	bool		output;
+};
+
+std::vector<EngineDevice> engine_audio_devices();
+// Opens the devices that are in the options now. The song stays open.
+bool engine_audio_restart();
+// True once after the device went away.
+bool engine_audio_lost();
+// Why a chosen device is not in use, for the person. Says it once.
+std::string engine_audio_problem();
 void engine_output_label(const char* name, char* dest, int size);
 
 // 0..1 on the same scale as the fader. 0 when the route is silent.

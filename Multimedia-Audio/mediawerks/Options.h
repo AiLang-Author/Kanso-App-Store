@@ -12,6 +12,11 @@ struct Options {
 	bool		scanPlugins;
 	bool		clickAccent;
 	bool		clickOnlyRecording;
+	bool		hearArmed;
+	int			bufferSize;
+	// Cards as "hw:ID,0". Empty is the output Kanso uses, and no input.
+	std::string	audioOutput;
+	std::string	audioInput;
 	std::string	projects;
 	std::string	samples;
 	std::string	plugins;

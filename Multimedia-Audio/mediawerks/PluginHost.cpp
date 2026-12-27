@@ -1077,7 +1077,7 @@ audio_main(void*)
 				}
 				gAudioOk = false;
 				copy_cap(gAudioError, (int)sizeof(gAudioError),
-					"HDMI preview stopped");
+					"Preview stopped");
 				gAudioRun.store(false);
 				break;
 			}
@@ -1439,11 +1439,11 @@ draw_voice(Voice* voice)
 	else if (!backend)
 		snprintf(status, sizeof(status), "No audio backend");
 	else if (!gAudioOk && gAudioError[0] != '\0')
-		snprintf(status, sizeof(status), "HDMI preview unavailable: %s", gAudioError);
+		snprintf(status, sizeof(status), "Preview unavailable: %s", gAudioError);
 	else if (!gAudioOk)
-		snprintf(status, sizeof(status), "Opening HDMI preview…");
+		snprintf(status, sizeof(status), "Opening preview…");
 	else
-		snprintf(status, sizeof(status), "HDMI preview   peak %.3f", peak);
+		snprintf(status, sizeof(status), "Preview   peak %.3f", peak);
 	view->DrawString(status, BPoint(16, kEditH - 22));
 	view->Sync();
 

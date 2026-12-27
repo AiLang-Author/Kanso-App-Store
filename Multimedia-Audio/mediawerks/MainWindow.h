@@ -129,6 +129,8 @@ private:
 			void				ToggleInput();
 			float				MenuHeight() const;
 			void				UpdateTitle();
+			void				RestartAudio();
+			void				TellAudioProblem();
 			void				NoteDirty();
 			void				RemoveInsert(int index, int slot);
 			void				ApplyHistory(const Song& state);

@@ -2250,6 +2250,32 @@ public:
 			"Look for plug-ins at start", now.scanPlugins);
 		add_page(fTabs, general);
 
+		BView* audio = make_page("Audio");
+		std::vector<EngineDevice> cards = engine_audio_devices();
+		fOutput = AddDevices(audio, BRect(16, 16, 570, 38), "Output:",
+			"Same as Kanso", cards, false, now.audioOutput, &fOutputs);
+		fInput = AddDevices(audio, BRect(16, 52, 570, 74), "Input:", "None",
+			cards, true, now.audioInput, &fInputs);
+		static const char* sizes[] = {
+			"64", "128", "256", "512", "1024", "2048", "4096"
+		};
+		fBuffer = add_menu(audio, BRect(16, 88, 570, 110), "buffer",
+			"Buffer size:", sizes, 7, number_index(sizes, 7, now.bufferSize),
+			110);
+		audio->AddChild(new BStringView(BRect(16, 120, 570, 140), "buffers",
+			"Smaller answers faster, larger does not crackle. Two different "
+			"cards use at least 1024."));
+		fHear = add_check(audio, BRect(16, 152, 570, 174), "hear",
+			"Play the input of an armed audio track (not with a microphone "
+			"near speakers)", now.hearArmed);
+		audio->AddChild(new BStringView(BRect(16, 190, 570, 210), "direct",
+			"A card that is chosen as output here is not free for other "
+			"programs."));
+		audio->AddChild(new BStringView(BRect(16, 212, 570, 232), "where",
+			"The inputs, outputs and MIDI channels of each track are under "
+			"Send in the console."));
+		add_page(fTabs, audio);
+
 		BView* metronome = make_page("Metronome");
 		fEmphasis = add_check(metronome, BRect(16, 16, 560, 38), "emph",
 			"Accent the first beat of a bar", now.clickAccent);
@@ -2293,9 +2319,50 @@ public:
 	}
 
 private:
+	// The first item is for no card. A chosen card that is not there now stays
+	// in the list, so that Apply does not forget it.
+	BMenuField* AddDevices(BView* page, BRect frame, const char* label,
+		const char* first, const std::vector<EngineDevice>& cards, bool input,
+		const std::string& chosen, std::vector<std::string>* ids)
+	{
+		std::vector<std::string> names(1, first);
+		ids->assign(1, "");
+		int marked = 0;
+		for (size_t i = 0; i < cards.size(); i++) {
+			if (input ? !cards[i].input : !cards[i].output)
+				continue;
+			if (cards[i].id == chosen)
+				marked = (int)ids->size();
+			ids->push_back(cards[i].id);
+			names.push_back(cards[i].name);
+		}
+		if (marked == 0 && !chosen.empty()) {
+			marked = (int)ids->size();
+			ids->push_back(chosen);
+			names.push_back(chosen + " (not connected)");
+		}
+		std::vector<const char*> labels;
+		for (size_t i = 0; i < names.size(); i++)
+			labels.push_back(names[i].c_str());
+		return add_menu(page, frame, label, label, labels.data(),
+			(int)labels.size(), marked, 110);
+	}
+
+	static std::string Picked(BMenuField* field,
+		const std::vector<std::string>& ids)
+	{
+		int32 index = field->Menu()->IndexOf(field->Menu()->FindMarked());
+		return index >= 0 && index < (int32)ids.size() ? ids[index] : "";
+	}
+
 	void Apply()
 	{
+		Options before = options();
 		Options chosen;
+		chosen.audioOutput = Picked(fOutput, fOutputs);
+		chosen.audioInput = Picked(fInput, fInputs);
+		chosen.bufferSize = atoi(marked_label(fBuffer, "256"));
+		chosen.hearArmed = checked(fHear);
 		chosen.undoSteps = atoi(field_text(fUndo));
 		chosen.recentSessions = atoi(marked_label(fRecent, "10"));
 		chosen.backup = checked(fBackup);
@@ -2318,13 +2385,23 @@ private:
 		fProjects->SetText(now.projects.c_str());
 		fSamples->SetText(now.samples.c_str());
 		fPlugins->SetText(now.plugins.c_str());
-		fTarget.SendMessage(kMsgOptionsResult);
+		BMessage result(kMsgOptionsResult);
+		result.AddBool("audio", now.audioOutput != before.audioOutput
+			|| now.audioInput != before.audioInput
+			|| now.bufferSize != before.bufferSize);
+		fTarget.SendMessage(&result);
 	}
 
 	BTextControl*	fUndo;
 	BMenuField*		fRecent;
 	BCheckBox*		fBackup;
 	BCheckBox*		fScan;
+	BMenuField*		fOutput;
+	BMenuField*		fInput;
+	BMenuField*		fBuffer;
+	std::vector<std::string>	fOutputs;
+	std::vector<std::string>	fInputs;
+	BCheckBox*		fHear;
 	BCheckBox*		fEmphasis;
 	BCheckBox*		fRecordOnly;
 	BTextControl*	fProjects;

@@ -423,9 +423,12 @@ MixerView::InputBlock(int index) const
 			int got = engine_inputs(track->name.String(), rows, 8);
 			if (got > 0)
 				count = got;
+			// The two MIDI channels.
+			if (track->midi)
+				count += 2;
 		}
 	}
-	return 16.f + count * 14.f;
+	return 20.f + count * 14.f;
 }
 
 BRect
@@ -872,7 +875,7 @@ MixerView::PaintMixer()
 	if (song.hasMaster) {
 		char path[96];
 		const char* out = song.master.output.Length() > 0
-			? song.master.output.String() : "HDMI";
+			? song.master.output.String() : "Main Out";
 		snprintf(path, sizeof(path), "Tracks sum to Master | %s", out);
 		ui_text(fDraw, BPoint(92, 15), path, ui_dim(), 11);
 	}
@@ -1023,8 +1026,28 @@ MixerView::PaintStrip(int i)
 		}
 		for (int row = 0; row < nIn; row++) {
 			char line[220];
-			snprintf(line, sizeof(line), "%s   %s", rows[row].port,
-				rows[row].other);
+			char label[16];
+			if (strncmp(rows[row].port, "midi", 4) == 0)
+				snprintf(label, sizeof(label), "MIDI");
+			else if (nIn == 2)
+				snprintf(label, sizeof(label), "%s", row == 0 ? "Left" : "Right");
+			else
+				snprintf(label, sizeof(label), "Input %d", row + 1);
+			snprintf(line, sizeof(line), "%s   %s", label, rows[row].other);
+			ui_text(fDraw, BPoint(input.left + 8, input.top + 26 + row * 14),
+				line, ui_text(), 11);
+		}
+		for (int way = 0; way < 2 && track.midi; way++) {
+			int channel = engine_ok()
+				? engine_midi_channel(track.name.String(), way == 1) : 0;
+			char line[64];
+			if (channel > 0)
+				snprintf(line, sizeof(line), "Channel %s   %d",
+					way == 1 ? "out" : "in", channel);
+			else
+				snprintf(line, sizeof(line), "Channel %s   %s",
+					way == 1 ? "out" : "in", way == 1 ? "as played" : "all");
+			int row = (nIn > 0 ? nIn : 1) + way;
 			ui_text(fDraw, BPoint(input.left + 8, input.top + 26 + row * 14),
 				line, ui_text(), 11);
 		}
@@ -1139,55 +1162,11 @@ first_empty_insert(const Track& track)
 	return -1;
 }
 
-// A track's main out is Master or Off. The master bus is HDMI or Off.
-// HDMI means the system:playback ports already held by ALSA default.
-static bool
-choose_output(BView* view, BPoint where, Track& track, bool master)
+// The row that was picked, or -1.
+static int
+pick_end(BView* view, BPoint where, const EngineEnd* choices, int count)
 {
-	const char* options[2];
-	int count = 0;
-	if (master) {
-		options[count++] = "HDMI";
-		options[count++] = "Off";
-	} else {
-		options[count++] = "Master";
-		options[count++] = "Off";
-	}
-	char current[32];
-	current[0] = '\0';
-	if (engine_ok())
-		engine_output_label(track.name.String(), current, (int)sizeof(current));
-	if (current[0] == '\0') {
-		const char* shown = track.output.String();
-		snprintf(current, sizeof(current), "%s",
-			shown[0] != '\0' ? shown : (master ? "HDMI" : "Master"));
-	}
-	BPopUpMenu menu("output", false, false);
-	for (int i = 0; i < count; i++) {
-		BMenuItem* item = new BMenuItem(options[i], NULL);
-		if (strcmp(current, options[i]) == 0)
-			item->SetMarked(true);
-		menu.AddItem(item);
-	}
-	BMenuItem* chosen = menu.Go(view->ConvertToScreen(where));
-	if (chosen == NULL)
-		return false;
-	if (!engine_set_output(track.name.String(), chosen->Label()))
-		return false;
-	engine_output_label(track.name.String(), current, (int)sizeof(current));
-	if (current[0] != '\0')
-		track.output = current;
-	return true;
-}
-
-static bool
-choose_input(BView* view, BPoint where, const char* route, int channel)
-{
-	EngineEnd choices[16];
-	int count = engine_input_choices(route, channel, choices, 16);
-	if (count < 1)
-		return false;
-	BPopUpMenu menu("input", false, false);
+	BPopUpMenu menu("connect", false, false);
 	for (int i = 0; i < count; i++) {
 		BMenuItem* item = new BMenuItem(choices[i].label, NULL);
 		if (choices[i].current)
@@ -1195,16 +1174,54 @@ choose_input(BView* view, BPoint where, const char* route, int channel)
 		menu.AddItem(item);
 	}
 	BMenuItem* chosen = menu.Go(view->ConvertToScreen(where));
-	if (chosen == NULL)
+	return chosen != NULL ? menu.IndexOf(chosen) : -1;
+}
+
+static const int kMaxEnds = 128;
+
+static bool
+choose_output(BView* view, BPoint where, Track& track)
+{
+	std::vector<EngineEnd> choices(kMaxEnds);
+	int count = engine_output_choices(track.name.String(), choices.data(),
+		kMaxEnds);
+	int picked = pick_end(view, where, choices.data(), count);
+	if (picked < 0
+		|| !engine_set_output(track.name.String(), choices[picked].id))
 		return false;
-	const char* id = "";
-	for (int i = 0; i < count; i++) {
-		if (strcmp(choices[i].label, chosen->Label()) == 0) {
-			id = choices[i].id;
-			break;
-		}
+	char now[96];
+	engine_output_label(track.name.String(), now, (int)sizeof(now));
+	if (now[0] != '\0')
+		track.output = now;
+	return true;
+}
+
+static bool
+choose_input(BView* view, BPoint where, const char* route, int channel)
+{
+	std::vector<EngineEnd> choices(kMaxEnds);
+	int count = engine_input_choices(route, channel, choices.data(), kMaxEnds);
+	int picked = pick_end(view, where, choices.data(), count);
+	return picked >= 0 && engine_set_input(route, channel, choices[picked].id);
+}
+
+static bool
+choose_midi_channel(BView* view, BPoint where, const char* route, bool out)
+{
+	EngineEnd choices[17];
+	memset(choices, 0, sizeof(choices));
+	int now = engine_midi_channel(route, out);
+	for (int i = 0; i <= 16; i++) {
+		if (i == 0)
+			snprintf(choices[i].label, sizeof(choices[i].label), "%s",
+				out ? "As played" : "All channels");
+		else
+			snprintf(choices[i].label, sizeof(choices[i].label),
+				"Channel %d", i);
+		choices[i].current = i == now;
 	}
-	return engine_set_input(route, channel, id);
+	int picked = pick_end(view, where, choices, 17);
+	return picked >= 0 && engine_set_midi_channel(route, out, picked);
 }
 
 void
@@ -1316,6 +1333,13 @@ MixerView::MouseDown(BPoint where)
 					channel = (int)((where.y - line) / 14.f);
 				if (channel < 0)
 					channel = 0;
+				int way = channel - (nIn > 0 ? nIn : 1);
+				if (track.midi && way >= 0) {
+					if (choose_midi_channel(this, where, track.name.String(),
+							way > 0))
+						fStudio->InvalidateSong();
+					return;
+				}
 				if (nIn > 0 && channel >= nIn)
 					channel = nIn - 1;
 				if (choose_input(this, where, track.name.String(), channel))
@@ -1323,7 +1347,7 @@ MixerView::MouseDown(BPoint where)
 				return;
 			}
 			if (RouteRow(i, 0).Contains(where)) {
-				if (choose_output(this, where, track, track.bus))
+				if (choose_output(this, where, track))
 					fStudio->InvalidateSong();
 				return;
 			}

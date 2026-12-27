@@ -65,12 +65,11 @@ Song::Song()
 	lengthBars(28),
 	keySignature("C"),
 	hasMaster(false),
-	masterOutputId("hdmi:1:11"),
 	sampleRate(48000)
 {
 	master.name = "Master";
 	master.bus = true;
-	master.output = "HDMI";
+	master.output = "Main Out";
 	master.channels = 2;
 	master.color = ui_rgb(210, 176, 64);
 	ScanPlugins();
@@ -114,89 +113,6 @@ Song::FindEffect(const char* name) const
 			return &effects[i];
 	}
 	return NULL;
-}
-
-static void
-output_name(const char* id, const char* label, int connected, char* shown,
-	size_t size)
-{
-	if (id == NULL)
-		id = "";
-	if (label == NULL)
-		label = "";
-	if (strncmp(id, "hdmi:", 5) == 0) {
-		const char* last = strrchr(id, ':');
-		const char* dev = last != NULL ? last + 1 : "";
-		if (connected && strcmp(label, "HDMI") == 0)
-			snprintf(shown, size, "HDMI");
-		else
-			snprintf(shown, size, "HDMI %s", dev);
-		return;
-	}
-	if (strncmp(id, "analog:", 7) == 0) {
-		const char* name = strchr(id + 7, ':');
-		name = name != NULL ? name + 1 : id;
-		if (strstr(name, "Headphone") != NULL) {
-			snprintf(shown, size, "Headphones");
-			return;
-		}
-		size_t len = strlen(name);
-		if (len > 5 && strcmp(name + len - 5, " Jack") == 0)
-			snprintf(shown, size, "%.*s", (int)(len - 5), name);
-		else
-			snprintf(shown, size, "%s", name);
-		return;
-	}
-	if (label[0] != '\0')
-		snprintf(shown, size, "%s", label);
-	else
-		snprintf(shown, size, "%s", id);
-}
-
-void
-Song::LoadHardwareOutputs()
-{
-	hardwareOutputs.clear();
-	hardwareIds.clear();
-	masterOutputId = "hdmi:1:11";
-	master.output = "HDMI";
-
-	FILE* file = fopen("/var/kanso/audio/outputs", "r");
-	if (file == NULL)
-		return;
-	char line[512];
-	while (fgets(line, sizeof(line), file) != NULL) {
-		if (strncmp(line, "output\t", 7) != 0)
-			continue;
-		char* fields[8];
-		int count = 0;
-		char* cursor = line;
-		while (count < 8 && cursor != NULL) {
-			fields[count++] = cursor;
-			char* tab = strchr(cursor, '\t');
-			if (tab == NULL)
-				break;
-			*tab = '\0';
-			cursor = tab + 1;
-		}
-		if (count < 2)
-			continue;
-		char* end = strchr(fields[count - 1], '\n');
-		if (end != NULL)
-			*end = '\0';
-		const char* id = fields[1];
-		const char* label = count >= 8 ? fields[7] : "";
-		int connected = count >= 3 && fields[2][0] == '1';
-		char shown[96];
-		output_name(id, label, connected, shown, sizeof(shown));
-		hardwareIds.push_back(id);
-		hardwareOutputs.push_back(shown);
-		if (connected && strcmp(shown, "HDMI") == 0) {
-			masterOutputId = id;
-			master.output = shown;
-		}
-	}
-	fclose(file);
 }
 
 float
