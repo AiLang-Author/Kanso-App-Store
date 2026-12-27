@@ -355,6 +355,22 @@ AlsaAudioSlave::process_thread ()
 	return 0;
 }
 
+/* Returns how much faster (> 0) the ringbuffer has to be emptied, at most
+ * 0.5 %. All arguments are in samples of the slave. */
+double
+AlsaAudioSlave::Level::correction (double fill, double period, double rate)
+{
+	/* the first second is the reference */
+	if (seen < rate) {
+		seen += period;
+		mean += (fill - mean) * period / seen;
+		target = mean;
+		return 0;
+	}
+	mean += (fill - mean) * std::min (1.0, 2.0 * period / rate);
+	return std::max (-0.005, std::min (0.005, 0.5 * (mean - target) / rate));
+}
+
 void
 AlsaAudioSlave::cycle_start (double tme, double mst_speed, bool drain)
 {
@@ -362,11 +378,27 @@ AlsaAudioSlave::cycle_start (double tme, double mst_speed, bool drain)
 	//printf ("DRIFT (mst) %11.1f - (slv) %11.1f = %.1f us = %.1f spl\n", tme, _t0, tme - _t0, (tme - _t0) * _pcmi.fsamp () * 1e-6);
 	//printf ("Slave capt: %u play: %u\n", _rb_capture.read_space (), _rb_playback.read_space ());
 
-	// TODO LPF filter ratios, atomic _slave_speed
-	const double slave_speed = _slave_speed;
+	/* The measured speeds are not used: with a master that runs in bursts
+	 * they are off by 1 % or more, while two clocks differ by 0.05 % at most.
+	 * The fill level of the ringbuffers shows the real difference. */
 
-	_src_capt.set_rratio (mst_speed / slave_speed);
-	_src_play.set_rratio (slave_speed / mst_speed);
+	double capt_fix = 0;
+	double play_fix = 0;
+	if (drain || _draining.load ()) {
+		_capt_level.reset ();
+		_play_level.reset ();
+	} else {
+		const double period = _samples_per_period / _ratio;
+		if (_pcmi.ncapt () > 0) {
+			capt_fix = _capt_level.correction (_rb_capture.read_space () / _pcmi.ncapt (), period, _pcmi.fsamp ());
+		}
+		if (_pcmi.nplay () > 0) {
+			play_fix = _play_level.correction (_rb_playback.read_space () / _pcmi.nplay (), period, _pcmi.fsamp ());
+		}
+	}
+
+	_src_capt.set_rratio (1.0 - capt_fix);
+	_src_play.set_rratio (1.0 - play_fix);
 
 	if (_capt_buff) {
 		memset (_capt_buff, 0, sizeof(float) * _pcmi.ncapt () * _samples_per_period);
@@ -388,12 +420,13 @@ AlsaAudioSlave::cycle_start (double tme, double mst_speed, bool drain)
 	_src_capt.out_data  = _capt_buff;
 
 	/* estimate required samples */
-	const double rratio = _ratio * mst_speed / slave_speed;
+	const double rratio = _ratio * (1.0 - capt_fix);
 	if (_rb_capture.read_space() < ceil (nchn * _samples_per_period / rratio)) {
 #ifndef NDEBUG
 		printf ("--- UNDERFLOW ---  have %zu  want %.1f\n", _rb_capture.read_space(), ceil (nchn * _samples_per_period / rratio)); // XXX DEBUG
 #endif
 		_capt_latency += _samples_per_period;
+		_capt_level.target += _samples_per_period / _ratio;
 		update_latencies (_play_latency, _capt_latency);
 		return;
 	}
@@ -448,17 +481,19 @@ AlsaAudioSlave::cycle_end ()
 			reset_resampler (_src_capt);
 			reset_resampler (_src_play);
 			memset (_src_buff, 0, sizeof (float) * _pcmi.nplay());
-			/* prefill ringbuffers, resampler variance */
-			for (int i = 0; i < 16; ++i) {
+			/* prefill ringbuffers: resampler variance, and a master that
+			 * runs in bursts, such as a sound server with a larger period */
+			const int prefill = std::max<int> (2048, 2 * _pcmi.fsize ());
+			for (int i = 0; i < prefill; ++i) {
 				_rb_playback.write (_src_buff, _pcmi.nplay());
 			}
 			memset (_src_buff, 0, sizeof (float) * _pcmi.ncapt());
 			// It's safe to write here, process-thread NO-OPs while draining.
-			for (int i = 0; i < 16; ++i) {
+			for (int i = 0; i < prefill; ++i) {
 				_rb_capture.write (_src_buff, _pcmi.ncapt());
 			}
-			_capt_latency = 16;
-			_play_latency = 16 + _ratio * _pcmi.fsize () * (_pcmi.play_nfrag () - 1);
+			_capt_latency = prefill * _ratio;
+			_play_latency = prefill * _ratio + _ratio * _pcmi.fsize () * (_pcmi.play_nfrag () - 1);
 			update_latencies (_play_latency, _capt_latency);
 			drain_done = true;
 		} else {

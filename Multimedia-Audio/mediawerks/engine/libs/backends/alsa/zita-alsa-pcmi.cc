@@ -176,7 +176,8 @@ Alsa_pcmi::pcm_wait (void)
 	 * about one period. Sleep out the rest of that period when the
 	 * previous wait came back early. _dummy[0] is the next due time
 	 * and is only used on this thread. */
-	if (_fsamp > 0 && _fsize > 0) {
+	bool null_device = snd_pcm_type (_play_handle ? _play_handle : _capt_handle) == SND_PCM_TYPE_NULL;
+	if (null_device && _fsamp > 0 && _fsize > 0) {
 		int64_t period = (int64_t)1000000 * (int64_t)_fsize / (int64_t)_fsamp;
 		int64_t due = 0;
 		memcpy (&due, &_dummy[0], sizeof due);

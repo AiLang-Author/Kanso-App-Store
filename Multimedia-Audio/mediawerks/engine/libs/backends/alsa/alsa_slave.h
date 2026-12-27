@@ -93,6 +93,20 @@ private:
 
 	size_t _samples_per_period; // master
 
+	/* Hold the fill level of a ringbuffer where it was after the last drain.
+	 * The two speeds alone do not: their errors add up until it runs empty. */
+	struct Level {
+		Level () : mean (0), target (0), seen (0) {}
+		void   reset () { mean = target = 0; seen = 0; }
+		double correction (double fill, double period, double rate);
+		double mean;
+		double target;
+		double seen;
+	};
+
+	Level _capt_level;
+	Level _play_level;
+
 	float* _capt_buff;
 	float* _play_buff;
 	float* _src_buff;
