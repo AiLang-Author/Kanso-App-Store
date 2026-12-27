@@ -1,0 +1,79 @@
+Adds a native view (a BView) for Kanso and Haiku next to the X11 and Windows ones.
+Without it the pedals need an X11 window, which Kanso does not have.
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c5ceb6b..1a3d95c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -112,7 +112,12 @@ if(NOT TARGET sdk)
+     set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
+     set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
+     # ON for the validator and moduleinfotool, which is how every bundle here is checked.
++    if(HAIKU)
++        # The host builds for another machine and has its own checks.
++        set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES OFF CACHE BOOL "" FORCE)
++    else()
+     set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES ON CACHE BOOL "" FORCE)
++    endif()
+     set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
+     set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
+     if(CMAKE_CROSSCOMPILING)
+@@ -178,6 +183,9 @@ endif()
+ # between them; nothing else in src/ includes a platform header.
+ if(RPEDALS_WINDOWS)
+     set(RPEDALS_PLATFORM_VIEW_SOURCES ${RPEDALS_ROOT}/src/platform/win32plugview.cpp)
++elseif(HAIKU)
++    # The BView canvas comes with the host cmake that adds this project.
++    set(RPEDALS_PLATFORM_VIEW_SOURCES ${RPEDALS_HAIKU_VIEW_SOURCES})
+ else()
+     set(RPEDALS_PLATFORM_VIEW_SOURCES ${RPEDALS_ROOT}/src/platform/x11plugview.cpp)
+ endif()
+@@ -188,6 +196,10 @@ if(RPEDALS_WINDOWS)
+     pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo cairo-ft freetype2)
+     target_compile_definitions(PkgConfig::CAIRO INTERFACE CAIRO_WIN32_STATIC_BUILD)
+     set(RPEDALS_PLATFORM_GUI_LIBS user32 gdi32 msimg32)
++elseif(HAIKU)
++    # Same image surface as Windows. The BView blits it; there is no X11.
++    pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo cairo-ft freetype2)
++    set(RPEDALS_PLATFORM_GUI_LIBS be)
+ else()
+     pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo cairo-ft freetype2 fontconfig)
+     pkg_check_modules(CAIROX11 REQUIRED IMPORTED_TARGET cairo-xlib x11)
+@@ -327,12 +339,14 @@ foreach(_pedal IN LISTS RPEDALS_PEDALS)
+     if(NOT RPEDALS_WINDOWS)
+         get_target_property(_linux_outdir ${_target} LIBRARY_OUTPUT_DIRECTORY)
+         get_filename_component(_linux_arch "${_linux_outdir}" NAME)
+-        if(NOT _linux_arch MATCHES "^(x86_64|aarch64)-linux$")
++        if(HAIKU AND _linux_arch STREQUAL "x86_64-haiku")
++            # MediaWerks and Kasen load Contents/x86_64-haiku.
++        elseif(NOT _linux_arch MATCHES "^(x86_64|aarch64)-linux$")
+             message(FATAL_ERROR
+                 "[RationsPedals] the SDK chose architecture folder '${_linux_arch}', which is not "
+                 "one these pedals ship. Expected 'x86_64-linux' or 'aarch64-linux'.")
+         endif()
+-        if(NOT _linux_arch STREQUAL "${CMAKE_SYSTEM_PROCESSOR}-linux")
++        if(NOT HAIKU AND NOT _linux_arch STREQUAL "${CMAKE_SYSTEM_PROCESSOR}-linux")
+             message(FATAL_ERROR
+                 "[RationsPedals] the SDK chose architecture folder '${_linux_arch}', but CMake is "
+                 "building for '${CMAKE_SYSTEM_PROCESSOR}'. The folder and the binary inside it "
+diff --git a/src/platform/plugview.h b/src/platform/plugview.h
+index 9154ff7..eff134b 100644
+--- a/src/platform/plugview.h
++++ b/src/platform/plugview.h
+@@ -32,6 +32,8 @@
+ 
+ #if SMTG_OS_WINDOWS
+ #include "platform/win32plugview.h"
++#elif defined(RPEDALS_HAIKU_VIEW)
++#include "platform/pedalplugview.h"
+ #else
+ #include "platform/x11plugview.h"
+ #endif
+@@ -41,6 +43,8 @@ namespace Steinberg
+ 
+ #if SMTG_OS_WINDOWS
+ using NativePlugView = Win32PlugView;
++#elif defined(RPEDALS_HAIKU_VIEW)
++using NativePlugView = PedalPlugView;
+ #else
+ using NativePlugView = X11PlugView;
+ #endif

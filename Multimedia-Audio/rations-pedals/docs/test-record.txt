@@ -1,0 +1,16 @@
+date: 2026-12-27
+commit: the one that adds this file
+version: 0.2.0
+machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.5 and the build after it
+result: OK
+screenshot: docs/screenshot.png
+
+Window       All five open in a native window from the FX panel of a track and
+             close again. On Boost the footswitch, its lamp and the Drive knob
+             work by mouse, and the sliders in the console follow.
+Sound        Each of the five changes the sound of the track in a mixdown when
+             its footswitch is on, compared with the same track without it.
+             They start switched off, as upstream made them.
+Song         Saved, quit and opened again with Reverb: the mixdown is the same.
+
+Not tested   A guitar played live, MIDI learn, a real sound card.

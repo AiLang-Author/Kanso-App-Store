@@ -126,6 +126,7 @@ author can claim the work at any time, and that claim controls.
 | mrpeeps | 1.2 | MIT. The text is `Productivity-Office/mrpeeps/LICENSE`. https://github.com/HaikuArchives/MrPeeps |
 | namku | 0.5.0 | MIT. The text is `Multimedia-Audio/namku/LICENSE`. https://github.com/rations/NAMku |
 | namp | 0.8.0 | MIT. The text is `Multimedia-Audio/namp/LICENSE`. https://github.com/rations/NAMp-rations |
+| rations-pedals | 0.2.0 | MIT. The text is `Multimedia-Audio/rations-pedals/LICENSE`. https://github.com/rations/rations-pedals |
 | nightandday | 0.1.2 | GNU GPL v2. The text is `Desktop-Input/nightandday/License`. https://github.com/HaikuArchives/NightAndDay |
 | niue | 20140701 | Non-commercial use and redistribution only. The text is `Development-Engineering/niue/licenses/Niue`. https://github.com/HaikuArchives/Niue |
 | openoriginpackage | 1.1.3 | MIT. The text is `Files-Backup/openoriginpackage/LICENSE`. https://github.com/humdingerb/OpenOriginPackage |
