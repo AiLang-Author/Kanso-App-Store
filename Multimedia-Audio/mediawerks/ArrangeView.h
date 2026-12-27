@@ -18,11 +18,12 @@ public:
 									const BMessage* message);
 	virtual	void				MouseUp(BPoint where);
 	virtual	void				MessageReceived(BMessage* message);
-	virtual	void				KeyDown(const char* bytes, int32 numBytes);
 
 			Hit					HitAt(BPoint where) const;
 			float				MaxScroll() const;
 			float				MaxScrollY() const;
+			bool				DeleteChosenPoint();
+			void				ForgetPoint();
 
 private:
 			float				ContentWidth() const;

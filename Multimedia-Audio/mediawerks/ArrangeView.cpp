@@ -982,6 +982,7 @@ ArrangeView::MouseDown(BPoint where)
 		fStudio->InvalidateArrange();
 		return;
 	}
+	ForgetPoint();
 	int32 clicks = 1;
 	if (Window() != NULL && Window()->CurrentMessage() != NULL)
 		Window()->CurrentMessage()->FindInt32("clicks", &clicks);
@@ -1448,13 +1449,19 @@ ArrangeView::MessageReceived(BMessage* message)
 	BView::MessageReceived(message);
 }
 
-void
-ArrangeView::KeyDown(const char* bytes, int32 numBytes)
+// The point that was clicked last, if nothing else was since.
+bool
+ArrangeView::DeleteChosenPoint()
 {
-	if (numBytes > 0 && (bytes[0] == B_DELETE || bytes[0] == B_BACKSPACE)
-		&& fAuto >= 0) {
-		DeleteAutoPoint(fAuto);
-		return;
-	}
-	BView::KeyDown(bytes, numBytes);
+	if (fAuto < 0 || fAuto >= (int)fStudio->GetSong().autos.size())
+		return false;
+	DeleteAutoPoint(fAuto);
+	return true;
+}
+
+void
+ArrangeView::ForgetPoint()
+{
+	fAuto = -1;
+	fReadout = false;
 }

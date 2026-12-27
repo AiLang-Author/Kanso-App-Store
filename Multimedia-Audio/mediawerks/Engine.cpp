@@ -222,6 +222,9 @@ std::map<std::string, MidiSeen> gMidiSeen;
 std::vector<EngineAuto> gAutos;
 std::atomic<int> gRecording(0);
 std::atomic<int> gRecorded(0);
+// The engine has written the take and put its clips on the tracks.
+std::atomic<int> gTakeReady(0);
+PBD::ScopedConnection gTakeLink;
 double gBpm = 120;
 int gRate = 48000;
 
@@ -2636,6 +2639,7 @@ exchange_session(Make make, const char* tag)
 	gInserts.clear();
 	gGone.clear();
 	gGoneLinks.clear();
+	gTakeLink.disconnect();
 	delete gSession;
 	gSession = NULL;
 	try {
@@ -5070,6 +5074,12 @@ engine_auto(int index, EngineAuto* out)
 }
 
 bool
+engine_recording()
+{
+	return gRecording.load() != 0;
+}
+
+bool
 engine_begin_record(int lead, double beat)
 {
 	if (!engine_ok())
@@ -5096,6 +5106,10 @@ engine_begin_record(int lead, double beat)
 		fprintf(stderr, "engine: record failed\n");
 		return false;
 	}
+	gTakeReady.store(0);
+	gTakeLink.disconnect();
+	session->RecordPassCompleted.connect_same_thread(gTakeLink,
+		[]() { gTakeReady.store(1); });
 	gRecorded.store(0);
 	gRecording.store(1);
 	if (lead == 0)
@@ -5125,7 +5139,17 @@ engine_record_finished()
 {
 	if (gRecorded.exchange(0) == 0)
 		return 0;
-	usleep(400000);
+	// A slow disk can take a while. An empty take and one made in a loop send
+	// no word, so look only a little longer once the engine stands still.
+	ARDOUR::Session* taken = ready_session();
+	int still = 0;
+	for (int i = 0; i < 1000 && gTakeReady.load() == 0 && still < 100; i++) {
+		usleep(10000);
+		if (taken == NULL || taken->transport_stopped())
+			still++;
+	}
+	fprintf(stderr, "engine: take %s\n",
+		gTakeReady.load() != 0 ? "ready" : "without word");
 	ARDOUR::Session* session = ready_session();
 	if (session != NULL) {
 		try {

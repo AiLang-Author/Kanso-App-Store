@@ -4287,8 +4287,9 @@ MainWindow::DispatchMessage(BMessage* message, BHandler* handler)
 				InvalidateSong();
 				return;
 			}
-			if (key == B_DELETE) {
-				DeleteSelectedClip();
+			if (key == B_DELETE || key == B_BACKSPACE) {
+				if (fArrange == NULL || !fArrange->DeleteChosenPoint())
+					DeleteSelectedClip();
 				return;
 			}
 		}
@@ -4581,6 +4582,9 @@ MainWindow::Stop()
 {
 	bool back = fPlaying && (fAutoReturn || fReturnOnce);
 	fReturnOnce = false;
+	// The song without the take, for one undo step.
+	bool take = engine_ok() && engine_recording();
+	Song before = take ? Before() : Song();
 	if (engine_ok())
 		engine_stop(back ? fRollStart : -1);
 	fPlaying = false;
@@ -4591,9 +4595,10 @@ MainWindow::Stop()
 		fTransport->InvalidateRoll();
 	InvalidatePlayhead(fSong.playhead, fSong.playhead);
 	if (engine_record_finished()) {
-		LoadArrangement(true);
-		fUndo.clear();
-		fRedo.clear();
+		if (take)
+			TakeClips(before);
+		else
+			LoadArrangement(true);
 		SyncDirty();
 		InvalidateSong();
 	}
@@ -5078,6 +5083,8 @@ MainWindow::ApplyHistory(const Song& state)
 	std::shared_ptr<const EngineHeld> held = state.held;
 	bool timeline = state.timeline && state.timeline != fSong.timeline;
 	fSong = state;
+	if (fArrange != NULL)
+		fArrange->ForgetPoint();
 	if (timeline)
 		engine_put_back_timeline(fSong.timeline);
 	engine_put_back_tracks(fSong);
@@ -5103,6 +5110,10 @@ MainWindow::ApplyHistory(const Song& state)
 void
 MainWindow::Undo()
 {
+	// A track that is recording must not change under the engine. The take
+	// ends here and is the newest step.
+	if (engine_ok() && engine_recording())
+		Stop();
 	if (fUndo.empty())
 		return;
 	if (fUndo.back().timeline != fSong.timeline)
@@ -5116,6 +5127,8 @@ MainWindow::Undo()
 void
 MainWindow::Redo()
 {
+	if (engine_ok() && engine_recording())
+		Stop();
 	if (fRedo.empty())
 		return;
 	if (fRedo.back().timeline != fSong.timeline)
@@ -5374,6 +5387,8 @@ MainWindow::LoadArrangement(bool keep)
 			fSessionFolder = folder;
 	}
 	engine_refresh();
+	if (fArrange != NULL)
+		fArrange->ForgetPoint();
 	int tracks = engine_track_count();
 
 	if (!keep) {

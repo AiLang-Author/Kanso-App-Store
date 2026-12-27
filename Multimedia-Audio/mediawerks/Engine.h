@@ -133,6 +133,7 @@ bool engine_set_rec(const char* name, int on);
 bool engine_begin_record(int lead = 0, double beat = 0);
 // Stops and throws the take away.
 void engine_forget_capture();
+bool engine_recording();
 int engine_record_finished();
 // Send slot 0 or 1 to another route. An empty dest or "Off" removes
 // that slot. This does not create a bus. False when the route refuses.
