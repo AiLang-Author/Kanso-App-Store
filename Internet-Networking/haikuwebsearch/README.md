@@ -19,7 +19,7 @@ The kits come from the Kanso OS checkout; the compiler is the Kanso GCC 13.
 
 ## Dependencies
 
-`kanso_base >= 2026.4`. No other packages.
+`kanso_base >= 2026.4` and `searxng`. The store installs it too.
 
 ## Test
 
@@ -28,9 +28,6 @@ the web browser. Drag the handle in the corner onto the desktop, quit the app
 and search from there too. With SearXNG stopped, a message says so.
 
 ## What does not work
-
-Kanso does not ship SearXNG yet. Without one on this PC, or on the PC that
-hosts the virtual machine, there are no results.
 
 When jails get their own network (`SANDBOX.md`, J2), a jailed program and a
 jailed browser cannot reach a service on this PC. SearXNG needs an exception

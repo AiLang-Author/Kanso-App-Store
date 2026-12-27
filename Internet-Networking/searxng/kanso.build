@@ -1,0 +1,165 @@
+store_category=Internet-Networking
+net=yes
+wave=wave1
+
+# The Python code comes from the published wheels, each pinned by SHA-256 in
+# files/python-packages.txt. The compiled modules in them are thrown away and
+# built here from files/sources.txt with the Kanso compiler. markupsafe and
+# yaml have Python code that does the same work, so theirs are only left out.
+#
+# Kanso's Python has no zlib module, which SearXNG needs, so one is built from
+# the same Python release.
+
+# fetch LIST: download what is not in the cache yet, and check every file.
+searxng_fetch() {
+	while read -r sum url; do
+		file=$cache/$(basename "$url")
+		if ! printf '%s  %s\n' "$sum" "$file" | sha256sum -c --status 2>/dev/null; then
+			curl -fsSL --retry 3 -o "$file.part" "$url"
+			mv "$file.part" "$file"
+		fi
+		printf '%s  %s\n' "$sum" "$file" | sha256sum -c --quiet
+	done < "$1"
+}
+
+# module OUTPUT SOURCE [FLAGS]: one Python extension module.
+searxng_module() {
+	out=$1
+	shift
+	"$CC" $CFLAGS -O2 -DNDEBUG -fPIC -shared -w \
+		-I"$SYSROOT/usr/include/python3.11" -o "$out" "$@"
+}
+
+# libcurl with the TLS of a web browser, which the search engines expect.
+# Its build downloads its parts and checks their SHA-256. That takes minutes,
+# so the result stays in the cache.
+searxng_curl() {
+	tar -xzf "$cache/v2.4.2.tar.gz"
+	cmake -S curl-impersonate-2.4.2 -B curl-build -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSROOT="$SYSROOT" \
+		-DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+		-DCMAKE_AR="$TOOL/$TRIPLE-gcc-ar" -DCMAKE_RANLIB="$TOOL/$TRIPLE-gcc-ranlib" \
+		-DUSE_LIBIDN2=OFF -DCURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+		-DCMAKE_INSTALL_PREFIX="$curl.part"
+	env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH \
+		-u PKG_CONFIG_SYSROOT_DIR CMAKE_BUILD_PARALLEL_LEVEL="$JOBS" \
+		cmake --build curl-build -j2
+	cmake --install curl-build
+	cmake -P curl-build/CollectLicenses.cmake
+	mkdir -p "$curl.part/share"
+	cp -r curl-build/licenses "$curl.part/share/licenses"
+	mv "$curl.part" "$curl"
+}
+
+kanso_build() {
+	top=$PWD
+	cache=$OUT/cache/searxng-python
+	curl=$cache/curl-impersonate-2.4.2-gcc13
+	so=cpython-311-x86_64-linux-gnu.so
+	mkdir -p "$cache" python native
+	searxng_fetch "$portdir/files/python-packages.txt"
+	searxng_fetch "$portdir/files/sources.txt"
+	while read -r sum url; do
+		unzip -qo "$cache/$(basename "$url")" -d python
+	done < "$portdir/files/python-packages.txt"
+
+	cd native
+	for f in libxml2-2.14.6.tar.xz libxslt-1.1.43.tar.xz lxml-6.2.1.tar.gz \
+		msgspec-0.23.0.tar.gz cffi-2.1.1.tar.gz curl_cffi-0.17.1.tar.gz \
+		Python-3.11.8.tar.xz; do
+		tar -xf "$cache/$f"
+	done
+	[ -f "$curl/lib/libcurl-impersonate.a" ] || searxng_curl
+
+	# The wrapper's C code is written by cffi. That step runs on this PC, so
+	# it uses the wheel's own cffi, before the wheels' modules are removed.
+	(cd curl_cffi-0.17.1 && PYTHONPATH=$top/python IMPERSONATE_BUILD_DIR=$curl/lib \
+		IMPERSONATE_LINK_TYPE=static "$TOOL/python3.11" -c '
+import runpy
+runpy.run_path("scripts/build.py")["ffibuilder"].emit_c_code("wrapper.c")')
+	find "$top/python" -name '*.so' -delete
+
+	(cd curl_cffi-0.17.1 && searxng_module "$top/python/curl_cffi/_wrapper.abi3.so" \
+		-DPy_LIMITED_API=0x030a0000 -Iinclude -Iffi -I"$curl/include" \
+		wrapper.c ffi/shim.c -Wl,--whole-archive "$curl/lib/libcurl-impersonate.a" \
+		-Wl,--no-whole-archive -Wl,--start-group "$curl"/lib/curl-impersonate/*.a \
+		-Wl,--end-group -Wl,--exclude-libs,ALL -Wl,-Bsymbolic -lstdc++ -lm -lpthread)
+	(cd cffi-2.1.1/src/c && searxng_module "$top/python/_cffi_backend.$so" \
+		-DFFI_BUILDING=1 _cffi_backend.c -lffi)
+	(cd msgspec-0.23.0/src/msgspec && searxng_module "$top/python/msgspec/_core.$so" \
+		_core.c -lm)
+	(cd Python-3.11.8/Modules && searxng_module "$top/python/zlib.$so" \
+		-DPy_BUILD_CORE_MODULE -I"$SYSROOT/usr/include/python3.11/internal" \
+		zlibmodule.c -lz)
+
+	dep=$PWD/dep
+	(cd libxml2-2.14.6 && ./configure -q --host="$TRIPLE" --prefix="$dep" \
+		CFLAGS="$CFLAGS -O2 -fPIC" --disable-shared --without-python \
+		--without-lzma --with-zlib --without-icu && make -s -j"$JOBS" install)
+	(cd libxslt-1.1.43 && ./configure -q --host="$TRIPLE" --prefix="$dep" \
+		--with-libxml-prefix="$dep" CFLAGS="$CFLAGS -O2 -fPIC" --disable-shared \
+		--without-python --without-crypto --without-debugger \
+		&& make -s -j"$JOBS" -C libxslt install \
+		&& make -s -j"$JOBS" -C libexslt install)
+	(cd lxml-6.2.1/src/lxml && searxng_module "$top/python/lxml/etree.$so" \
+		-I. -Iincludes -I.. -I"$dep/include/libxml2" -I"$dep/include" etree.c \
+		-L"$dep/lib" -lexslt -lxslt -lxml2 -lz -lm)
+	cd "$top"
+	# A module with a missing symbol links without a word and fails when it is
+	# loaded, so link each one again with that made an error.
+	find python -name '*.so' | while read -r file; do
+		"$CC" -shared -Wl,--no-allow-shlib-undefined -o /dev/null "$file" \
+			-lpython3.11 -lstdc++ -lm
+	done
+
+	cp "$portdir/files/typer.py" python/
+	# The licences of what is linked into the modules.
+	mkdir -p python/licenses
+	cp native/libxml2-2.14.6/Copyright python/licenses/libxml2
+	cp native/libxslt-1.1.43/Copyright python/licenses/libxslt
+	cp -r "$curl/share/licenses/." python/licenses/
+	# Not used at run time.
+	rm -rf python/lxml/includes python/lxml/*.h python/lxml/*.pyx python/lxml/*.pxi \
+		python/*/tests python/*/*/tests searx/static/themes/simple/src
+	find python searx \( -name '*.map' -o -name '*.pyi' \) -delete
+	# Without this it asks git for its version at each start.
+	cat > searx/version_frozen.py <<-V
+	VERSION_STRING = "$version"
+	VERSION_TAG = "$version"
+	DOCKER_TAG = "$version"
+	GIT_URL = "https://github.com/searxng/searxng"
+	GIT_BRANCH = "master"
+	V
+}
+
+kanso_install() {
+	tree=$top/tree
+	rm -rf "$tree"
+	mkdir -p "$tree/usr/lib/searxng" "$STAGE/usr/bin"
+	dest=$tree/usr/lib/searxng
+	cp -a python/. searx "$dest/"
+	cp LICENSE "$dest/LICENSE"
+	install -m 0644 "$portdir/files/settings.yml" "$dest/settings.yml"
+	find "$dest" -name '*.so' -exec "$STRIP" --strip-unneeded {} \;
+	# kpac-sign.sh cannot look inside the packed program, so the same check
+	# of compilers and libraries runs here, on the files.
+	python3 -I "$TOOLS/kpac-self-contained.py" "$tree" --check
+	# The unpacked files are not written again, so compile now. The check by
+	# hash is off, because the file times are not kept.
+	"$TOOL/python3.11" -m compileall -q -j "$JOBS" -d /searxng \
+		--invalidation-mode unchecked-hash "$dest"
+	find "$dest" -type d -exec chmod 0755 {} +
+	# The last entry, so it is there only when all the others are.
+	touch "$dest/COMPLETE"
+	tar -C "$dest" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+		--exclude=./COMPLETE -cf "$top/payload.tar" .
+	tar -C "$dest" --mtime=@0 --owner=0 --group=0 --numeric-owner \
+		-rf "$top/payload.tar" ./COMPLETE
+	xz -T1 -6 -f "$top/payload.tar"
+	id=$version-$(sha256sum "$top/payload.tar.xz" | cut -c1-8)
+	line=$(($(wc -l < "$portdir/files/searxng") + 1))
+	sed -e "s/@ID@/$id/" -e "s/@LINE@/$line/" "$portdir/files/searxng" \
+		> "$STAGE/usr/bin/searxng"
+	cat "$top/payload.tar.xz" >> "$STAGE/usr/bin/searxng"
+	chmod 0755 "$STAGE/usr/bin/searxng"
+}

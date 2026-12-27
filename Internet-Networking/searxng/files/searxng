@@ -1,0 +1,34 @@
+#!/bin/sh
+# Run SearXNG on http://127.0.0.1:8888.
+#
+# The program's files are packed at the end of this script, because a store
+# package can put only commands on the disk. The first start of a version
+# unpacks them into the state folder, which takes some seconds.
+#
+# SEARXNG_SETTINGS_PATH names another settings file.
+# SEARXNG_STATE names the folder for the program's files and caches.
+set -eu
+umask 077
+self=$(readlink -f "$0")
+state=${SEARXNG_STATE:-$HOME/.cache/searxng}
+lib=$state/app-@ID@
+mkdir -p "$state"
+export TMPDIR="$state"
+if [ ! -d "$lib" ]; then
+	new=$(mktemp -d "$state/new-XXXXXX")
+	trap 'rm -rf "$new"' EXIT
+	tail -n +@LINE@ "$self" | xz -dc | tar -xf - -C "$new"
+	[ -f "$new/COMPLETE" ] || { echo "searxng: could not unpack" >&2; exit 1; }
+	for old in "$state"/app-*; do
+		rm -rf "$old"
+	done
+	mv "$new" "$lib"
+	trap - EXIT
+fi
+export SEARXNG_SETTINGS_PATH="${SEARXNG_SETTINGS_PATH:-$lib/settings.yml}"
+# It signs links on the search page. A new one at each start is enough.
+SEARXNG_SECRET=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+export SEARXNG_SECRET
+export PYTHONPATH="$lib" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
+cd "$lib"
+exec /usr/bin/python3 -m searx.webapp

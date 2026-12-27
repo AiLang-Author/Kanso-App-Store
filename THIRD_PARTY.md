@@ -143,6 +143,7 @@ author can claim the work at any time, and that claim controls.
 | runprogram | 1.0rc1 | MIT. The text is `System-Utilities/runprogram/LICENSE`. https://github.com/HaikuArchives/RunProgram/ |
 | samedi | 1.3 | MIT. The text is `Multimedia-Audio/samedi/LICENSE`. https://codeberg.org/humdinger/samedi |
 | scoundrel | 1.0.0 | MIT. The text is `Games/scoundrel/LICENSE`. https://github.com/D3codes/ScoundrelHaiku |
+| searxng | 2026.12.23 | GNU AGPL v3 or later. The text is `Internet-Networking/searxng/COPYING`. https://github.com/searxng/searxng |
 | serviceswatcher | 1.0 | BSD (3-clause). The text is `System-Utilities/serviceswatcher/License`. https://Perelandra0x309.github.io/serviceswatcher |
 | shredder | 1.0.0 | MIT. The text is `Files-Backup/shredder/LICENSE`. https://github.com/HaikuArchives/Shredder |
 | sidplayer | 4.4 | GNU GPL v2. The text is `Multimedia-Audio/sidplayer/COPYING`. http://sidplayer.cebix.net/ |

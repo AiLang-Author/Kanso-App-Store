@@ -1,0 +1,8 @@
+9e06008c8901924395bc1da303eac567a729ae012baa182ab39269f650383bb3  https://www.python.org/ftp/python/3.11.8/Python-3.11.8.tar.xz
+7ce458a0affeb83f0b55f1f4f9e0e55735dbfc1a9de124ee86fb4a66b597203a  https://download.gnome.org/sources/libxml2/2.14/libxml2-2.14.6.tar.xz
+5a3d6b383ca5afc235b171118e90f5ff6aa27e9fea3303065231a6d403f0183a  https://download.gnome.org/sources/libxslt/1.1/libxslt-1.1.43.tar.xz
+6cb01e7459e7a99d0e446ef323ec4e2c50549407d606756d1ed5f3e0dc82b8c6  https://files.pythonhosted.org/packages/7c/b6/bf9f4746ced527642368ca56a9afe7f8c640fbf672c0f3d64d90f3d4a11f/lxml-6.2.1.tar.gz
+a0d57d3ca7734542eb6861e72d974ab051e6cf73ea6b01b263f77170593362be  https://files.pythonhosted.org/packages/7b/72/c9d89595763e54800d2c136efadfb65c8ae789bc85b8a0c890358f967667/msgspec-0.23.0.tar.gz
+dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be  https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz
+ff04c638ce020e3b2925184f83aa7ef8039557b94c0e3dacf39cc6040a59f254  https://files.pythonhosted.org/packages/f9/9f/6768cb0e1d4925ae3e6414d55bbe0292d8bdbf48168f49da79c8a0b36d83/curl_cffi-0.17.1.tar.gz
+9f8343a4f43f552e25bfbaee609d1d84257aec47ead58828667fd0eaa88d9bd7  https://github.com/lexiforest/curl-impersonate/archive/refs/tags/v2.4.2.tar.gz

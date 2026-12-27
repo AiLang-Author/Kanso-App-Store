@@ -17,7 +17,7 @@ cmake --build build
 
 ## Dependencies
 
-`kanso_base >= 2026.4`.
+`kanso_base >= 2026.4`, and `searxng` for web search. The store installs it too.
 
 ## Test
 
