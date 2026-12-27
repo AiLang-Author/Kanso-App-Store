@@ -281,6 +281,23 @@ std::shared_ptr<ARDOUR::Plugin> engine_insert_plugin(const char* track,
 	const char* name);
 // Writes the first normalized input controls. 0 when the insert is absent.
 int engine_insert_params(const char* track, const char* name, float* out, int max);
+// Every setting of an insert, for its window. id is the engine's own number.
+struct EngineKnob {
+	uint32_t	id;
+	std::string	label;
+	std::string	text;		// the value with its unit
+	float		norm;		// 0..1
+	float		normal;		// the default, 0..1
+	bool		toggle;
+};
+// False when the insert is not on the route.
+bool engine_insert_knobs(const char* track, const char* name,
+	std::vector<EngineKnob>& out);
+// Brings norm and text of that list up to date.
+bool engine_refresh_knobs(const char* track, const char* name,
+	std::vector<EngineKnob>& knobs);
+bool engine_set_knob(const char* track, const char* name, uint32_t id,
+	float norm);
 int engine_region_count();
 bool engine_region(int index, EngineRegion* out);
 

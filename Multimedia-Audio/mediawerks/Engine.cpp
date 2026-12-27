@@ -74,6 +74,10 @@
 #include "ardour/port.h"
 #include "ardour/processor.h"
 #include "ardour/unknown_processor.h"
+// Its "on" and "off" go through the translation of the engine library.
+#define PACKAGE "ardour9"
+#include "ardour/value_as_string.h"
+#undef PACKAGE
 #include "ardour/region.h"
 #include "ardour/region_factory.h"
 #include "ardour/route.h"
@@ -2724,6 +2728,105 @@ engine_insert_params(const char* track, const char* name, float* out, int max)
 		got++;
 	}
 	return got;
+}
+
+static std::shared_ptr<ARDOUR::AutomationControl>
+knob_control(const std::shared_ptr<ARDOUR::PluginInsert>& insert, uint32_t id)
+{
+	return insert->automation_control(
+		Evoral::Parameter(ARDOUR::PluginAutomation, 0, id));
+}
+
+static void
+read_knob(const std::shared_ptr<ARDOUR::PluginInsert>& insert, EngineKnob& knob)
+{
+	std::shared_ptr<ARDOUR::AutomationControl> control
+		= knob_control(insert, knob.id);
+	if (!control)
+		return;
+	const ARDOUR::ParameterDescriptor& desc = control->desc();
+	double real = control->get_value();
+	float norm = desc.to_interface(real);
+	knob.norm = norm < 0.f ? 0.f : norm > 1.f ? 1.f : norm;
+	std::string text;
+	if (!insert->plugin()->print_parameter(knob.id, text) || text.empty())
+		text = ARDOUR::value_as_string(desc, real);
+	knob.text = text;
+}
+
+bool
+engine_insert_knobs(const char* track, const char* name,
+	std::vector<EngineKnob>& out)
+{
+	out.clear();
+	std::shared_ptr<ARDOUR::PluginInsert> insert = insert_named(track, name);
+	if (!insert)
+		return false;
+	std::shared_ptr<ARDOUR::Plugin> plugin = insert->plugin();
+	uint32_t count = plugin->parameter_count();
+	for (uint32_t n = 0; n < count; n++) {
+		bool ok = false;
+		uint32_t id = plugin->nth_parameter(n, ok);
+		if (!ok || !plugin->parameter_is_input(id)
+			|| !plugin->parameter_is_control(id))
+			continue;
+		std::shared_ptr<ARDOUR::AutomationControl> control
+			= knob_control(insert, id);
+		if (!control)
+			continue;
+		std::string label = plugin->describe_parameter(
+			Evoral::Parameter(ARDOUR::PluginAutomation, 0, id));
+		if (label == "hidden")
+			continue;
+		const ARDOUR::ParameterDescriptor& desc = control->desc();
+		EngineKnob knob;
+		knob.id = id;
+		knob.label = label.empty() ? desc.label : label;
+		knob.norm = 0.f;
+		float normal = desc.to_interface(desc.normal);
+		knob.normal = normal < 0.f ? 0.f : normal > 1.f ? 1.f : normal;
+		knob.toggle = desc.toggled;
+		read_knob(insert, knob);
+		out.push_back(knob);
+	}
+	return true;
+}
+
+bool
+engine_refresh_knobs(const char* track, const char* name,
+	std::vector<EngineKnob>& knobs)
+{
+	std::shared_ptr<ARDOUR::PluginInsert> insert = insert_named(track, name);
+	if (!insert)
+		return false;
+	for (size_t i = 0; i < knobs.size(); i++)
+		read_knob(insert, knobs[i]);
+	return true;
+}
+
+bool
+engine_set_knob(const char* track, const char* name, uint32_t id, float norm)
+{
+	std::shared_ptr<ARDOUR::PluginInsert> insert = insert_named(track, name);
+	if (!insert)
+		return false;
+	std::shared_ptr<ARDOUR::AutomationControl> control
+		= knob_control(insert, id);
+	if (!control)
+		return false;
+	const ARDOUR::ParameterDescriptor& desc = control->desc();
+	float real = desc.from_interface(norm < 0.f ? 0.f : norm > 1.f ? 1.f : norm);
+	// A list of named choices has nothing between them.
+	if (desc.enumeration && desc.scale_points && !desc.scale_points->empty()) {
+		float best = desc.scale_points->begin()->second;
+		for (auto const& point : *desc.scale_points) {
+			if (fabsf(point.second - real) < fabsf(best - real))
+				best = point.second;
+		}
+		real = best;
+	}
+	control->set_value(real, PBD::Controllable::NoGroup);
+	return true;
 }
 
 bool

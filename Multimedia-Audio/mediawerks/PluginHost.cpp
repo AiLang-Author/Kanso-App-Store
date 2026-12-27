@@ -3,12 +3,12 @@
 #include "Paths.h"
 
 #include "Engine.h"
+#include "KnobWindow.h"
 #include "Song.h"
 #include "VstHost.h"
 #include "Vst3Bridge.h"
 
 #include <Application.h>
-#include <Bitmap.h>
 #include <Directory.h>
 #include <Entry.h>
 #include <MessageFilter.h>
@@ -969,10 +969,11 @@ struct Voice {
 	bool onRoute;
 	bool heard;
 	float peak;
-	bool drag;
-	int dragParam;
-	BBitmap* bitmap;
-	BView* view;
+	// The window with a row for every setting, and what it shows.
+	KnobWindow* knobs;
+	std::vector<EngineKnob>* list;
+	// The settings are those of the insert on the track.
+	bool knobsLive;
 };
 
 static pthread_mutex_t gMu = PTHREAD_MUTEX_INITIALIZER;
@@ -980,7 +981,6 @@ static pthread_mutex_t gMu = PTHREAD_MUTEX_INITIALIZER;
 static const int kVoiceCap = 16;
 static Voice* gVoice[kVoiceCap];
 static Display* gDisplay = NULL;
-static GC gGC = NULL;
 static std::atomic<bool> gAudioRun(false);
 static bool gAudioLive = false;
 static pthread_t gAudioThread;
@@ -1187,37 +1187,6 @@ stop_audio()
 	fprintf(stderr, "plugin: audio stopped\n");
 }
 
-static void
-slider_box(int index, int* x, int* y, int* w, int* h)
-{
-	*x = 16;
-	*y = 88 + index * 40;
-	*w = 448;
-	*h = 16;
-}
-
-static int
-hit_slider(int px, int py, int count)
-{
-	for (int i = 0; i < count; i++) {
-		int x, y, w, h;
-		slider_box(i, &x, &y, &w, &h);
-		if (px >= x && px < x + w && py >= y - 18 && py < y + h + 8)
-			return i;
-	}
-	return -1;
-}
-
-static float
-norm_from_x(int index, int px)
-{
-	int x, y, w, h;
-	slider_box(index, &x, &y, &w, &h);
-	if (w < 1)
-		return 0.f;
-	return span_to_norm((float)(px - x), 0.f, (float)w, false);
-}
-
 struct SavedPlug {
 	bool used;
 	char track[64];
@@ -1377,141 +1346,110 @@ header_color(int format)
 }
 
 static void
-draw_voice(Voice* voice)
+editor_title(const Effect* effect, char* title, int cap)
 {
-	if (voice == NULL || voice->window == None || gDisplay == NULL)
-		return;
-	if (voice->bitmap == NULL) {
-		BRect frame(0, 0, kEditW - 1, kEditH - 1);
-		BBitmap* bitmap = new BBitmap(frame, B_RGBA32, true);
-		if (bitmap == NULL || bitmap->InitCheck() != B_OK) {
-			delete bitmap;
-			return;
-		}
-		BView* view = new BView(frame, "panel", B_FOLLOW_ALL, B_WILL_DRAW);
-		bitmap->AddChild(view);
-		voice->bitmap = bitmap;
-		voice->view = view;
-	}
-	BBitmap* bitmap = voice->bitmap;
-	BView* view = voice->view;
-	if (bitmap == NULL || view == NULL || !bitmap->Lock())
-		return;
+	snprintf(title, cap, "%s: %s", format_name(effect->format),
+		effect->name.String());
+}
 
-	rgb_color bg = { 18, 20, 26, 255 };
-	rgb_color header = header_color(voice->format);
-	rgb_color text = { 232, 234, 238, 255 };
-	rgb_color dim = { 168, 176, 184, 255 };
-	rgb_color track = { 42, 46, 56, 255 };
-	view->SetHighColor(bg);
-	view->FillRect(view->Bounds());
-	view->SetHighColor(header);
-	view->FillRect(BRect(0, 0, kEditW - 1, 46));
-	view->SetHighColor(text);
-	view->SetFontSize(16);
-	view->DrawString(voice->name, BPoint(16, 30));
-	view->SetFontSize(12);
-	view->SetHighColor(dim);
-	char subtitle[160];
-	if (voice->track[0] != '\0')
-		snprintf(subtitle, sizeof(subtitle), "%s   on   %s",
-			format_name(voice->format), voice->track);
-	else
-		snprintf(subtitle, sizeof(subtitle), "%s", format_name(voice->format));
-	view->DrawString(subtitle, BPoint(16, 70));
-
-	float norm[kMaxShow];
-	float peak;
-	char label[kMaxShow][24];
-	int count;
-	float lo[kMaxShow];
-	float hi[kMaxShow];
-	bool logarithmic[kMaxShow];
-	bool integer[kMaxShow];
-	char error[96];
-	bool failed;
-	bool backend;
+// Settings of a copy that is not on a track.
+static void
+voice_knobs(Voice* voice, std::vector<EngineKnob>& out)
+{
+	out.clear();
 	pthread_mutex_lock(&gMu);
-	count = voice->paramCount;
-	peak = voice->peak;
-	failed = voice->failed;
-	backend = voice->backend;
-	copy_cap(error, (int)sizeof(error), voice->error);
-	for (int i = 0; i < count; i++) {
-		norm[i] = voice->norm[i];
-		lo[i] = voice->lo[i];
-		hi[i] = voice->hi[i];
-		logarithmic[i] = voice->logarithmic[i];
-		integer[i] = voice->integer[i];
-		copy_cap(label[i], 24, voice->label[i]);
+	for (int i = 0; i < voice->paramCount; i++) {
+		EngineKnob knob;
+		knob.id = (uint32_t)i;
+		knob.label = voice->label[i];
+		knob.norm = voice->norm[i];
+		knob.normal = voice->norm[i];
+		knob.toggle = false;
+		float real = span_from_norm(voice->norm[i], voice->lo[i], voice->hi[i],
+			voice->logarithmic[i]);
+		char shown[32];
+		snprintf(shown, sizeof(shown), voice->integer[i] ? "%.0f" : "%.2f", real);
+		knob.text = shown;
+		out.push_back(knob);
 	}
 	pthread_mutex_unlock(&gMu);
+}
 
-	for (int i = 0; i < count; i++) {
-		int x, y, w, h;
-		slider_box(i, &x, &y, &w, &h);
-		view->SetHighColor(text);
-		view->SetFontSize(12);
-		view->DrawString(label[i], BPoint(x, y - 6));
-		float real = span_from_norm(norm[i], lo[i], hi[i], logarithmic[i]);
-		char shown[32];
-		if (integer[i])
-			snprintf(shown, sizeof(shown), "%.0f", real);
-		else
-			snprintf(shown, sizeof(shown), "%.2f", real);
-		view->SetHighColor(dim);
-		view->DrawString(shown, BPoint(x + w - 64, y - 6));
-		view->SetHighColor(track);
-		view->FillRect(BRect(x, y, x + w, y + h));
-		int fill = (int)(norm[i] * (float)w);
-		if (fill < 2)
-			fill = 2;
-		view->SetHighColor(header);
-		view->FillRect(BRect(x, y, x + fill, y + h));
-		view->SetHighColor(text);
-		view->FillRect(BRect(x + fill - 3, y - 2, x + fill + 3, y + h + 2));
-	}
-
-	view->SetFontSize(12);
-	view->SetHighColor(text);
-	char status[160];
-	if (failed)
-		snprintf(status, sizeof(status), "%s", error[0] != '\0' ? error
-			: "Could not start this plug-in");
-	else if (!backend)
-		snprintf(status, sizeof(status), "No audio backend");
-	else if (!gAudioOk && gAudioError[0] != '\0')
-		snprintf(status, sizeof(status), "Preview unavailable: %s", gAudioError);
-	else if (!gAudioOk)
-		snprintf(status, sizeof(status), "Opening preview…");
+static void
+knob_detail(const Voice* voice, char* out, size_t size)
+{
+	if (voice->failed)
+		snprintf(out, size, "%s", voice->error);
+	else if (voice->knobsLive)
+		snprintf(out, size, "%s on %s", format_name(voice->format), voice->track);
 	else
-		snprintf(status, sizeof(status), "Preview   peak %.3f", peak);
-	view->DrawString(status, BPoint(16, kEditH - 22));
-	view->Sync();
+		snprintf(out, size, "%s, not on a track, so not heard yet",
+			format_name(voice->format));
+}
 
-	int stride = bitmap->BytesPerRow();
-	int height = (int)bitmap->Bounds().IntegerHeight() + 1;
-	int width = (int)bitmap->Bounds().IntegerWidth() + 1;
-	size_t bytes = (size_t)stride * (size_t)height;
-	char* pixels = (char*)malloc(bytes);
-	if (pixels != NULL && bitmap->Bits() != NULL)
-		memcpy(pixels, bitmap->Bits(), bytes);
-	bitmap->Unlock();
-	if (pixels == NULL)
-		return;
-	XImage* image = XCreateImage(gDisplay, DefaultVisual(gDisplay, DefaultScreen(gDisplay)),
-		24, ZPixmap, 0, pixels, (unsigned)width, (unsigned)height, 32, stride);
-	if (image == NULL) {
-		free(pixels);
-		return;
+static void
+open_knobs(Voice* voice, const Effect* effect)
+{
+	voice->list = new std::vector<EngineKnob>();
+	voice->knobsLive = engine_insert_knobs(voice->track, voice->name,
+		*voice->list);
+	if (!voice->knobsLive)
+		voice_knobs(voice, *voice->list);
+	char title[96];
+	editor_title(effect, title, (int)sizeof(title));
+	char detail[160];
+	knob_detail(voice, detail, sizeof(detail));
+	BPoint place(160.f + (gPlace % 6) * 28, 56.f + (gPlace % 6) * 24);
+	gPlace++;
+	voice->knobs = new KnobWindow(place, title, voice->name, detail,
+		header_color(voice->format), *voice->list);
+	voice->knobs->MoveOnScreen();
+	voice->knobs->Show();
+	fprintf(stderr, "plugin: knobs %s, %d settings\n", voice->name,
+		(int)voice->list->size());
+}
+
+// Takes what was turned in the window to the engine, and shows there what the
+// engine has now. False when the plug-in went off its track.
+static bool
+pump_knobs(Voice* voice, bool look)
+{
+	std::map<int, float> turned;
+	if (voice->knobs->LockWithTimeout(5000) != B_OK)
+		return true;
+	voice->knobs->TakeTurned(turned);
+	voice->knobs->Unlock();
+	if (turned.empty() && !look)
+		return true;
+	std::vector<EngineKnob>& list = *voice->list;
+	for (auto const& one : turned) {
+		if (one.first < 0 || one.first >= (int)list.size())
+			continue;
+		if (voice->knobsLive)
+			engine_set_knob(voice->track, voice->name,
+				list[(size_t)one.first].id, one.second);
+		else
+			apply_norm(voice, one.first, one.second);
 	}
-	if (gGC == 0)
-		gGC = XCreateGC(gDisplay, voice->window, 0, NULL);
-	if (gGC != 0)
-		XPutImage(gDisplay, voice->window, gGC, image, 0, 0, 0, 0,
-			(unsigned)width, (unsigned)height);
-	XFlush(gDisplay);
-	XDestroyImage(image);
+	// Opened from the list of effects and put on the track since.
+	bool landed = !voice->knobsLive
+		&& engine_insert_knobs(voice->track, voice->name, list);
+	if (landed)
+		voice->knobsLive = true;
+	else if (!voice->knobsLive)
+		voice_knobs(voice, list);
+	else if (!engine_refresh_knobs(voice->track, voice->name, list))
+		return false;
+	if (voice->knobs->LockWithTimeout(5000) == B_OK) {
+		if (landed) {
+			char detail[160];
+			knob_detail(voice, detail, sizeof(detail));
+			voice->knobs->SetDetail(detail);
+		}
+		voice->knobs->Follow(list);
+		voice->knobs->Unlock();
+	}
+	return true;
 }
 
 static void
@@ -1542,11 +1480,6 @@ destroy_backend(Voice* voice)
 		voice->ladspa = NULL;
 	}
 	voice->backend = false;
-	if (voice->bitmap != NULL) {
-		delete voice->bitmap;
-		voice->bitmap = NULL;
-		voice->view = NULL;
-	}
 }
 
 static void
@@ -1565,6 +1498,13 @@ destroy_window(Voice* voice)
 		}
 		voice->native = NULL;
 		voice->nativeUi = false;
+	}
+	if (voice->knobs != NULL) {
+		if (voice->knobs->Lock())
+			voice->knobs->Quit();
+		voice->knobs = NULL;
+		delete voice->list;
+		voice->list = NULL;
 	}
 	// removed() while the parent window still exists.
 	if (voice->live != NULL) {
@@ -1857,13 +1797,6 @@ private:
 	BView* fView;
 };
 
-static void
-editor_title(const Effect* effect, char* title, int cap)
-{
-	snprintf(title, cap, "%s: %s", format_name(effect->format),
-		effect->name.String());
-}
-
 static BWindow*
 find_titled_window(const char* title)
 {
@@ -1951,6 +1884,72 @@ open_native(Voice* voice, const Effect* effect)
 	return true;
 }
 
+// A VST2 or VST3 whose own editor draws in an X11 window. Leaves no window
+// behind when that does not work.
+static void
+open_x11(Voice* voice, const Effect* effect)
+{
+	if (!voice->backend
+		|| !((voice->format == kFormatVst3 && vst3_has_editor(voice->vst3))
+			|| (voice->format == kFormatVst2 && vst_has_editor(voice->vst))))
+		return;
+	int x = 160 + (gPlace % 6) * 28;
+	int y = 56 + (gPlace % 6) * 24;
+	Window window = None;
+	/* A plug-in XCloseDisplay drops the shared display. The pointer still
+	 * looks live. Open a new one and try once. */
+	for (int attempt = 0; attempt < 2 && window == None; attempt++) {
+		if (gDisplay == NULL || attempt > 0)
+			gDisplay = XOpenDisplay(NULL);
+		if (gDisplay == NULL) {
+			fprintf(stderr, "plugin: XOpenDisplay failed\n");
+			return;
+		}
+		window = kanso_plugin_editor_open(gDisplay, None,
+			(kanso_plugin_format)effect->format, voice->name,
+			x, y, (unsigned)kEditW, (unsigned)kEditH);
+	}
+	if (window == None) {
+		fprintf(stderr, "plugin: editor window failed %s\n", voice->name);
+		return;
+	}
+	XSelectInput(gDisplay, window,
+		ButtonPressMask | ButtonReleaseMask | PointerMotionMask | ExposureMask);
+	XFlush(gDisplay);
+	voice->window = window;
+	if (voice->format == kFormatVst3) {
+		/* getSize() opens the plug-in's own X connection. Resizing
+		 * our window afterwards locks a display the shim no longer
+		 * owns. The plug-in sizes the window it created.
+		 * glBars stores the spectrum on the instance that process()
+		 * runs. The preview copy never receives the song, so its
+		 * bars stay idle. Attach the insert that is already on
+		 * the route when there is one. */
+		char parentId[32];
+		snprintf(parentId, sizeof(parentId), "%lu", (unsigned long)window);
+		setenv("MW_GL_PARENT", parentId, 1);
+		std::shared_ptr<ARDOUR::Plugin> heard
+			= engine_insert_plugin(voice->track, voice->name);
+		if (heard)
+			voice->live = vst3_live_attach(heard, (unsigned long)window);
+		voice->nativeUi = voice->live != NULL
+			|| vst3_attach(voice->vst3, (unsigned long)window);
+	} else {
+		voice->nativeUi = vst_editor_open(voice->vst, gDisplay,
+			(unsigned long)window);
+	}
+	if (!voice->nativeUi) {
+		destroy_window(voice);
+		return;
+	}
+	gPlace++;
+	fprintf(stderr, "plugin: own X11 editor %s\n", voice->name);
+	char title[96];
+	editor_title(effect, title, (int)sizeof(title));
+	arm_plugin_pointer(title);
+	raise_plugin_window(title);
+}
+
 static void
 open_voice(const Effect* effect, const char* track, bool editor)
 {
@@ -1963,6 +1962,13 @@ open_voice(const Effect* effect, const char* track, bool editor)
 		if (existing->native->LockWithTimeout(200000) == B_OK) {
 			existing->native->Activate(true);
 			existing->native->Unlock();
+		}
+		return;
+	}
+	if (existing != NULL && existing->knobs != NULL) {
+		if (existing->knobs->LockWithTimeout(200000) == B_OK) {
+			existing->knobs->Activate(true);
+			existing->knobs->Unlock();
 		}
 		return;
 	}
@@ -2013,99 +2019,12 @@ open_voice(const Effect* effect, const char* track, bool editor)
 		restore_voice(voice);
 	}
 
-	if (editor && open_native(voice, effect)) {
+	if (editor && open_native(voice, effect))
 		fprintf(stderr, "plugin: native view %s\n", voice->name);
-	} else if (editor) {
-		if (gDisplay == NULL)
-			gDisplay = XOpenDisplay(NULL);
-		if (gDisplay == NULL) {
-			fprintf(stderr, "plugin: XOpenDisplay failed\n");
-			if (fresh) {
-				destroy_backend(voice);
-				delete voice;
-			}
-			return;
-		}
-		int x = 160 + (gPlace % 6) * 28;
-		int y = 56 + (gPlace % 6) * 24;
-		gPlace++;
-		Window window = None;
-		if (effect->format == kFormatLadspa) {
-			window = XCreateSimpleWindow(gDisplay,
-				RootWindow(gDisplay, DefaultScreen(gDisplay)),
-				x, y, (unsigned)kEditW, (unsigned)kEditH, 0, 0, 0x00302818);
-			char title[160];
-			snprintf(title, sizeof(title), "LADSPA: %s", voice->name);
-			if (window != None)
-				XStoreName(gDisplay, window, title);
-		} else if (effect->format == kFormatLv2 || effect->format == kFormatVst2
-			|| effect->format == kFormatClap || effect->format == kFormatVst3) {
-			window = kanso_plugin_editor_open(gDisplay, None,
-				(kanso_plugin_format)effect->format, voice->name,
-				x, y, (unsigned)kEditW, (unsigned)kEditH);
-		}
-		if (window == None && (effect->format == kFormatLv2
-			|| effect->format == kFormatVst2 || effect->format == kFormatClap
-			|| effect->format == kFormatVst3)) {
-			/* A plug-in XCloseDisplay drops the shared display. The
-			 * pointer still looks live. Open a new one and try once. */
-			fprintf(stderr, "plugin: display reset %s\n", voice->name);
-			gDisplay = XOpenDisplay(NULL);
-			if (gDisplay != NULL)
-				window = kanso_plugin_editor_open(gDisplay, None,
-					(kanso_plugin_format)effect->format, voice->name,
-					x, y, (unsigned)kEditW, (unsigned)kEditH);
-		}
-		if (window == None) {
-			fprintf(stderr, "plugin: editor window failed %s\n", voice->name);
-			if (fresh) {
-				destroy_backend(voice);
-				delete voice;
-			}
-			return;
-		}
-		XSelectInput(gDisplay, window,
-			ButtonPressMask | ButtonReleaseMask | PointerMotionMask | ExposureMask);
-		if (effect->format == kFormatLadspa)
-			XMapWindow(gDisplay, window);
-		XFlush(gDisplay);
-		voice->window = window;
-		fprintf(stderr, "plugin: editor %s \"%s\" window %lu\n",
-			format_name(effect->format), voice->name,
-			(unsigned long)window);
-		if (voice->backend && voice->format == kFormatVst3) {
-			/* getSize() opens the plug-in's own X connection. Resizing
-			 * our window afterwards locks a display the shim no longer
-			 * owns. The plug-in sizes the window it created.
-			 * glBars stores the spectrum on the instance that process()
-			 * runs. The preview copy never receives the song, so its
-			 * bars stay idle. Attach the insert that is already on
-			 * the route when there is one. */
-			char parentId[32];
-			snprintf(parentId, sizeof(parentId), "%lu", (unsigned long)window);
-			setenv("MW_GL_PARENT", parentId, 1);
-			std::shared_ptr<ARDOUR::Plugin> heard
-				= engine_insert_plugin(voice->track, voice->name);
-			if (heard)
-				voice->live = vst3_live_attach(heard, (unsigned long)window);
-			if (voice->live != NULL)
-				voice->nativeUi = true;
-			else if (vst3_has_editor(voice->vst3)
-				&& vst3_attach(voice->vst3, (unsigned long)window))
-				voice->nativeUi = true;
-		}
-		if (voice->backend && voice->format == kFormatVst2
-			&& vst_has_editor(voice->vst)
-			&& vst_editor_open(voice->vst, gDisplay, (unsigned long)window))
-			voice->nativeUi = true;
-		if (voice->nativeUi)
-			fprintf(stderr, "plugin: native editor %s\n", voice->name);
-		if (voice->nativeUi) {
-			char title[96];
-			editor_title(effect, title, (int)sizeof(title));
-			arm_plugin_pointer(title);
-			raise_plugin_window(title);
-		}
+	else if (editor) {
+		open_x11(voice, effect);
+		if (!voice->nativeUi)
+			open_knobs(voice, effect);
 	}
 
 	if (fresh && add_voice(voice) < 0) {
@@ -2115,8 +2034,6 @@ open_voice(const Effect* effect, const char* track, bool editor)
 		delete voice;
 		return;
 	}
-	if (editor && !voice->nativeUi)
-		draw_voice(voice);
 }
 
 static Voice*
@@ -2309,8 +2226,16 @@ plugin_editors_pump()
 {
 	vst3_idle();
 	forward_idle();
+	static int looks = 0;
+	bool look = ++looks % 3 == 0;
 	for (int i = 0; i < kVoiceCap; i++) {
 		Voice* voice = gVoice[i];
+		if (voice != NULL && voice->knobs != NULL
+			&& (voice->knobs->Closing() || !pump_knobs(voice, look))) {
+			fprintf(stderr, "plugin: close %s\n", voice->name);
+			release_voice(voice);
+			continue;
+		}
 		if (voice == NULL || voice->native == NULL)
 			continue;
 		if (voice->native->Closing()) {
@@ -2353,54 +2278,17 @@ plugin_editors_pump()
 				closing[nClosing++] = voice;
 			continue;
 		}
-		if (voice->nativeUi) {
-			if (is_pointer_event(event.type)) {
-				int x = 0;
-				int y = 0;
-				unsigned int state = 0;
-				event_point(event, &x, &y, &state);
-				forward_x((unsigned long)event.xany.window, event.type, x, y, state);
-			}
-			continue;
-		}
-		if (event.type == Expose) {
-			draw_voice(voice);
-			continue;
-		}
-		if (event.type == ButtonPress) {
-			int index = hit_slider(event.xbutton.x, event.xbutton.y, voice->paramCount);
-			if (index >= 0) {
-				voice->drag = true;
-				voice->dragParam = index;
-				float norm = norm_from_x(index, event.xbutton.x);
-				apply_norm(voice, index, norm);
-				if (voice->track[0] != '\0')
-					engine_set_insert_param(voice->track, voice->name, index, norm);
-				draw_voice(voice);
-			}
-		} else if (event.type == MotionNotify && voice->drag) {
-			float norm = norm_from_x(voice->dragParam, event.xmotion.x);
-			apply_norm(voice, voice->dragParam, norm);
-			if (voice->track[0] != '\0')
-				engine_set_insert_param(voice->track, voice->name,
-					voice->dragParam, norm);
-			draw_voice(voice);
-		} else if (event.type == ButtonRelease) {
-			voice->drag = false;
+		if (is_pointer_event(event.type)) {
+			int x = 0;
+			int y = 0;
+			unsigned int state = 0;
+			event_point(event, &x, &y, &state);
+			forward_x((unsigned long)event.xany.window, event.type, x, y, state);
 		}
 	}
 	for (int i = 0; i < nClosing; i++) {
 		fprintf(stderr, "plugin: close %s\n", closing[i]->name);
 		release_voice(closing[i]);
-	}
-	static int redraws = 0;
-	if ((++redraws % 8) != 0)
-		return;
-	for (int i = 0; i < kVoiceCap; i++) {
-		Voice* voice = gVoice[i];
-		if (voice != NULL && voice->editor && voice->window != None
-			&& !voice->nativeUi)
-			draw_voice(voice);
 	}
 }
 

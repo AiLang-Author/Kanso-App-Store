@@ -24,7 +24,8 @@ CXXFLAGS = -std=c++17 -O2 -Wall -Wno-unused-parameter -Wno-multichar \
 	-I$(SRCROOT)/libs/ardour
 SRCS = App.cpp Options.cpp Paths.cpp MainWindow.cpp Song.cpp Ui.cpp ArrangeView.cpp \
 	TrackListView.cpp MixerView.cpp InspectorView.cpp TransportView.cpp \
-	Dialogs.cpp SetupWindows.cpp Peaks.cpp WaveDraw.cpp VstHost.cpp PluginHost.cpp
+	Dialogs.cpp SetupWindows.cpp Peaks.cpp WaveDraw.cpp VstHost.cpp PluginHost.cpp \
+	KnobWindow.cpp
 OUT ?= $(PREFIX)/bin/ardour-ui
 PREVIEW ?= $(PREFIX)/bin/ardour-preview
 
