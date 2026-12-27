@@ -1,0 +1,22 @@
+date: 2026-12-26
+commit: 6ab0eb036cd14307afe37f222f283aad954c633b
+version: 24.8.7.2.2
+machine: QEMU x86_64
+result: OK
+screenshot: docs/screenshot.png
+
+Tested in Kanso OS V1 Beta R4.1 through the installer helper, with a test
+signing key and a re-signed copy of the store's qt6-base 6.10.3.
+
+Installed    Alone it is refused and names qt6-base. With qt6-base: a clean
+             install and an update from the store's 24.8.7.2. Removing it
+             also removes qt6-base when nothing else uses it.
+Started      First start with no profile, later starts, and from the Start
+             menu. Exit from the File menu and SIGTERM both end it cleanly.
+Writer       Typed, saved as .odt, exited, opened the file again.
+Calc         Numbers and a formula (12 * 30 = 360), saved as .ods.
+Others       Impress, Draw, Math and Base opened.
+Converted    .odt to .docx and .pdf, .ods to .xlsx and .pdf; .docx and .xlsx
+             read back with the same content.
+
+Not tested   The App Store window. Printing. A real PC. Large documents.
