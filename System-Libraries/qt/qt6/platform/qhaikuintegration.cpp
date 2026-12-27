@@ -95,16 +95,10 @@ QHaikuIntegration::~QHaikuIntegration()
 
 bool QHaikuIntegration::isOpenGLEnabled()
 {
-	app_info appInfo;
-	if (be_app->GetAppInfo(&appInfo) == B_OK) {
-		QStringList disabledListApps;
-		disabledListApps
-			<< "application/x-vnd.telegram" 		//performance issues
-			<< "application/x-vnd.kotatogram";		//performance issues
-		return !disabledListApps.contains(appInfo.signature, Qt::CaseInsensitive);
-	}
-	return true;
-
+	// Kanso: OpenGL here goes through BGLView, and no library of Kanso OS
+	// 2026.4 has a working one. libbglstub.so only lets this plug-in load.
+	// A program that was told yes crashed in its first OpenGL call.
+	return false;
 }
 
 // Set one "NAME=value" entry. setenv() keeps its own copy.

@@ -99,7 +99,7 @@
 		"depends": [
 			"qt6-base"
 		],
-		"licence_folder": "$KANSO_TELEGRAM_WORK/src/qtsvg-everywhere-src-6.10.3/LICENSES",
+		"licence_folder": "$KANSO_QT_EXTRA/licenses/qtsvg",
 		"files": [
 			{
 				"library": "libQt6Svg.so.6",
@@ -124,14 +124,13 @@
 		"version": "6.10.3",
 		"summary": "Qt 6 image format plug-ins",
 		"depends": [
-			"qt6-base",
-			"libwebp"
+			"qt6-base"
 		],
-		"licence_folder": "$KANSO_QT_WORK/qtbase-everywhere-src-6.10.3/LICENSES",
+		"licence_folder": "$KANSO_QT_EXTRA/licenses/qtimageformats",
 		"files": [
 			{
 				"plugin": "imageformats/libqwebp.so",
-				"from": "kpac:usr/lib/kanso/telegram/plugins/imageformats/libqwebp.so"
+				"from": "$KANSO_QT_EXTRA/plugins/imageformats/libqwebp.so"
 			}
 		]
 	},
@@ -146,7 +145,7 @@
 		"files": [
 			{
 				"library": "libbglstub.so",
-				"from": "kpac:usr/lib/kanso/telegram/qt6/lib/libbglstub.so"
+				"from": "$KANSO_QT_EXTRA/lib/libbglstub.so"
 			}
 		]
 	},
