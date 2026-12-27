@@ -49,6 +49,8 @@ App-Store-Scripts-Tools-Packager/kpac-deps-check.sh BASE_PROVIDES DIR
 App-Store-Scripts-Tools-Packager/kpac-needed-check.sh BASE_PROVIDES DIR
 ```
 
+A package may use a library from a library package such as `qt6-base` instead of carrying it. Its metadata must then require that package by name and each library as `so:<library>`, and the file's RUNPATH must name `/usr/lib/kanso/lib/<package>/lib`. Pass the list with `--requires "qt6-base so:libQt6Core.so.6"`; `kpac-sign.sh` takes it from the package. See `Productivity-Office/libreoffice/kanso/pack-kpac.sh`.
+
 `STAGE` is the staged package tree and `DIR` a folder of `.kpac` files. `BASE_PROVIDES` is `images/base-provides-2026.4.txt` in the Buildroot output. Every check must exit 0. `kpac-needed-check.sh` also runs `kpac-layout-check.py`.
 
 ## 3. Sign and publish

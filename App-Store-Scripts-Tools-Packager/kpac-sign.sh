@@ -113,7 +113,8 @@ check_one() {
 	if ! "$kpac" extract "$1" --dest "$dir" >/dev/null; then
 		echo "kpac-sign: $1: cannot unpack for the check" >&2
 		status=1
-	elif ! python3 -I "$checker" "$dir" --check; then
+	elif ! python3 -I "$checker" "$dir" --check --requires "$("$kpac" info "$1" \
+		| awk -F '	' '$1 == "requires" { printf "%s ", $2 }')"; then
 		echo "kpac-sign: $1: fails the package check above" >&2
 		status=1
 	fi

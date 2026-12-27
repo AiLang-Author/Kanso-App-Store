@@ -2,6 +2,7 @@
 """Make a staged app package find its own libraries.
 
 usage: App-Store-Scripts-Tools-Packager/kpac-self-contained.py STAGE [--base ROOT] [--check]
+       [--requires "NAME ..."]
 
 For every ELF file under STAGE, each NEEDED library is looked up in the
 package first. RUNPATH becomes $ORIGIN plus the $ORIGIN-relative folders
@@ -9,6 +10,13 @@ that hold those libraries, so the package loads with no LD_LIBRARY_PATH
 and no path from the build machine. A NEEDED name the package does not
 ship must be in the base system (ROOT, default ~/kanso-br/target: lib,
 lib64, usr/lib). Anything else is reported and the exit code is 1.
+
+--requires lists what the package's metadata requires. A NEEDED library
+that is neither in the package nor in the base system is accepted only
+when "so:<library>" is in that list, because the installer then has to
+fetch the package that provides it. The file's RUNPATH must name the
+library folder of a required package, /usr/lib/kanso/lib/<name>/lib, and
+no other package's folder is accepted.
 
 --check changes nothing: it reports files whose RUNPATH escapes the
 package (a path that does not exist in the package), package libraries a
@@ -28,6 +36,7 @@ import subprocess
 import sys
 
 BASE_DIRS = ("lib", "lib64", "usr/lib")
+SHARED = "/usr/lib/kanso/lib/%s/lib"
 
 
 def is_elf(path):
@@ -160,7 +169,7 @@ def base_names(root):
     return found
 
 
-def wanted_runpath(path, needed, names):
+def wanted_runpath(path, needed, names, base, shared):
     here = os.path.dirname(path)
     entries = ["$ORIGIN"]
     for lib in needed:
@@ -169,6 +178,8 @@ def wanted_runpath(path, needed, names):
             entry = "$ORIGIN" if rel == "." else "$ORIGIN/" + rel
             if entry not in entries:
                 entries.append(entry)
+    if any(lib not in names and lib not in base for lib in needed):
+        entries.extend(shared)
     return entries
 
 
@@ -189,6 +200,12 @@ def main(argv):
         root = argv[argv.index("--base") + 1]
     patchelf = os.environ.get("PATCHELF",
                               os.path.expanduser("~/kanso-br/host/bin/patchelf"))
+    requires = set()
+    if "--requires" in argv:
+        requires = set(argv[argv.index("--requires") + 1].split())
+    # Folders of the library packages this package requires by name.
+    shared = [SHARED % name for name in sorted(requires)
+              if not name.startswith("so:") and name != "kanso_base"]
     names = library_names(stage)
     base = base_names(root)
     cc = os.environ.get("KANSO_CC", os.path.expanduser(
@@ -207,7 +224,8 @@ def main(argv):
             needed, runpath = dynamic(path)
             rel = os.path.relpath(path, stage)
             for lib in needed:
-                if lib not in names and lib not in base:
+                if lib not in names and lib not in base \
+                        and "so:" + lib not in requires:
                     print("missing  %s needs %s" % (rel, lib))
                     problems += 1
             if check:
@@ -218,8 +236,12 @@ def main(argv):
                               % (rel, other, major))
                         problems += 1
                 reach = set()
+                has_shared = False
                 for entry in runpath:
                     if not entry:
+                        continue
+                    if entry in shared:
+                        has_shared = True
                         continue
                     target = expand(entry, path, stage)
                     if not target.startswith(stage) or not os.path.isdir(target):
@@ -235,6 +257,10 @@ def main(argv):
                         from_base.append(lib)
                     elif lib in names:
                         print("unreached %s needs %s" % (rel, lib))
+                        problems += 1
+                    elif "so:" + lib in requires and not has_shared:
+                        print("unreached %s needs %s, and its RUNPATH names no"
+                              " required package" % (rel, lib))
                         problems += 1
                 # A base library must define every version asked of it
                 # (GLIBCXX_3.4.33 from a GCC 13 libstdc++ fails at load).
@@ -252,7 +278,7 @@ def main(argv):
                 continue
             if not needed:
                 continue
-            want = wanted_runpath(path, needed, names)
+            want = wanted_runpath(path, needed, names, base, shared)
             if want != runpath:
                 subprocess.run([patchelf, "--set-rpath", ":".join(want), path],
                                check=True)
