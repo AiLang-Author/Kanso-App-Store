@@ -1,8 +1,9 @@
-date: 2026-12-26
-commit: 29e8f58
-version: 9.11.0.2
+date: 2026-12-27
+commit: f1d84c7
+version: 9.11.0.3
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
-result: works, except recording from a microphone (see below)
+result: OK
+screenshot: docs/screenshot.png
 
 Menus        Each remaining menu action was sent to the running program and its
              effect on the session was compared before and after. Three of the
@@ -27,20 +28,20 @@ Long edits   Pitch shift of a 5-minute stereo clip: 43 s, the window answered
 Mixdown      Levels, mute, fader; with ACE Delay on a track; with a MIDI track
              playing ACE Reasonable Synth. A 5-minute mix is full length.
 Raw stems    Ignore faders and mute.
-             (after 9.11.0.2) Overlapping clips, fades, mono and muted clips:
+             Overlapping clips, fades, mono and muted clips:
              with the faders at 0 dB the stems add up to the mixdown within
              0.00001. A single exported clip has its fades. Cancel keeps the
              file that was there.
-Options      (after 9.11.0.2) Undo depth is kept after quitting and is not
+Options      Undo depth is kept after quitting and is not
              touched by undo. The metronome choices are saved but
              were not listened to. Song details, tempo and
              key are saved with the song, undo, and are empty in a new one.
-Backup       (after 9.11.0.2) Before this, no backup was ever written. Now
+Backup       Before this, no backup was ever written. Now
              unsaved work is written every two minutes. The program was killed
              after an edit and in the middle of a recording: the next start
              asks, and both the backup and the last save open. A recovered
              song counts as unsaved.
-Keyboard     (after 9.11.0.2) An armed MIDI track is heard after In was
+Keyboard     An armed MIDI track is heard after In was
              switched on and off, and its meter shows the notes.
 Recording    Start, count-in, preroll, stop and forget.
              A take is one undo step and keeps the steps before it: one
@@ -89,10 +90,34 @@ MIDI record  Six notes from a program that acts as a keyboard: pitch, length
              and velocity right, one step to undo. Unplugged and plugged in
              again while MediaWerks runs.
 
+Audio setup  Options > Audio: output, input and buffer size. Measured with the
+             kernel's loopback cards (snd-aloop), in recordings of 20 s. A
+             change takes effect without a restart and is kept.
+             One card for both: no gaps at a buffer of 1024, one jump in 20 s
+             at 512, a dozen at 256 (Kanso gives audio programs no realtime
+             priority, F-034). Two cards, the second 0.05 % fast: no gaps, with
+             the first used directly or through Kanso's mixer. MediaWerks uses
+             at least 1024 there.
+             A new song, the metronome and the audition player use the chosen
+             output, not the card of the input. An armed track is silent
+             unless its In is on or the option is set.
+             This needs two engine changes, in zita-alsa-pcmi.cc and
+             alsa_slave.cc: without the first a card used directly gives
+             silence or gaps, without the second two cards lose 20 to 40 ms
+             every ten seconds or so.
+Card trouble A chosen card that is gone at start: a message, and the system
+             output is used. A card removed while playing: a message, and the
+             program goes on.
+Routing      Console > Send. Output: Master, the card directly, and Off, each
+             measured, and kept after save and reopen. MIDI input from a
+             keyboard, MIDI output to a synth. Channel in lets only that
+             channel through; Channel out changes notes played live; both
+             together work, also after save and reopen.
+
 Does not work yet
-             Recording from a microphone or line input. Kanso OS does not
-             connect a program to them. An armed audio track records silence
-             unless its input is set to another track in the Console.
+             A microphone through Kanso's own sound server (F-030). MediaWerks
+             opens the sound card itself instead.
+             MIDI files are offered in Import, but refused.
 
 Not tested   A real sound card, real MIDI hardware, NAMp-rations (does not
              load), clips longer than 10 minutes.
