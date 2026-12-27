@@ -1943,6 +1943,7 @@ make_insert(ARDOUR::Session* session, const std::shared_ptr<ARDOUR::Route>& rout
 void
 revive_vst3(ARDOUR::Session* session)
 {
+	bool clean = !session->dirty();
 	std::shared_ptr<ARDOUR::RouteList const> routes = session->get_routes();
 	for (auto const& route : *routes) {
 		std::vector<std::shared_ptr<ARDOUR::Processor> > unknown;
@@ -1976,6 +1977,9 @@ revive_vst3(ARDOUR::Session* session)
 				route->name().c_str(), good ? "found again" : "not found again");
 		}
 	}
+	// The song is still what its file says.
+	if (clean && session->dirty())
+		session->set_clean();
 }
 
 void
