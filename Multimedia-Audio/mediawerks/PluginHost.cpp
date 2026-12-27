@@ -1417,7 +1417,9 @@ pump_knobs(Voice* voice, bool look)
 	std::map<int, float> turned;
 	if (voice->knobs->LockWithTimeout(5000) != B_OK)
 		return true;
+	std::vector<int> seen;
 	voice->knobs->TakeTurned(turned);
+	voice->knobs->Seen(seen);
 	voice->knobs->Unlock();
 	if (turned.empty() && !look)
 		return true;
@@ -1438,7 +1440,8 @@ pump_knobs(Voice* voice, bool look)
 		voice->knobsLive = true;
 	else if (!voice->knobsLive)
 		voice_knobs(voice, list);
-	else if (!engine_refresh_knobs(voice->track, voice->name, list))
+	else if (!engine_refresh_knobs(voice->track, voice->name, list,
+			seen))
 		return false;
 	if (voice->knobs->LockWithTimeout(5000) == B_OK) {
 		if (landed) {
@@ -1885,10 +1888,14 @@ open_native(Voice* voice, const Effect* effect)
 }
 
 // A VST2 or VST3 whose own editor draws in an X11 window. Leaves no window
-// behind when that does not work.
+// behind when that does not work. Off unless MEDIAWERKS_X11_EDITORS is set:
+// kanso_x11 is a small part of Xlib, and an editor made with a big toolkit
+// (Surge XT, with JUCE) takes the whole program and the song down with it.
 static void
 open_x11(Voice* voice, const Effect* effect)
 {
+	if (getenv("MEDIAWERKS_X11_EDITORS") == NULL)
+		return;
 	if (!voice->backend
 		|| !((voice->format == kFormatVst3 && vst3_has_editor(voice->vst3))
 			|| (voice->format == kFormatVst2 && vst_has_editor(voice->vst))))

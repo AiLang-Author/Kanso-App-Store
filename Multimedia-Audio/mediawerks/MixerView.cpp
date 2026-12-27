@@ -1174,7 +1174,11 @@ MixerView::PaintStrip(int i)
 		const char* label = "";
 		if (effect != NULL && knob < effect->paramCount)
 			label = effect->paramName[knob].String();
-		ui_text(fDraw, BPoint(row.left, row.top + 13), label,
+		// ui_text() draws at this size too.
+		fDraw->SetFontSize(11);
+		BString shown(label);
+		fDraw->TruncateString(&shown, B_TRUNCATE_MIDDLE, 54);
+		ui_text(fDraw, BPoint(row.left, row.top + 13), shown.String(),
 			ui_dim(), 11);
 		BRect trackRect(row.left + 58, row.top + 6, row.right, row.top + 10);
 		ui_fill(fDraw, trackRect, ui_rgb(16, 16, 18));

@@ -293,9 +293,9 @@ struct EngineKnob {
 // False when the insert is not on the route.
 bool engine_insert_knobs(const char* track, const char* name,
 	std::vector<EngineKnob>& out);
-// Brings norm and text of that list up to date.
+// Brings norm and text of these entries of that list up to date.
 bool engine_refresh_knobs(const char* track, const char* name,
-	std::vector<EngineKnob>& knobs);
+	std::vector<EngineKnob>& knobs, const std::vector<int>& which);
 bool engine_set_knob(const char* track, const char* name, uint32_t id,
 	float norm);
 int engine_region_count();

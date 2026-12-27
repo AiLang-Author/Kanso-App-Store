@@ -2794,13 +2794,15 @@ engine_insert_knobs(const char* track, const char* name,
 
 bool
 engine_refresh_knobs(const char* track, const char* name,
-	std::vector<EngineKnob>& knobs)
+	std::vector<EngineKnob>& knobs, const std::vector<int>& which)
 {
 	std::shared_ptr<ARDOUR::PluginInsert> insert = insert_named(track, name);
 	if (!insert)
 		return false;
-	for (size_t i = 0; i < knobs.size(); i++)
-		read_knob(insert, knobs[i]);
+	for (int i : which) {
+		if (i >= 0 && i < (int)knobs.size())
+			read_knob(insert, knobs[(size_t)i]);
+	}
 	return true;
 }
 

@@ -2,8 +2,10 @@
 
 #include <ScrollBar.h>
 #include <ScrollView.h>
+#include <TextControl.h>
 #include <View.h>
 
+#include <algorithm>
 #include <cmath>
 
 #include "Ui.h"
@@ -12,6 +14,9 @@ static const float kWidth = 480;
 static const float kHeaderHeight = 64;
 static const float kRow = 40;
 static const float kMostHeight = 520;
+// From here on there is a box to find a setting by its name.
+static const size_t kManyKnobs = 17;
+static const uint32 kMsgFind = 'find';
 
 static const rgb_color kBack = { 18, 20, 26, 255 };
 static const rgb_color kText = { 232, 234, 238, 255 };
@@ -34,6 +39,9 @@ public:
 	virtual void Draw(BRect)
 	{
 		float room = Bounds().Width() - 32;
+		// The box to find a setting is at the right.
+		if (CountChildren() > 0)
+			room = ChildAt(0)->Frame().left - 28;
 		SetHighColor(kText);
 		SetFontSize(16);
 		BString name(fName);
@@ -68,6 +76,7 @@ public:
 		fList(knobs),
 		fDrag(-1)
 	{
+		Choose();
 		SetViewColor(kBack);
 		SetLowColor(kBack);
 	}
@@ -81,24 +90,26 @@ public:
 
 	virtual void Draw(BRect update)
 	{
-		if (fList.empty()) {
+		if (fShown.empty()) {
 			SetHighColor(kDim);
 			SetFontSize(12);
-			DrawString("This plug-in has no settings.", BPoint(16, 28));
+			DrawString(fList.empty() ? "This plug-in has no settings."
+				: "No setting has this in its name.", BPoint(16, 28));
 			return;
 		}
 		int first = (int)(update.top / kRow);
 		int last = (int)(update.bottom / kRow);
-		for (int i = first < 0 ? 0 : first; i <= last && i < (int)fList.size();
+		for (int i = first < 0 ? 0 : first; i <= last && i < (int)fShown.size();
 			i++)
 			DrawRow(i);
 	}
 
 	virtual void MouseDown(BPoint where)
 	{
-		int index = (int)floorf(where.y / kRow);
-		if (index < 0 || index >= (int)fList.size())
+		int row = (int)floorf(where.y / kRow);
+		if (row < 0 || row >= (int)fShown.size())
 			return;
+		int index = fShown[(size_t)row];
 		int32 clicks = 1;
 		if (Window()->CurrentMessage() != NULL)
 			Window()->CurrentMessage()->FindInt32("clicks", &clicks);
@@ -136,6 +147,7 @@ public:
 			fList = knobs;
 			fDrag = -1;
 			fTurned.clear();
+			Choose();
 			FixScrollBar();
 			Invalidate();
 			return;
@@ -154,20 +166,71 @@ public:
 			if (same)
 				continue;
 			fList[i] = next;
-			Invalidate(RowRect((int)i));
+			InvalidateKnob((int)i);
 		}
 	}
 
-private:
-	BRect RowRect(int index) const
+	void Seen(std::vector<int>& which) const
 	{
-		return BRect(0, index * kRow, Bounds().Width(),
-			(index + 1) * kRow - 1);
+		which.clear();
+		BRect bounds = Bounds();
+		for (int row = (int)(bounds.top / kRow); row * kRow <= bounds.bottom
+				&& row < (int)fShown.size(); row++) {
+			if (row >= 0)
+				which.push_back(fShown[(size_t)row]);
+		}
 	}
 
-	BRect Groove(int index) const
+	void Find(const char* text)
 	{
-		float top = index * kRow + 22;
+		fFind = text;
+		fDrag = -1;
+		Choose();
+		FixScrollBar();
+		ScrollTo(0, 0);
+		Invalidate();
+	}
+
+private:
+	// Every word has to be in the name, in any order.
+	void Choose()
+	{
+		fShown.clear();
+		for (size_t i = 0; i < fList.size(); i++) {
+			BString label(fList[i].label.c_str());
+			bool good = true;
+			int32 at = 0;
+			while (good && at < fFind.Length()) {
+				int32 end = fFind.FindFirst(' ', at);
+				if (end < 0)
+					end = fFind.Length();
+				BString word;
+				fFind.CopyInto(word, at, end - at);
+				if (word.Length() > 0)
+					good = label.IFindFirst(word) >= 0;
+				at = end + 1;
+			}
+			if (good)
+				fShown.push_back((int)i);
+		}
+	}
+
+	BRect RowRect(int row) const
+	{
+		return BRect(0, row * kRow, Bounds().Width(), (row + 1) * kRow - 1);
+	}
+
+	void InvalidateKnob(int index)
+	{
+		std::vector<int>::const_iterator at
+			= std::lower_bound(fShown.begin(), fShown.end(), index);
+		if (at != fShown.end() && *at == index)
+			Invalidate(RowRect((int)(at - fShown.begin())));
+	}
+
+	BRect Groove(int row) const
+	{
+		float top = row * kRow + 22;
 		return BRect(16, top, Bounds().Width() - 16, top + 10);
 	}
 
@@ -184,13 +247,13 @@ private:
 			return;
 		knob.norm = norm;
 		fTurned[index] = norm;
-		Invalidate(RowRect(index));
+		InvalidateKnob(index);
 	}
 
-	void DrawRow(int index)
+	void DrawRow(int row)
 	{
-		const EngineKnob& knob = fList[(size_t)index];
-		BRect groove = Groove(index);
+		const EngineKnob& knob = fList[(size_t)fShown[(size_t)row]];
+		BRect groove = Groove(row);
 		SetFontSize(12);
 		float shown = StringWidth(knob.text.c_str());
 		SetHighColor(kDim);
@@ -225,7 +288,7 @@ private:
 		BScrollBar* bar = ScrollBar(B_VERTICAL);
 		if (bar == NULL)
 			return;
-		float all = fList.size() * kRow;
+		float all = fShown.size() * kRow;
 		float seen = Bounds().Height() + 1;
 		bar->SetRange(0, all > seen ? all - seen : 0);
 		bar->SetProportion(all > seen ? seen / all : 1);
@@ -234,6 +297,8 @@ private:
 
 	rgb_color				fFill;
 	std::vector<EngineKnob>	fList;
+	std::vector<int>		fShown;		// entries of fList, in order
+	BString					fFind;
 	std::map<int, float>	fTurned;
 	int						fDrag;
 };
@@ -253,19 +318,33 @@ KnobWindow::KnobWindow(BPoint leftTop, const char* title, const char* name,
 	:
 	BWindow(window_frame(leftTop, knobs.size()), title, B_TITLED_WINDOW,
 		B_NOT_ZOOMABLE | B_ASYNCHRONOUS_CONTROLS),
+	fFind(NULL),
 	fClosing(false)
 {
 	BRect frame = Bounds();
 	frame.bottom = kHeaderHeight - 1;
 	fHeader = new KnobHeader(frame, name, detail, header);
+	if (knobs.size() >= kManyKnobs) {
+		BRect box(frame.right - 176, 18, frame.right - 16, 42);
+		fFind = new BTextControl(box, "find", "Find:", "", NULL,
+			B_FOLLOW_RIGHT | B_FOLLOW_TOP);
+		fFind->SetDivider(fFind->StringWidth("Find:") + 8);
+		fFind->SetViewColor(header);
+		fFind->SetLowColor(header);
+		fFind->SetHighColor(kText);
+		fFind->SetModificationMessage(new BMessage(kMsgFind));
+		fHeader->AddChild(fFind);
+	}
 	AddChild(fHeader);
+	if (fFind != NULL)
+		fFind->SetTarget(this);
 	frame = Bounds();
 	frame.top = kHeaderHeight;
 	frame.right -= B_V_SCROLL_BAR_WIDTH;
 	fKnobs = new KnobView(frame, header, knobs);
 	AddChild(new BScrollView("scroll", fKnobs, B_FOLLOW_ALL, 0, false, true,
 		B_NO_BORDER));
-	SetSizeLimits(320, 1200, kHeaderHeight + kRow * 2, 2000);
+	SetSizeLimits(400, 1200, kHeaderHeight + kRow * 2, 2000);
 }
 
 // The timer in plugin_editors_pump() takes the window away.
@@ -274,6 +353,21 @@ KnobWindow::QuitRequested()
 {
 	fClosing = true;
 	return false;
+}
+
+void
+KnobWindow::MessageReceived(BMessage* message)
+{
+	if (message->what == kMsgFind && fFind != NULL)
+		fKnobs->Find(fFind->Text());
+	else
+		BWindow::MessageReceived(message);
+}
+
+void
+KnobWindow::Seen(std::vector<int>& which) const
+{
+	fKnobs->Seen(which);
 }
 
 void

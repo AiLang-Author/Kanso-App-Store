@@ -10,6 +10,7 @@
 
 #include "Engine.h"
 
+class BTextControl;
 class KnobView;
 
 // The window of a plug-in that has none of its own: one row for every
@@ -26,14 +27,19 @@ public:
 	virtual	bool				QuitRequested();
 			bool				Closing() const { return fClosing; }
 
-	// All three with the window locked.
+	virtual	void				MessageReceived(BMessage* message);
+
+	// All of these with the window locked.
 			void				TakeTurned(std::map<int, float>& turned);
+	// The entries that can be seen now. Surge XT has 774 in all.
+			void				Seen(std::vector<int>& which) const;
 			void				Follow(const std::vector<EngineKnob>& knobs);
 			void				SetDetail(const char* detail);
 
 private:
 			KnobView*			fKnobs;
 			BView*				fHeader;
+			BTextControl*		fFind;		// NULL for a short list
 			std::atomic<bool>	fClosing;
 };
 
