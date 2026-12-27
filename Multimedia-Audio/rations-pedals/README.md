@@ -32,6 +32,6 @@ Open MediaWerks, add Rations Boost to an audio track from FX, and double-click i
 
 ## Notes
 
-The window is native: Cairo draws the picture and a BView shows it. There is no X11 in it. The view is the one of NAMp Rations, in `Multimedia-Audio/namp/haiku`; `haiku/` here has only what differs. It needs a host that offers a native view, which MediaWerks does from 9.11.0.4 on.
+The window is native: Cairo draws the picture and a BView shows it. There is no X11 in it. The view is shared with the other ports, in `System-Libraries/audio-plugins/plugview`. It needs a host that offers a native view, which MediaWerks does from 9.11.0.4 on.
 
 These parts of the plug-in SDK are off because the pedals do not use them: `SMTG_ENABLE_VSTGUI_SUPPORT`, `SMTG_ENABLE_VST3_HOSTING_EXAMPLES`, `SMTG_ENABLE_VST3_PLUGIN_EXAMPLES`. `SMTG_CREATE_MODULE_INFO`, `SMTG_RUN_VST_VALIDATOR` and `SMTG_CREATE_PLUGIN_LINK` are off because they run the plug-in on the build machine or install it there. `RPEDALS_BUILD_TOOLS` are upstream's own checks and `RPEDALS_BUILD_STANDALONES` are the JACK programs.

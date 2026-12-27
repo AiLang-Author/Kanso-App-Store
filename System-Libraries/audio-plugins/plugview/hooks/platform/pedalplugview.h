@@ -1,6 +1,5 @@
-// The pedals' editor in a native view. The view itself is the one of NAMp
-// Rations, by the same author (Multimedia-Audio/namp/haiku). Its pointer hooks
-// carry modifier keys and double clicks; the pedals' hooks do not.
+// HaikuCairoPlugView for editors whose pointer hooks do not carry modifier keys
+// and double clicks: Rations Pedals and Big Bubble Muff.
 
 #pragma once
 
@@ -21,9 +20,13 @@ protected:
 	virtual void onMouseMove(int, int) {}
 	virtual void onMouseWheel(int, int, int) {}
 
+	// VST3 modifier flags held during the last pointer event.
+	int16 pointerModifiers() const { return fMods; }
+
 private:
-	void onMouseDown(int x, int y, int button, unsigned, bool) final
+	void onMouseDown(int x, int y, int button, unsigned mods, bool) final
 	{
+		Fine(mods);
 		onMouseDown(x, y, button);
 	}
 	void onMouseMove(int x, int y, unsigned mods) final
@@ -37,11 +40,17 @@ private:
 		onMouseWheel(x, y, delta);
 	}
 
-	// The editor learns from key events that Shift is held for a fine drag.
+	// Rations Pedals learn from key events that Shift is held for a fine drag.
+	// Big Bubble Muff asks pointerModifiers().
 	void Fine(unsigned mods)
 	{
-		onKeyDownNative(0, 0, (mods & kPointerShift) != 0 ? kShiftKey : 0);
+		fMods = (mods & kPointerShift) != 0 ? kShiftKey : 0;
+#ifdef RPEDALS_HAIKU_VIEW
+		onKeyDownNative(0, 0, fMods);
+#endif
 	}
+
+	int16 fMods = 0;
 };
 
 } // namespace Steinberg

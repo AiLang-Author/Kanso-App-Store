@@ -3,7 +3,7 @@ project(namp-host LANGUAGES C CXX)
 
 # NAMp Rations is the pedalboard Kasen hosts. Upstream paints with Cairo and
 # embeds an X11 window. This host forces the Haiku SDK layout (Contents/
-# x86_64-haiku) and the BView plug view in haiku/platform. The Cairo canvas
+# x86_64-haiku) and the shared BView (audio-plugins/plugview). The Cairo canvas
 # stays; the view blits that surface.
 
 if(NOT NAMP_DIR)
@@ -47,7 +47,8 @@ set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
 set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
 set(VST3_SDK_DIR "${VST3_SDK_DIR}" CACHE PATH "" FORCE)
-set(NAMP_HAIKU_VIEW_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../haiku")
+set(NAMP_HAIKU_VIEW_DIR
+	"${CMAKE_CURRENT_SOURCE_DIR}/../../../System-Libraries/audio-plugins/plugview")
 
 include_directories(BEFORE
 	${KANSO_SRC}/libs/include

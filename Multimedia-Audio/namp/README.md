@@ -33,6 +33,6 @@ Open MediaWerks, add NAMp Rations to an audio track from FX, and double-click it
 
 ## Notes
 
-The window is native: Cairo draws the picture, `haiku/platform/` puts it in a BView. There is no X11 in it. It needs a host that offers a native view, which MediaWerks does from 9.11.0.4 on.
+The window is native: Cairo draws the picture, the shared view in `System-Libraries/audio-plugins/plugview` puts it in a BView. There is no X11 in it. It needs a host that offers a native view, which MediaWerks does from 9.11.0.4 on.
 
 These parts of the plug-in SDK are off because the plug-in does not use them: `SMTG_ENABLE_VSTGUI_SUPPORT`, `SMTG_ENABLE_VST3_HOSTING_EXAMPLES`, `SMTG_ENABLE_VST3_PLUGIN_EXAMPLES`. `SMTG_CREATE_MODULE_INFO`, `SMTG_RUN_VST_VALIDATOR` and `SMTG_CREATE_PLUGIN_LINK` are off because they run the plug-in on the build machine or install it there.

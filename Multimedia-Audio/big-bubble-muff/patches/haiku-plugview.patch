@@ -1,0 +1,109 @@
+Adds a native view (a BView) for Kanso and Haiku next to the X11 one, and builds only the VST3 there.
+Without it the plug-in needs an X11 window, which Kanso does not have.
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b1149de..eb406da 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -51,7 +51,12 @@ FetchContent_Declare(vst3sdk
+ set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
+ set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
+ # ON for the validator and moduleinfotool, which is how the bundle is checked.
+-set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES ON CACHE BOOL "" FORCE)
++if(HAIKU)
++  # The host cmake builds for another machine and has its own checks.
++  set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES OFF CACHE BOOL "" FORCE)
++else()
++  set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES ON CACHE BOOL "" FORCE)
++endif()
+ set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
+ set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
+ set(SMTG_CXX_STANDARD 20 CACHE STRING "" FORCE)
+@@ -89,12 +94,23 @@ set_source_files_properties(${BBM_DSP_SOURCES} TARGET_DIRECTORY bbm_dsp
+ # Linked dynamically from the system: none of these is vendored or pinned, and
+ # none is copyleft (cairo LGPL-2.1/MPL-1.1, FreeType FTL, libX11 MIT).
+ find_package(PkgConfig REQUIRED)
+-pkg_check_modules(BBM_GUI REQUIRED IMPORTED_TARGET cairo cairo-ft cairo-xlib freetype2 x11)
++if(HAIKU)
++  # A Cairo image that a BView shows. There is no X11.
++  pkg_check_modules(BBM_GUI REQUIRED IMPORTED_TARGET cairo cairo-ft freetype2)
++else()
++  pkg_check_modules(BBM_GUI REQUIRED IMPORTED_TARGET cairo cairo-ft cairo-xlib freetype2 x11)
++endif()
+ 
+ # The art and fonts are compiled in (src/gfx/resources.h): the editor reads nothing
+ # from disk. The generator is a build-host tool and is never shipped.
++if(HAIKU)
++  # It runs on the machine that builds, so build.sh compiles it there.
++  add_executable(bbm_embed_resources IMPORTED)
++  set_target_properties(bbm_embed_resources PROPERTIES IMPORTED_LOCATION "${BBM_EMBED_RESOURCES}")
++else()
+ add_executable(bbm_embed_resources tools/embed_resources.cpp)
+ target_compile_options(bbm_embed_resources PRIVATE ${BBM_WARNING_FLAGS})
++endif()
+ set(BBM_RESOURCES
+   img/mufffbase.png=${CMAKE_CURRENT_SOURCE_DIR}/gui/mufffbase.png
+   img/dialknob.png=${CMAKE_CURRENT_SOURCE_DIR}/gui/dialknob.png
+@@ -118,11 +134,15 @@ add_custom_command(
+   COMMENT "Embedding editor art and fonts"
+   VERBATIM)
+ 
++set(BBM_VIEW_SOURCE src/platform/x11plugview.cpp)
++if(HAIKU)
++  set(BBM_VIEW_SOURCE "") # The host cmake adds the BView.
++endif()
+ set(BBM_UI_SOURCES
+   src/ui/bbmview.cpp
+   src/ui/presetbar.cpp
+   src/presets/presetstore.cpp
+-  src/platform/x11plugview.cpp
++  ${BBM_VIEW_SOURCE}
+   src/gfx/canvas.cpp
+   src/gfx/fontstack.cpp
+   src/gfx/image.cpp)
+@@ -150,7 +170,7 @@ smtg_target_configure_version_file(BigBubbleMuff)
+ # module_linux.cpp's loader looks only in <uname -m>-linux.
+ get_target_property(_bbm_outdir BigBubbleMuff LIBRARY_OUTPUT_DIRECTORY)
+ get_filename_component(_bbm_arch "${_bbm_outdir}" NAME)
+-if(NOT _bbm_arch STREQUAL "${CMAKE_SYSTEM_PROCESSOR}-linux")
++if(NOT HAIKU AND NOT _bbm_arch STREQUAL "${CMAKE_SYSTEM_PROCESSOR}-linux")
+   message(FATAL_ERROR "SDK chose bundle folder '${_bbm_arch}', expected "
+                       "'${CMAKE_SYSTEM_PROCESSOR}-linux' (check CROSS_COMPILE)")
+ endif()
+@@ -178,6 +198,9 @@ set_property(TARGET BigBubbleMuff APPEND PROPERTY
+ # ---- LV2 (the same processor, controller and editor, wrapped) ----------------
+ # Two modules in one bundle, as rations-amp's rations.lv2: the DSP half links
+ # neither X11 nor cairo, so a headless host can run it.
++if(HAIKU)
++  return() # Only the VST3. What follows is the LV2, the tools and the tests.
++endif()
+ pkg_check_modules(BBM_LV2 REQUIRED lv2>=1.18)
+ set(BBM_LV2_BUNDLE "${CMAKE_CURRENT_BINARY_DIR}/lv2/BigBubbleMuff.lv2")
+ 
+diff --git a/src/platform/x11plugview.h b/src/platform/x11plugview.h
+index 7c65a05..2ff7016 100644
+--- a/src/platform/x11plugview.h
++++ b/src/platform/x11plugview.h
+@@ -35,6 +35,17 @@
+ // creates and destroys views without attaching them).
+ #pragma once
+ 
++#ifdef BBM_HAIKU_VIEW
++
++// Kanso and Haiku: the same hooks on a BView. There is no X11 in it.
++#include "platform/pedalplugview.h"
++
++namespace bbm {
++using X11PlugView = Steinberg::PedalPlugView;
++} // namespace bbm
++
++#else
++
+ #include "gfx/cairoptr.h"
+ 
+ #include "pluginterfaces/gui/iplugview.h"
+@@ -189,3 +200,5 @@ private:
+ #pragma GCC diagnostic pop
+ 
+ } // namespace bbm
++
++#endif // BBM_HAIKU_VIEW

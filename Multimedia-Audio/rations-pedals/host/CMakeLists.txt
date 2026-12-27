@@ -35,10 +35,10 @@ set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
 set(VST3_SDK_DIR "${VST3_SDK_DIR}" CACHE PATH "" FORCE)
 set(RPEDALS_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(RPEDALS_BUILD_STANDALONES OFF CACHE BOOL "" FORCE)
-# The view is shared with NAMp Rations. Here is only what differs.
-set(_view "${CMAKE_CURRENT_SOURCE_DIR}/../../namp/haiku")
+set(_view
+	"${CMAKE_CURRENT_SOURCE_DIR}/../../../System-Libraries/audio-plugins/plugview")
 set(RPEDALS_HAIKU_VIEW_SOURCES "${_view}/platform/haikuplugview.cpp")
-include_directories(BEFORE "${CMAKE_CURRENT_SOURCE_DIR}/../haiku" "${_view}")
+include_directories(BEFORE "${_view}" "${_view}/hooks")
 
 include_directories(BEFORE
 	${KANSO_SRC}/libs/include

@@ -1,0 +1,17 @@
+date: 2026-12-27
+commit: the one that adds this file
+version: 0.1.0
+machine: QEMU, Kanso OS V1 Beta R4.1, the MediaWerks build after 9.11.0.5
+result: OK
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from the FX panel of a track and closes
+             again. Knobs by drag, by a fine drag with Shift and by wheel, the
+             footswitch and its lamp work. The window fits a screen of 1280x800 and can be resized.
+Presets      Saved with a typed name, listed after a restart, and choosing it
+             sets the knobs. Del asks once and removes the file.
+Sound        Changes the sound of the track in a mixdown: a pure tone gets the
+             odd harmonics of a fuzz, the third at -14 dB.
+Song         Saved, quit and opened again: the mixdown sounds the same.
+
+Not tested   A guitar played live, a real sound card.
