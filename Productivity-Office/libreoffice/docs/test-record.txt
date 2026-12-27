@@ -1,27 +1,28 @@
-date: 2026-12-26
-commit: fb2d1d56f4ca4c21271a05efca390f1c749fb42d
-version: 24.8.7.2.3
+date: 2026-12-27
+commit: 3d44ee06b253c701554558e0c60a564e10d8442b
+version: 24.8.7.2.4
 machine: QEMU x86_64
 result: OK
 screenshot: docs/screenshot.png
 
-Tested in Kanso OS V1 Beta R4.1 through the installer helper, with a test
-signing key, together with qt6-base 6.10.3.1.
+Tested through the installer helper, with a test signing key, together with
+qt6-base 6.10.3.2, in two systems: Kanso OS V1 Beta R4.1, and the printing test
+image (Kanso OS commit fbb64c40).
 
-Installed    Alone it is refused and names qt6-base. With qt6-base: a clean
-             install and an update from 24.8.7.2.2. Removing it also removes
-             qt6-base when nothing else uses it.
-Started      First start with no profile, and later starts.
-Quit         Alt+Q and a scripting quit. Unsaved document: Cancel keeps it
-             open and answers no, Don't Save quits and answers yes. Clean
-             documents and the start window quit at once.
-Base         New Firebird database, table, two rows, saved, reopened with
-             the rows. An HSQLDB database converted and showed its rows.
-Converted    .txt to .odt, .docx and .pdf; .csv to .xlsx; .docx and .xlsx
-             read back with the same content.
+Installed    With an older qt6-base it is refused and names 6.10.3.2. With it:
+             a clean install on both; on the printing image also with an
+             upgrade of qt6-base from 6.10.3.1.
+Printed      From the print window, to pretend USB printers. Writer to a
+             Brother HL-L2350DW: three pages, two-sided, Letter. Calc to a
+             Brother HL-2270DW, which needs a driver: one page. The pages the
+             printers received were looked at.
+Paper        Letter for the United States, A4 for Germany.
+R4.1         Starts and exports PDF. No printers; Print says the printer could
+             not be started.
+Quit         Alt+Q with a clean document.
 
-From 24.8.7.2.2, not repeated: typing and saving in Writer and Calc, opening
-Draw and Math, the Start menu, File > Exit.
+From 24.8.7.2.3, not repeated: Base, quitting with an unsaved document, the
+other conversions, an update from an earlier version.
 
-Not tested   The App Store window. Printing. Shutting down Kanso with an
-             unsaved document. A real PC. Large documents.
+Not tested   A real printer. Printing from Impress and Draw. The App Store
+             window. A real PC. Large documents.
