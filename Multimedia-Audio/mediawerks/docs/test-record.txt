@@ -1,6 +1,6 @@
 date: 2026-12-27
-commit: f1d84c7
-version: 9.11.0.3
+commit: 563b145
+version: 9.11.0.4
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -114,10 +114,27 @@ Routing      Console > Send. Output: Master, the card directly, and Off, each
              channel through; Channel out changes notes played live; both
              together work, also after save and reopen.
 
+MIDI files   Import by menu, and by dragging from Tracker or the Files tab.
+             One track for each part, named after it, in one step to undo. An
+             empty song takes over tempo and time signature. Up to 27 tracks
+             (2.3 s). On a MIDI track the first part goes there. A broken file
+             gives a message and leaves no empty track.
+Drops        Five files at once: each good one gets its own track, the broken
+             ones are named in one message. Audio on a MIDI track makes an
+             audio track.
+Plug-ins     NAMp Rations, a VST3 with a native window: open, turn knobs,
+             play, close, reopen, undo and remove while it is open. VST3s are
+             still there after save and reopen, in their place and with their
+             settings (before, every VST3 was lost). Adding, removing and
+             bypassing are steps to undo; a removed plug-in comes back with
+             its settings, and adding one leaves the others as they are.
+             With the plug-in scan off, undo no longer empties the tracks.
+
 Does not work yet
              A microphone through Kanso's own sound server (F-030). MediaWerks
              opens the sound card itself instead.
-             MIDI files are offered in Import, but refused.
+             Tempo changes inside a song or MIDI file: the first tempo is
+             used throughout (F-037).
 
-Not tested   A real sound card, real MIDI hardware, NAMp-rations (does not
-             load), clips longer than 10 minutes.
+Not tested   A real sound card, real MIDI hardware, clips longer than 10
+             minutes, VST3s with an X11 window in this version.
