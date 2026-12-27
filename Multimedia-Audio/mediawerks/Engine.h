@@ -143,6 +143,12 @@ typedef void (*EngineCrashFn)(const char* text);
 void engine_set_crash_handler(EngineCrashFn fn);
 bool engine_save();
 bool engine_dirty();
+// Why the last save, snapshot, copy, rename, open or new session failed,
+// in words for the person.
+const char* engine_session_problem();
+// True once after a failed open or new session closed the one that was
+// open and read it from disk again. The window must load it again too.
+bool engine_session_reopened();
 
 // Directory and snapshot name of the session that is open.
 bool engine_session_info(char* dir, int dirSize, char* snap, int snapSize);
@@ -156,6 +162,7 @@ void engine_media_files(std::vector<std::string>* out);
 // the current name. switch_to 1 makes that name the current snapshot.
 // False when the name is illegal or the write fails.
 bool engine_save_snapshot(const char* name, int switch_to);
+bool engine_has_snapshot(const char* name);
 // Copies this session into parent/name. switch_to 0 stays here.
 // switch_to 1 keeps working in the copy. Refuses the original test
 // session and a folder that already exists.

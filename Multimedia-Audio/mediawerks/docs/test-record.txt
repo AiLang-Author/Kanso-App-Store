@@ -40,8 +40,19 @@ Track undo   Add, duplicate, remove and rename a track, rename a playlist.
 Crash F-023  Removing a track could crash. A build made to provoke it
              crashed in round 1 before the fix, and ran 25 rounds after.
 
+Sessions     Save, Save As, Rename, Snapshot, New and Open with a name that is
+             taken, a folder that cannot be written, a session that is gone
+             and a file that is not a session: each says what did not happen
+             and why, and the open session stays. Save As with an empty
+             session asks to save first. A snapshot name that exists asks
+             before it replaces. Sent as messages, not typed in the dialogs.
+Console      12 tracks: scroll bar, wheel, fader, mute and FX on strips that
+             were out of sight; Master stays at the right; all meters move.
+Many tracks  27 tracks and a 10-minute clip: import, duplicate, remove all,
+             undo and redo.
+
 Not tested   A real sound card, real MIDI hardware, NAMp-rations (does not
-             load), more than 9 tracks, clips longer than 5 minutes.
-             Playlists while recording. The keyboard shortcuts and the dialogs
-             opened by New, Open, Recent, Rename, Snapshot and Save As were
-             not tried by hand in this round.
+             load), clips longer than 10 minutes. Playlists while recording.
+             The keyboard shortcuts and the dialogs opened by New, Open,
+             Recent, Rename, Snapshot and Save As were not tried by hand in
+             this round.

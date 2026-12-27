@@ -1059,6 +1059,18 @@ select_message_track(Song& song, BMessage* message)
 	}
 }
 
+// Says what did not happen, and why.
+static void
+tell_problem(const char* what)
+{
+	BString text(what);
+	if (engine_session_problem()[0] != '\0')
+		text << "\n\n" << engine_session_problem();
+	(new BAlert("Session", text.String(), "OK", NULL, NULL,
+		B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go(NULL);
+	fprintf(stderr, "ui: told: %s %s\n", what, engine_session_problem());
+}
+
 static void
 set_clock_mode(Song& song, const char* mode)
 {
@@ -3325,8 +3337,10 @@ MainWindow::MessageReceived(BMessage* message)
 			break;
 		case B_SAVE_REQUESTED:
 		case kMsgSaveSession:
-			if (engine_ok() && !engine_save())
+			if (engine_ok() && !engine_save()) {
+				tell_problem("The session was not saved.");
 				break;
+			}
 			MarkClean();
 			break;
 		case kMsgSaveAs:
@@ -3558,9 +3572,14 @@ MainWindow::MessageReceived(BMessage* message)
 				break;
 			if (fPlaying)
 				Stop();
-			if (ImportBusy() || !SaveFirst()
-				|| !engine_new_session(folder, name))
+			if (ImportBusy() || !SaveFirst())
 				break;
+			if (!engine_new_session(folder, name)) {
+				tell_problem("The new session was not made.");
+				if (engine_session_reopened())
+					LoadArrangement();
+				break;
+			}
 			plugin_editors_shutdown();
 			fSong.beatTime = beat;
 			LoadArrangement();
@@ -3589,11 +3608,16 @@ MainWindow::MessageReceived(BMessage* message)
 			if (name == NULL || name[0] == '\0' || folder == NULL
 				|| folder[0] == '\0')
 				break;
+			if (ImportBusy())
+				break;
 			if (fPlaying)
 				Stop();
 			bool ok = false;
 			if (empty && switchTo) {
-				ok = !ImportBusy() && engine_new_session(folder, name);
+				// Nothing of this session goes along.
+				if (!SaveFirst())
+					break;
+				ok = engine_new_session(folder, name);
 				if (ok)
 					plugin_editors_shutdown();
 			} else {
@@ -3602,8 +3626,12 @@ MainWindow::MessageReceived(BMessage* message)
 					empty ? 0 : (copyExternal ? 1 : 0),
 					empty ? 0 : 1);
 			}
-			if (!ok)
+			if (!ok) {
+				tell_problem("The copy was not made.");
+				if (engine_session_reopened())
+					LoadArrangement();
 				break;
+			}
 			if (switchTo)
 				LoadArrangement();
 			else
@@ -3616,27 +3644,45 @@ MainWindow::MessageReceived(BMessage* message)
 			const char* name = message->FindString("name");
 			int32 kind = 0;
 			message->FindInt32("kind", &kind);
-			if (name == NULL || name[0] == '\0')
+			if (name == NULL || name[0] == '\0' || ImportBusy())
 				break;
+			if ((kind == 1 || kind == 2) && fSessionName != name
+				&& engine_has_snapshot(name)) {
+				BString text("There is already a snapshot named \"");
+				text << name << "\". Replace it?";
+				BAlert* alert = new BAlert("Snapshot", text.String(), "Cancel",
+					"Replace", NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+				alert->SetShortcut(0, B_ESCAPE);
+				if (alert->Go() != 1)
+					break;
+			}
 			if (fPlaying)
 				Stop();
 			if (kind == 1) {
 				// Stay writes the snapshot and keeps this name.
-				if (!engine_save_snapshot(name, 0))
+				if (!engine_save_snapshot(name, 0)) {
+					tell_problem("The snapshot was not saved.");
 					break;
+				}
 				if (engine_dirty())
 					SyncDirty();
 				else
 					MarkClean();
 			} else if (kind == 2) {
-				if (!engine_save_snapshot(name, 1))
+				if (!engine_save_snapshot(name, 1)) {
+					tell_problem("The snapshot was not saved.");
 					break;
+				}
 				LoadArrangement();
 				if (engine_dirty())
 					SyncDirty();
 			} else {
-				if (!engine_rename_session(name))
+				if (fSessionName == name)
 					break;
+				if (!engine_rename_session(name)) {
+					tell_problem("The session was not renamed.");
+					break;
+				}
 				LoadArrangement();
 				if (engine_dirty())
 					SyncDirty();
@@ -6113,8 +6159,7 @@ MainWindow::SaveFirst()
 	if (choice != 2)
 		return false;
 	if (engine_ok() && !engine_save()) {
-		alert = new BAlert("Save", "The project could not be saved.", "OK");
-		alert->Go(NULL);
+		tell_problem("The session was not saved.");
 		return false;
 	}
 	MarkClean();
@@ -6508,8 +6553,14 @@ MainWindow::OpenSession(const char* name, const char* folder)
 		return;
 	if (fPlaying)
 		Stop();
-	if (!engine_open_session(folder, name))
+	if (!engine_open_session(folder, name)) {
+		tell_problem("The session was not opened.");
+		if (engine_session_reopened()) {
+			LoadArrangement();
+			InvalidateSong();
+		}
 		return;
+	}
 	plugin_editors_shutdown();
 	LoadArrangement();
 	InvalidateSong();

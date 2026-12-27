@@ -2481,17 +2481,48 @@ engine_output_label(const char* name, char* dest, int size)
 	output_label_of(route, dest, (size_t)size);
 }
 
+// Why the last save, copy, rename, open or new session did not work.
+static std::string gProblem;
+
+// The session that was open was read from disk again after a failure.
+static bool gReopened = false;
+
+bool
+engine_session_reopened()
+{
+	bool was = gReopened;
+	gReopened = false;
+	return was;
+}
+
+const char*
+engine_session_problem()
+{
+	return gProblem.c_str();
+}
+
+static const char* kReadOnly = "This session is read-only.";
+static const char* kNotReady = "The audio engine is not running.";
+static const char* kBadName = "That name cannot be used for a session.";
+static const char* kTaken
+	= "There is already a file or folder with that name there.";
+static const char* kNoWrite = "It could not be written. The disk may be full, "
+	"or you may not be allowed to write in that folder.";
+
 bool
 engine_save()
 {
+	gProblem = kNotReady;
 	ARDOUR::Session* session = borrow_session();
 	if (session == NULL)
 		return false;
 	if (!session->writable()) {
+		gProblem = kReadOnly;
 		fprintf(stderr, "engine: save refused, session is read-only\n");
 		return false;
 	}
 	int rc = session->save_state("");
+	gProblem = rc != 0 ? kNoWrite : "";
 	fprintf(stderr, "engine: save %d\n", rc);
 	return rc == 0;
 }
@@ -2583,6 +2614,7 @@ template <typename Make>
 static bool
 exchange_session(Make make, const char* tag)
 {
+	gProblem = kNotReady;
 	ARDOUR::AudioEngine* audio = ARDOUR::AudioEngine::instance();
 	if (audio == NULL || !audio->running()) {
 		fprintf(stderr, "engine: %s refused, engine down\n", tag);
@@ -2598,6 +2630,8 @@ exchange_session(Make make, const char* tag)
 		gSession->request_stop(false, false, ARDOUR::TRS_UI);
 	std::string oldDir = gSession->path();
 	std::string oldSnap = gSession->snap_name();
+	gProblem = strcmp(tag, "new") == 0 ? kNoWrite
+		: "The session file could not be read.";
 	gPhase.store(kStarting);
 	gInserts.clear();
 	gGone.clear();
@@ -2625,11 +2659,13 @@ exchange_session(Make make, const char* tag)
 			gRegions.clear();
 			gPhase.store(kIdle);
 			gStatus = "Engine is not connected.";
+			gProblem += " The session you had open could not be opened again.";
 			fprintf(stderr, "engine: %s restore failed\n", tag);
 			return false;
 		}
 		collect_arrangement(gSession, gRate > 0 ? gRate : 48000);
 		gPhase.store(kReady);
+		gReopened = true;
 		fprintf(stderr, "engine: %s restored %s\n", tag, oldSnap.c_str());
 		return false;
 	}
@@ -2646,9 +2682,21 @@ exchange_session(Make make, const char* tag)
 }
 
 bool
+engine_has_snapshot(const char* name)
+{
+	ARDOUR::Session* session = borrow_session();
+	return session != NULL && session_word(name)
+		&& Glib::file_test(Glib::build_filename(session->path(),
+			std::string(name) + ARDOUR::statefile_suffix),
+			Glib::FILE_TEST_EXISTS);
+}
+
+bool
 engine_save_snapshot(const char* name, int switch_to)
 {
+	gProblem = kNotReady;
 	if (!session_word(name)) {
+		gProblem = kBadName;
 		fprintf(stderr, "engine: snapshot refused\n");
 		return false;
 	}
@@ -2658,12 +2706,14 @@ engine_save_snapshot(const char* name, int switch_to)
 		return false;
 	}
 	if (!gSession->writable()) {
+		gProblem = kReadOnly;
 		fprintf(stderr, "engine: snapshot refused, session is read-only\n");
 		return false;
 	}
 	// switch_to_snapshot asserts when the name is the current snapshot.
 	bool same = gSession->snap_name() == name;
 	if (switch_to && same) {
+		gProblem = "That is the name of the session you are in.";
 		fprintf(stderr, "engine: snapshot refused %s\n", name);
 		return false;
 	}
@@ -2672,6 +2722,7 @@ engine_save_snapshot(const char* name, int switch_to)
 		rc = gSession->save_state("");
 	else
 		rc = gSession->save_state(name, false, switch_to != 0);
+	gProblem = rc != 0 ? kNoWrite : "";
 	fprintf(stderr, "engine: snapshot %s %s %d\n", name,
 		switch_to ? "switch" : "stay", rc);
 	if (rc == 0 && switch_to)
@@ -2684,11 +2735,14 @@ engine_save_copy(const char* parent, const char* name, int switch_to,
 	int copy_media, int copy_external, int include_media)
 {
 	char dest[PATH_MAX];
+	gProblem = kNotReady;
 	if (!child_dir(parent, name, dest, sizeof(dest))) {
+		gProblem = session_word(name) ? "That folder does not exist." : kBadName;
 		fprintf(stderr, "engine: save-as refused\n");
 		return false;
 	}
 	if (Glib::file_test(dest, Glib::FILE_TEST_EXISTS)) {
+		gProblem = kTaken;
 		fprintf(stderr, "engine: save-as refused, exists %s\n", dest);
 		return false;
 	}
@@ -2698,6 +2752,7 @@ engine_save_copy(const char* parent, const char* name, int switch_to,
 		return false;
 	}
 	if (!gSession->writable()) {
+		gProblem = kReadOnly;
 		fprintf(stderr, "engine: save-as refused, session is read-only\n");
 		return false;
 	}
@@ -2714,7 +2769,10 @@ engine_save_copy(const char* parent, const char* name, int switch_to,
 	int rc = gSession->save_as(spec);
 	const char* folder = spec.final_session_folder_name.empty()
 		? dest : spec.final_session_folder_name.c_str();
+	gProblem = "";
 	if (rc != 0) {
+		gProblem = spec.failure_message.empty() ? std::string(kNoWrite)
+			: spec.failure_message;
 		fprintf(stderr, "engine: save-as failed %s\n",
 			spec.failure_message.c_str());
 	}
@@ -2728,7 +2786,9 @@ engine_save_copy(const char* parent, const char* name, int switch_to,
 bool
 engine_rename_session(const char* name)
 {
+	gProblem = kNotReady;
 	if (!session_word(name)) {
+		gProblem = kBadName;
 		fprintf(stderr, "engine: rename refused\n");
 		return false;
 	}
@@ -2744,8 +2804,14 @@ engine_rename_session(const char* name)
 	std::string after = gSession->path();
 	bool changed = !same_path(before.c_str(), after.c_str());
 	fprintf(stderr, "engine: rename %s %d\n", after.c_str(), rc);
-	if (rc != 0 || !changed)
+	if (rc != 0 || !changed) {
+		gProblem = rc == -1 ? kTaken : kNoWrite;
+		if (rc == 0)
+			gProblem = "Stop recording first, and check that the session is "
+				"not read-only.";
 		return false;
+	}
+	gProblem = "";
 	collect_arrangement(gSession, gRate > 0 ? gRate : 48000);
 	return true;
 }
@@ -2753,6 +2819,7 @@ engine_rename_session(const char* name)
 bool
 engine_open_session(const char* dir, const char* snap)
 {
+	gProblem = "The session is not there any more.";
 	if (!session_word(snap) || dir == NULL || dir[0] == '\0') {
 		fprintf(stderr, "engine: open refused\n");
 		return false;
@@ -2773,11 +2840,17 @@ engine_open_session(const char* dir, const char* snap)
 	std::string version;
 	if (ARDOUR::Session::get_info_from_path(xml, rate, format, version) != 0
 		|| rate < 1.f) {
+		gProblem = "The session file could not be read.";
 		fprintf(stderr, "engine: open refused, unreadable %s\n", xml.c_str());
 		return false;
 	}
 	ARDOUR::AudioEngine* audio = ARDOUR::AudioEngine::instance();
 	if (audio != NULL && fabs((double)audio->sample_rate() - (double)rate) > 1.0) {
+		char text[160];
+		snprintf(text, sizeof(text), "The session was made at %.0f Hz, and the "
+			"sound card runs at %.0f Hz.", rate,
+			(double)audio->sample_rate());
+		gProblem = text;
 		fprintf(stderr, "engine: open refused, rate %.0f\n", rate);
 		return false;
 	}
@@ -2799,10 +2872,12 @@ engine_new_session(const char* parent, const char* name)
 {
 	char dest[PATH_MAX];
 	if (!child_dir(parent, name, dest, sizeof(dest))) {
+		gProblem = session_word(name) ? "That folder does not exist." : kBadName;
 		fprintf(stderr, "engine: new refused\n");
 		return false;
 	}
 	if (Glib::file_test(dest, Glib::FILE_TEST_EXISTS)) {
+		gProblem = kTaken;
 		fprintf(stderr, "engine: new refused, exists %s\n", dest);
 		return false;
 	}
