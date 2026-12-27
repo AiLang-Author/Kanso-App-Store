@@ -1,0 +1,4 @@
+# The trained networks. The circuit in src/ is from here too.
+git KlonCentaur https://github.com/jatinchowdhury18/KlonCentaur.git f3bb633a593b6fbb22a44c1ef9d1dbedbfe92d5b
+git chowdsp_wdf https://github.com/Chowdhury-DSP/chowdsp_wdf.git 1df5843aef2c8ba85ef2f8022bdc463c0cb0f1f1
+use System-Libraries/audio-plugins/vst3-renku

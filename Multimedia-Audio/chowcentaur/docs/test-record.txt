@@ -1,0 +1,20 @@
+date: 2026-12-27
+commit: the one that adds this file
+version: 1.4.0
+machine: QEMU, Kanso OS V1 Beta R4.1, the MediaWerks 9.11.0.6 sources
+result: OK
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from the FX panel of a track and closes
+             again. Knobs by drag, by a fine drag with Shift, by wheel and by
+             double-click, both modes, Mono, the footswitch and its lamp
+             work. The sliders in the console follow. It can be resized.
+             With Tab, the arrow keys and Space it works without a mouse.
+Sound        Both modes change the sound of the track in a mixdown. Switched
+             off by the footswitch, the mixdown is that of the dry track.
+             On the build machine: like the original in 14 settings (README),
+             no clicks when a setting changes, the same for any block size.
+Song         Saved, quit and opened again in Neural: the mixdown sounds the
+             same.
+
+Not tested   A guitar played live, a real sound card.

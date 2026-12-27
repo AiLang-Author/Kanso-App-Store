@@ -128,6 +128,7 @@ author can claim the work at any time, and that claim controls.
 | namp | 0.8.0 | MIT. The text is `Multimedia-Audio/namp/LICENSE`. https://github.com/rations/NAMp-rations |
 | rations-pedals | 0.2.0 | MIT. The text is `Multimedia-Audio/rations-pedals/LICENSE`. https://github.com/rations/rations-pedals |
 | big-bubble-muff | 0.1.0 | MIT. The text is `Multimedia-Audio/big-bubble-muff/LICENSE`. https://github.com/rations/Big-Bubble-Muff-VST3 |
+| chowcentaur | 1.4.0 | BSD 3-Clause. The text is `Multimedia-Audio/chowcentaur/LICENSE`. https://github.com/jatinchowdhury18/KlonCentaur |
 | nightandday | 0.1.2 | GNU GPL v2. The text is `Desktop-Input/nightandday/License`. https://github.com/HaikuArchives/NightAndDay |
 | niue | 20140701 | Non-commercial use and redistribution only. The text is `Development-Engineering/niue/licenses/Niue`. https://github.com/HaikuArchives/Niue |
 | openoriginpackage | 1.1.3 | MIT. The text is `Files-Backup/openoriginpackage/LICENSE`. https://github.com/humdingerb/OpenOriginPackage |
