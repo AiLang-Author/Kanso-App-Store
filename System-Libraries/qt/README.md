@@ -10,6 +10,7 @@ The Qt 6 libraries every Qt app shares, and Kanso's window, style and icon plug-
 ## Build
 
 ```sh
+KANSO_QT_WORK=... KANSO_QT_EXTRA=... qt6/build-modules.sh   # qt6-svg, qt6-imageformats, bglstub
 KPAC=/path/to/kpac ./build.sh              # every package below
 KPAC=/path/to/kpac ./build.sh qt6-base     # one of them
 ```
@@ -18,7 +19,7 @@ KPAC=/path/to/kpac ./build.sh qt6-base     # one of them
 
 | Package | Version | What it is |
 |---|---|---|
-| `qt6-base` | 6.10.3.2 | Qt 6 base libraries |
+| `qt6-base` | 6.10.3.3 | Qt 6 base libraries |
 | `qt6-svg` | 6.10.3 | Qt 6 SVG libraries |
 | `qt6-imageformats` | 6.10.3 | Qt 6 image format plug-ins |
 | `bglstub` | 1.0.0 | BGLView preload stub |
@@ -29,7 +30,7 @@ KPAC=/path/to/kpac ./build.sh qt6-base     # one of them
 
 ## Dependencies
 
-`kanso_base >= 2026.4`. From the other groups: `brotli` (system), `dbus` (system), `harfbuzz` (text), `icu74` (text), `libglvnd` (x11), `libgomp` (system), `libwebp` (media), `libx11-6` (x11).
+`kanso_base >= 2026.4`. From the other groups: `brotli` (system), `dbus` (system), `harfbuzz` (text), `icu74` (text), `libglvnd` (x11), `libgomp` (system), `libx11-6` (x11).
 
 ## Test
 
@@ -39,10 +40,12 @@ KMyMoney or any other Qt app: it should open its window and draw text and icons.
 
 **Not built from source yet:** `pcre2-16`, `double-conversion`, `md4c`, `libb2`. The packer copies them from the machine it runs on (Ubuntu 24.04), so they were not built with the SDK compiler. Each needs a recipe here before it can be signed for R4.
 
-**Taken out of the Telegram package:** `qt6-imageformats`, `bglstub`. They need a build of their own here.
+**OpenGL:** not available to Qt programs. It needs a working BGLView in Kanso OS; `bglstub` only lets the platform plug-in load.
 
 ## Notes
 
 `qt6/` is Kanso's own part: the platform plug-in `libqhaiku.so`, the style, the icon loader and `build-qtbase.sh`, which builds stock Qt 6.10.3. The other libraries here are what Qt needs.
 
-`qt6-base` 6.10.3.2 is the published 6.10.3 with a rebuilt `libqhaiku.so`; `qt6/repack-plugin.sh` makes it. The old plug-in answered a quit request itself when a program ran its own event loop, as LibreOffice does, and the program then never got another one (fixed in 6.10.3.1). It also filled the environment with pointers to freed memory, so `getenv()` and child processes got garbage (fixed in 6.10.3.2).
+`qt6-base` 6.10.3.3 is the published 6.10.3 with a rebuilt `libqhaiku.so`; `qt6/repack-plugin.sh` makes it. The old plug-in answered a quit request itself when a program ran its own event loop, as LibreOffice does, and the program then never got another one (fixed in 6.10.3.1). It also filled the environment with pointers to freed memory, so `getenv()` and child processes got garbage (fixed in 6.10.3.2). It told programs that OpenGL works, and Telegram crashed in its first OpenGL call (fixed in 6.10.3.3).
+
+An app that uses private Qt functions (KMyMoney, Telegram) has to be tested again when `qt6-base` moves to another Qt version.

@@ -5,7 +5,7 @@ The Telegram chat program.
 - Upstream: https://desktop.telegram.org, version 7.1.3
 - Licence: GPL v3 with the OpenSSL exception, the text comes with the upstream source
 - Store category: Internet-Networking; Deskbar section: Internet & Networking
-- Status: works with gaps. Version 7.1.3.1 is in the store.
+- Status: works with gaps. Version 7.1.3.1 is in the store. 7.1.3.2 is packed on the shared Qt and starts, but cannot be signed yet: the program was built with GCC 12.
 
 ## Build
 
@@ -15,12 +15,12 @@ The Telegram chat program.
 export KANSO_PORT_WORK=/path/to/a/work/folder       # needs qt6/ in it, from System-Libraries/qt/qt6
 export TELEGRAM_API_ID=... TELEGRAM_API_HASH=...    # your own, from https://my.telegram.org
 Internet-Networking/telegram-desktop/scripts/build.sh
-TG_TREE=... QT_TREE=... Internet-Networking/telegram-desktop/kanso/pack-kpac.sh
+TG_TREE=... QT_LIBS=... Internet-Networking/telegram-desktop/kanso/pack-kpac.sh
 ```
 
 ## Dependencies
 
-Qt 6 from `System-Libraries/qt/qt6`; the script builds the other libraries.
+The packages `qt6-base`, `qt6-svg`, `qt6-imageformats` and `bglstub` from `System-Libraries/qt`; the script builds the other libraries.
 
 ## Test
 

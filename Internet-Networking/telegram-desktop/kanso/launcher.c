@@ -1,9 +1,15 @@
-/* Deskbar launcher. Sets the Qt plug-in path, then execs Telegram.
- * The libraries are found from the binary's RUNPATH. BusyBox sh drops
- * LD_LIBRARY_PATH, so this stays a small program.
+/*
+ * /usr/bin/Telegram for the telegram-desktop package.
  *
- * The first run writes use-qt-rhi false. The Haiku platform presents the
- * OpenGL painter and does not present Qt RHI, which leaves a black window.
+ * Qt comes from the shared packages qt6-base, qt6-svg and qt6-imageformats.
+ * This launcher points Qt at their plug-ins, selects the Haiku platform
+ * plug-in, gives Qt the
+ * Kanso font folder (Qt's Haiku plug-in looks in /system/data/fonts,
+ * finds nothing and Telegram aborts with no fonts), and writes
+ * Telegram's experimental options with the Qt RHI (OpenGL) path off, so
+ * the first start draws with the raster engine instead of crashing in GL.
+ *
+ * Build: cc -O2 -o Telegram launcher.c
  */
 #include <errno.h>
 #include <stdio.h>
@@ -12,128 +18,98 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#define PKG "/usr/lib/kanso/telegram"
+#define LIBS "/usr/lib/kanso/lib"
+
+static const char kOptions[] = "{\n    \"use-qt-rhi\": false\n}\n";
+
+/* 1 when path names an existing file. */
 static int
-exists(const char *path)
+exists(const char* path)
 {
 	struct stat st;
-
 	return stat(path, &st) == 0;
 }
 
-static int
-join2(char *dst, size_t n, const char *a, const char *b)
-{
-	size_t la = strlen(a);
-	size_t lb = strlen(b);
-
-	if (la + lb + 1 > n)
-		return -1;
-	memcpy(dst, a, la);
-	memcpy(dst + la, b, lb + 1);
-	return 0;
-}
-
+/* mkdir -p for one path; existing folders are fine. */
 static void
-mkdir_p(char *path)
+make_dirs(const char* path)
 {
-	char *p;
-
-	for (p = path + 1; *p; p++) {
+	char buf[4096];
+	size_t n = strlen(path);
+	if (n == 0 || n >= sizeof(buf))
+		return;
+	memcpy(buf, path, n + 1);
+	for (char* p = buf + 1; *p != '\0'; p++) {
 		if (*p != '/')
 			continue;
-		*p = 0;
-		if (mkdir(path, 0755) != 0 && errno != EEXIST)
-			return;
+		*p = '\0';
+		mkdir(buf, 0700);
 		*p = '/';
 	}
-	if (mkdir(path, 0755) != 0 && errno != EEXIST)
-		return;
+	mkdir(buf, 0700);
 }
 
+/* Telegram's working folder: an existing ~/.TelegramDesktop profile wins,
+ * otherwise $XDG_DATA_HOME/TelegramDesktop or
+ * ~/.local/share/TelegramDesktop. */
 static void
-ensure_qrhi_off(void)
+data_dir(char* out, size_t size)
 {
-	const char *home = getenv("HOME");
-	const char *xdg;
-	char base[4096];
-	char path[4096];
-	FILE *f;
-	int old;
-
-	if (home == NULL || home[0] == 0)
-		return;
-
-	if (join2(base, sizeof base, home, "/.TelegramDesktop") != 0)
-		return;
-	if (join2(path, sizeof path, base, "/tdata/settings0") != 0)
-		return;
-	old = exists(path);
-	if (!old) {
-		if (join2(path, sizeof path, base, "/tdata/settings1") != 0)
-			return;
-		old = exists(path);
-	}
-	if (!old) {
-		if (join2(path, sizeof path, base, "/tdata/settingss") != 0)
-			return;
-		old = exists(path);
-	}
-	if (!old) {
-		xdg = getenv("XDG_DATA_HOME");
-		if (xdg != NULL && xdg[0] != 0) {
-			if (join2(base, sizeof base, xdg, "/TelegramDesktop") != 0)
-				return;
-		} else if (join2(base, sizeof base, home,
-				"/.local/share/TelegramDesktop") != 0) {
+	const char* home = getenv("HOME");
+	if (home == NULL || home[0] == '\0')
+		home = "/tmp";
+	static const char* const kSettings[] = {
+		"/tdata/settings0", "/tdata/settings1", "/tdata/settingss"
+	};
+	for (size_t i = 0; i < sizeof(kSettings) / sizeof(kSettings[0]); i++) {
+		char probe[4096];
+		snprintf(probe, sizeof(probe), "%s/.TelegramDesktop%s", home,
+			kSettings[i]);
+		if (exists(probe)) {
+			snprintf(out, size, "%s/.TelegramDesktop", home);
 			return;
 		}
 	}
+	const char* xdg = getenv("XDG_DATA_HOME");
+	if (xdg != NULL && xdg[0] != '\0')
+		snprintf(out, size, "%s/TelegramDesktop", xdg);
+	else
+		snprintf(out, size, "%s/.local/share/TelegramDesktop", home);
+}
 
-	if (join2(path, sizeof path, base, "/tdata/experimental_options.json") != 0)
-		return;
+/* Writes tdata/experimental_options.json when it is missing. */
+static void
+write_options(const char* dir)
+{
+	char tdata[4096];
+	char path[4096];
+	snprintf(tdata, sizeof(tdata), "%s/tdata", dir);
+	make_dirs(tdata);
+	snprintf(path, sizeof(path), "%s/experimental_options.json", tdata);
 	if (exists(path))
 		return;
-
-	if (join2(path, sizeof path, base, "/tdata") != 0)
+	FILE* file = fopen(path, "w");
+	if (file == NULL)
 		return;
-	mkdir_p(path);
-	if (join2(path, sizeof path, base, "/tdata/experimental_options.json") != 0)
-		return;
-	f = fopen(path, "w");
-	if (f == NULL)
-		return;
-	fputs("{\n    \"use-qt-rhi\": false\n}\n", f);
-	fclose(f);
+	fwrite(kOptions, 1, sizeof(kOptions) - 1, file);
+	fclose(file);
 }
 
 int
-main(int argc, char **argv)
+main(int argc, char** argv)
 {
-	const char *bin = "/usr/lib/kanso/telegram/Telegram";
-	char **args;
-	int i;
-
-	/* BGLView is only defined in libbglstub, and that file has no SONAME. */
-	if (setenv("LD_PRELOAD",
-		"/usr/lib/kanso/lib/bglstub/lib/libbglstub.so", 1) != 0)
-		return 127;
-	if (setenv("QT_PLUGIN_PATH",
-		"/usr/lib/kanso/lib/qt6-base/plugins:"
-		"/usr/lib/kanso/lib/qt6-svg/plugins:"
-		"/usr/lib/kanso/lib/qt6-imageformats/plugins", 1) != 0)
-		return 127;
-	if (setenv("QT_QPA_PLATFORM", "haiku", 1) != 0)
-		return 127;
-
-	ensure_qrhi_off();
-
-	args = calloc((size_t)argc + 1, sizeof(char *));
-	if (args == NULL)
-		return 127;
-	args[0] = (char *)bin;
-	for (i = 1; i < argc; i++)
-		args[i] = argv[i];
-	execv(bin, args);
-	perror("Telegram");
+	char dir[4096];
+	data_dir(dir, sizeof(dir));
+	write_options(dir);
+	setenv("QT_PLUGIN_PATH", LIBS "/qt6-base/plugins:" LIBS "/qt6-svg/plugins:"
+		LIBS "/qt6-imageformats/plugins", 1);
+	setenv("QT_QPA_PLATFORM", "haiku", 1);
+	setenv("QT_QPA_FONTDIR", "/usr/share/kanso/fonts/ttfonts", 0);
+	argv[0] = (char*)"Telegram";
+	(void)argc;
+	execv(PKG "/Telegram", argv);
+	fprintf(stderr, "Telegram: cannot start " PKG "/Telegram: %s\n",
+		strerror(errno));
 	return 127;
 }

@@ -15,12 +15,12 @@ KMyMoney links `libkf6qt.so`, a stand-in for the KDE libraries. Its source is `k
 cmake -S Productivity-Office/kmymoney/kanso/qt-k -B qt-k-build -DCMAKE_PREFIX_PATH=/path/to/qt6
 cmake --build qt-k-build
 # build KMyMoney 5.2.2 against it, then
-KMM_TREE=... QT_TREE=... Productivity-Office/kmymoney/kanso/pack-kpac.sh
+KMM_TREE=... QT_LIBS=... Productivity-Office/kmymoney/kanso/pack-kpac.sh
 ```
 
 ## Dependencies
 
-Qt 6 from `System-Libraries/qt/qt6`.
+The packages `qt6-base`, `qt6-svg` and `bglstub` from `System-Libraries/qt`.
 
 ## Test
 
