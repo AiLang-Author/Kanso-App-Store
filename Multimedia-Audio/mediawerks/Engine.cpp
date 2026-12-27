@@ -325,6 +325,30 @@ struct GoneLink {
 };
 std::vector<GoneLink> gGoneLinks;
 
+static double
+beats_of(const Temporal::Beats& beats)
+{
+	return Temporal::DoubleableBeats(beats).to_double();
+}
+
+// Where a time inside the source of this clip is on the timeline.
+static double
+note_beat(const std::shared_ptr<ARDOUR::MidiRegion>& region,
+	const Temporal::Beats& time)
+{
+	return beats_of(region->position().beats())
+		+ beats_of(time) - beats_of(region->start().beats());
+}
+
+static bool
+note_shows(const std::shared_ptr<ARDOUR::MidiRegion>& region,
+	const Evoral::Sequence<Temporal::Beats>::NotePtr& note)
+{
+	double into = beats_of(note->time()) - beats_of(region->start().beats());
+	return into > -0.001
+		&& into < beats_of(region->length().beats()) - 0.001;
+}
+
 void
 collect_arrangement(ARDOUR::Session* session, int rate)
 {
@@ -455,19 +479,17 @@ collect_arrangement(ARDOUR::Session* session, int rate)
 					? midi->model() : std::shared_ptr<ARDOUR::MidiModel>();
 				if (!model)
 					continue;
-				double origin = Temporal::DoubleableBeats(
-					region->start().beats()).to_double();
 				for (auto const& note : model->notes()) {
-					if (!note)
+					// A trimmed or split clip keeps the notes it hides.
+					if (!note || !note_shows(midi, note))
 						continue;
 					EngineNote item;
 					memset(&item, 0, sizeof(item));
 					item.track = trackIndex;
 					item.pitch = note->note();
 					item.velocity = note->velocity();
-					double at = Temporal::DoubleableBeats(
-						note->time()).to_double();
-					item.start = (float)(out.start_beats + (at - origin));
+					item.channel = note->channel();
+					item.start = (float)note_beat(midi, note->time());
 					item.length = (float)Temporal::DoubleableBeats(
 						note->length()).to_double();
 					if (item.length < 0.05f)
@@ -727,6 +749,8 @@ start_alsa(ARDOUR::AudioEngine* engine, float rate)
 	}
 	const std::string none = ARDOUR::AudioBackend::get_standard_device_name(
 		ARDOUR::AudioBackend::DeviceNone);
+	// No microphone yet. Kanso links programs that play, not programs that
+	// record: a capture stream would wait for its link forever, here.
 	if (backend->set_input_device_name(none) != 0) {
 		fprintf(stderr, "engine: ALSA input device was rejected\n");
 		return false;
@@ -735,9 +759,19 @@ start_alsa(ARDOUR::AudioEngine* engine, float rate)
 		fprintf(stderr, "engine: ALSA output device was rejected\n");
 		return false;
 	}
-	if (backend->set_midi_option(none) != 0) {
+	// The sequencer lets other programs use the keyboards too, and finds
+	// those that are plugged in later.
+	std::vector<std::string> options = backend->enumerate_midi_options();
+	std::string midi = none;
+	for (size_t i = 0; i < options.size(); i++) {
+		if (options[i].find("sequencer") != std::string::npos)
+			midi = options[i];
+	}
+	if (access("/dev/snd/seq", R_OK | W_OK) != 0)
+		midi = none;
+	if (backend->set_midi_option(midi) != 0) {
 		fprintf(stderr, "engine: ALSA MIDI option was rejected\n");
-		return false;
+		backend->set_midi_option(none);
 	}
 	if (engine->set_sample_rate(rate) != 0) {
 		fprintf(stderr, "engine: ALSA sample rate was rejected\n");
@@ -755,7 +789,8 @@ start_alsa(ARDOUR::AudioEngine* engine, float rate)
 			engine->get_last_backend_error().c_str());
 		return false;
 	}
-	fprintf(stderr, "engine: ALSA default started\n");
+	fprintf(stderr, "engine: ALSA default started, midi %s\n",
+		backend->midi_option().c_str());
 	return true;
 }
 
@@ -1755,6 +1790,18 @@ port_tail(const std::string& full, char* dest, size_t size)
 	copy_text(dest, size, text);
 }
 
+// "In Left" or the name of the keyboard, not the port name of the driver.
+std::string
+hardware_label(const std::string& port)
+{
+	ARDOUR::AudioEngine* engine = ARDOUR::AudioEngine::instance();
+	std::string label = engine != NULL
+		? engine->get_pretty_name_by_name(port) : std::string();
+	if (!label.empty())
+		return label;
+	return port.compare(0, 7, "system:") == 0 ? port.substr(7) : port;
+}
+
 void
 append_other(const std::string& full, std::string* into)
 {
@@ -1763,7 +1810,7 @@ append_other(const std::string& full, std::string* into)
 		text += 10;
 	if (!into->empty())
 		*into += ", ";
-	*into += text;
+	*into += strncmp(text, "system:", 7) == 0 ? hardware_label(full) : text;
 }
 
 int
@@ -1774,10 +1821,12 @@ list_inputs(const std::shared_ptr<ARDOUR::Route>& route, EngineInput* out, int m
 	std::shared_ptr<ARDOUR::PortSet const> ports = route->input()->ports();
 	if (!ports)
 		return 0;
-	size_t n = ports->num_ports(ARDOUR::DataType::AUDIO);
+	ARDOUR::DataType type = ports->num_ports(ARDOUR::DataType::AUDIO) > 0
+		? ARDOUR::DataType::AUDIO : ARDOUR::DataType::MIDI;
+	size_t n = ports->num_ports(type);
 	int count = 0;
 	for (size_t i = 0; i < n && count < max; i++) {
-		std::shared_ptr<ARDOUR::Port> port = ports->port(ARDOUR::DataType::AUDIO, i);
+		std::shared_ptr<ARDOUR::Port> port = ports->port(type, i);
 		if (!port)
 			continue;
 		port_tail(port->name(), out[count].port, sizeof(out[count].port));
@@ -1819,6 +1868,48 @@ audio_port(const std::shared_ptr<ARDOUR::IO>& io, int channel)
 	if ((uint32_t)channel >= ports->num_ports(ARDOUR::DataType::AUDIO))
 		return std::shared_ptr<ARDOUR::Port>();
 	return ports->port(ARDOUR::DataType::AUDIO, (uint32_t)channel);
+}
+
+// An audio input of a route, or the one MIDI input of a MIDI track.
+std::shared_ptr<ARDOUR::Port>
+input_port(const std::shared_ptr<ARDOUR::Route>& route, int channel)
+{
+	std::shared_ptr<ARDOUR::Port> port = audio_port(route->input(), channel);
+	if (port || channel != 0 || !route->input())
+		return port;
+	std::shared_ptr<ARDOUR::PortSet> ports = route->input()->ports();
+	if (!ports || ports->num_ports(ARDOUR::DataType::MIDI) == 0)
+		return port;
+	return ports->port(ARDOUR::DataType::MIDI, 0);
+}
+
+// The hardware inputs of one type.
+std::vector<std::string>
+hardware_inputs(ARDOUR::DataType type)
+{
+	std::vector<std::string> found;
+	ARDOUR::AudioEngine* engine = ARDOUR::AudioEngine::instance();
+	if (engine == NULL)
+		return found;
+	engine->get_ports("", type,
+		(ARDOUR::PortFlags)(ARDOUR::IsOutput | ARDOUR::IsPhysical), found);
+	std::sort(found.begin(), found.end());
+	return found;
+}
+
+// A MIDI track that has no input yet hears every keyboard.
+void
+connect_keyboards(const std::shared_ptr<ARDOUR::Route>& route)
+{
+	std::shared_ptr<ARDOUR::Port> port = input_port(route, 0);
+	if (!port || port->type() != ARDOUR::DataType::MIDI || port->connected())
+		return;
+	std::vector<std::string> keys = hardware_inputs(ARDOUR::DataType::MIDI);
+	for (size_t i = 0; i < keys.size(); i++) {
+		int rc = route->input()->connect(port, keys[i]);
+		fprintf(stderr, "engine: keyboard %s -> %s %d\n", keys[i].c_str(),
+			route->name().c_str(), rc);
+	}
 }
 
 int
@@ -2306,7 +2397,7 @@ engine_input_choices(const char* name, int channel, EngineEnd* out, int max)
 	std::shared_ptr<ARDOUR::Route> route = route_for_control(session, name);
 	if (!route)
 		return 0;
-	std::shared_ptr<ARDOUR::Port> ours = audio_port(route->input(), channel);
+	std::shared_ptr<ARDOUR::Port> ours = input_port(route, channel);
 	if (!ours)
 		return 0;
 
@@ -2319,7 +2410,8 @@ engine_input_choices(const char* name, int channel, EngineEnd* out, int max)
 	count = 1;
 
 	std::shared_ptr<ARDOUR::RouteList const> routes = session->get_routes();
-	if (routes) {
+	bool midi = ours->type() == ARDOUR::DataType::MIDI;
+	if (routes && !midi) {
 		for (ARDOUR::RouteList::const_iterator it = routes->begin();
 			it != routes->end() && count < max; ++it) {
 			std::shared_ptr<ARDOUR::Route> other = *it;
@@ -2342,10 +2434,7 @@ engine_input_choices(const char* name, int channel, EngineEnd* out, int max)
 
 	ARDOUR::AudioEngine* engine = ARDOUR::AudioEngine::instance();
 	if (engine != NULL && count < max) {
-		std::vector<std::string> caps;
-		ARDOUR::PortFlags flags = (ARDOUR::PortFlags)(ARDOUR::IsOutput | ARDOUR::IsPhysical);
-		engine->get_ports("", ARDOUR::DataType::AUDIO, flags, caps);
-		std::sort(caps.begin(), caps.end());
+		std::vector<std::string> caps = hardware_inputs(ours->type());
 		for (size_t i = 0; i < caps.size() && count < max; i++) {
 			bool seen = false;
 			for (int row = 0; row < count; row++) {
@@ -2357,10 +2446,7 @@ engine_input_choices(const char* name, int channel, EngineEnd* out, int max)
 			EngineEnd& row = out[count];
 			memset(&row, 0, sizeof(row));
 			copy_text(row.id, sizeof(row.id), caps[i]);
-			const char* label = caps[i].c_str();
-			if (strncmp(label, "system:", 7) == 0)
-				label += 7;
-			copy_text(row.label, sizeof(row.label), label);
+			copy_text(row.label, sizeof(row.label), hardware_label(caps[i]));
 			for (size_t c = 0; c < live.size(); c++) {
 				if (live[c] == caps[i])
 					row.current = 1;
@@ -2381,7 +2467,7 @@ engine_set_input(const char* name, int channel, const char* other_port)
 	std::shared_ptr<ARDOUR::Route> route = route_for_control(session, name);
 	if (!route)
 		return false;
-	std::shared_ptr<ARDOUR::Port> port = audio_port(route->input(), channel);
+	std::shared_ptr<ARDOUR::Port> port = input_port(route, channel);
 	if (!port)
 		return false;
 	std::string dest = other_port != NULL ? other_port : "";
@@ -3081,6 +3167,8 @@ engine_set_rec(const char* name, int on)
 		audio->get_ports("", ARDOUR::DataType::AUDIO, flags, caps);
 		std::sort(caps.begin(), caps.end());
 	}
+	if (want)
+		connect_keyboards(route);
 	if (want && route->input()) {
 		uint32_t n = route->n_inputs().n_audio();
 		if (n > 2)
@@ -3099,28 +3187,11 @@ engine_set_rec(const char* name, int on)
 				if (caps[i].find("capture_") != std::string::npos)
 					captures.push_back(caps[i]);
 			}
+			// A mono microphone goes to both sides. Without any input the
+			// track stays open; it never records another track unasked.
 			std::string dest;
-			if (ch < captures.size())
-				dest = captures[ch];
-			if (dest.empty()) {
-				std::shared_ptr<ARDOUR::RouteList const> routes
-					= session->get_routes();
-				if (routes) {
-					for (auto const& other : *routes) {
-						if (!other || other == route || other->is_master()
-							|| other->is_monitor() || other->is_auditioner())
-							continue;
-						if (other->data_type() != ARDOUR::DataType::AUDIO)
-							continue;
-						std::shared_ptr<ARDOUR::Port> src
-							= audio_port(other->output(), (int)ch);
-						if (!src)
-							continue;
-						dest = src->name();
-						break;
-					}
-				}
-			}
+			if (!captures.empty())
+				dest = captures[ch < captures.size() ? ch : 0];
 			if (dest.empty())
 				continue;
 			set_port_other(route->input(), port, dest);
@@ -3225,8 +3296,9 @@ engine_set_monitor(const char* name, int on)
 	std::shared_ptr<ARDOUR::Route> route = route_for_control(session, name);
 	if (!route || !route->monitoring_control())
 		return false;
-	// Disk is the playback monitor. Input hears the track input. Neither
-	// choice opens the ALSA capture device.
+	// Disk is the playback monitor. Input hears the track input.
+	if (on)
+		connect_keyboards(route);
 	int choice = on ? (int)ARDOUR::MonitorInput : (int)ARDOUR::MonitorDisk;
 	std::shared_ptr<ARDOUR::MonitorControl> control = route->monitoring_control();
 	if ((int)control->monitoring_choice() == choice)
@@ -5164,48 +5236,45 @@ engine_record_finished()
 
 static const double kPi = 3.141592653589793;
 
-static std::shared_ptr<ARDOUR::MidiRegion>
-midi_region_on(ARDOUR::Session* session, const std::shared_ptr<ARDOUR::Track>& track,
-	double coverBeats, bool create)
+// The MIDI clips of a track, the top one first.
+static std::vector<std::shared_ptr<ARDOUR::MidiRegion> >
+midi_regions_on(const std::shared_ptr<ARDOUR::Track>& track)
 {
+	std::vector<std::shared_ptr<ARDOUR::MidiRegion> > found;
 	std::shared_ptr<ARDOUR::Playlist> playlist = track->playlist();
-	if (!playlist)
-		return std::shared_ptr<ARDOUR::MidiRegion>();
-	std::shared_ptr<ARDOUR::RegionList> listed = playlist->region_list();
-	std::shared_ptr<ARDOUR::MidiRegion> found;
-	if (listed) {
-		for (auto const& region : *listed) {
-			if (!region || region->whole_file())
-				continue;
-			found = std::dynamic_pointer_cast<ARDOUR::MidiRegion>(region);
-			if (found)
-				break;
-		}
-	}
-	if (found) {
-		double pos = Temporal::DoubleableBeats(found->position().beats()).to_double();
-		double len = Temporal::DoubleableBeats(found->length().beats()).to_double();
-		if (pos + len < coverBeats) {
-			Temporal::TempoMap::fetch();
-			found->set_length(Temporal::timecnt_t(
-				Temporal::Beats::from_double(coverBeats - pos)));
-		}
+	std::shared_ptr<ARDOUR::RegionList> listed = playlist
+		? playlist->region_list() : std::shared_ptr<ARDOUR::RegionList>();
+	if (!listed)
 		return found;
+	for (auto const& region : *listed) {
+		if (!region || region->whole_file())
+			continue;
+		std::shared_ptr<ARDOUR::MidiRegion> midi
+			= std::dynamic_pointer_cast<ARDOUR::MidiRegion>(region);
+		if (midi && midi->model())
+			found.push_back(midi);
 	}
-	if (!create)
-		return std::shared_ptr<ARDOUR::MidiRegion>();
-	if (coverBeats < 4)
-		coverBeats = 4;
+	std::stable_sort(found.begin(), found.end(),
+		[](const std::shared_ptr<ARDOUR::MidiRegion>& a,
+			const std::shared_ptr<ARDOUR::MidiRegion>& b) {
+			return a->layer() > b->layer();
+		});
+	return found;
+}
+
+static std::shared_ptr<ARDOUR::MidiRegion>
+new_midi_region(ARDOUR::Session* session,
+	const std::shared_ptr<ARDOUR::Track>& track, double at, double beats)
+{
 	Temporal::TempoMap::fetch();
 	std::shared_ptr<ARDOUR::MidiSource> src
 		= session->create_midi_source_by_stealing_name(track);
 	if (!src)
 		return std::shared_ptr<ARDOUR::MidiRegion>();
 	Temporal::Beats zero;
-	Temporal::timepos_t start(zero);
-	Temporal::timecnt_t length(Temporal::Beats::from_double(coverBeats));
+	Temporal::timecnt_t length(Temporal::Beats::from_double(beats));
 	PBD::PropertyList whole;
-	whole.add(ARDOUR::Properties::start, start);
+	whole.add(ARDOUR::Properties::start, Temporal::timepos_t(zero));
 	whole.add(ARDOUR::Properties::length, length);
 	whole.add(ARDOUR::Properties::automatic, true);
 	whole.add(ARDOUR::Properties::whole_file, true);
@@ -5220,9 +5289,74 @@ midi_region_on(ARDOUR::Session* session, const std::shared_ptr<ARDOUR::Track>& t
 	region = ARDOUR::RegionFactory::create(region, use);
 	if (!region)
 		return std::shared_ptr<ARDOUR::MidiRegion>();
-	region->set_position(start);
-	playlist->add_region(region, start, 1.f, false);
+	Temporal::timepos_t place(Temporal::Beats::from_double(at));
+	region->set_position(place);
+	track->playlist()->add_region(region, place, 1.f, false);
 	return std::dynamic_pointer_cast<ARDOUR::MidiRegion>(region);
+}
+
+// The clip that takes a note at this place. The clip there, or the one
+// before it, grows to hold the note. It never grows over the next clip or
+// over notes it hides; an empty place like that gets a clip of its own.
+static std::shared_ptr<ARDOUR::MidiRegion>
+midi_region_for(ARDOUR::Session* session,
+	const std::shared_ptr<ARDOUR::Track>& track, double start, double length)
+{
+	std::vector<std::shared_ptr<ARDOUR::MidiRegion> > regions
+		= midi_regions_on(track);
+	std::shared_ptr<ARDOUR::MidiRegion> found;
+	double foundEnd = 0;
+	double next = 1.0e9;
+	bool inside = false;
+	for (size_t i = 0; i < regions.size(); i++) {
+		double from = beats_of(regions[i]->position().beats());
+		double to = from + beats_of(regions[i]->length().beats());
+		if (from > start + 0.001) {
+			if (from < next)
+				next = from;
+			continue;
+		}
+		if (inside)
+			continue;
+		inside = to > start + 0.001;
+		if (inside || !found || to > foundEnd) {
+			found = regions[i];
+			foundEnd = to;
+		}
+	}
+	if (found) {
+		double limit = next;
+		for (auto const& note : found->model()->notes()) {
+			if (!note)
+				continue;
+			double at = note_beat(found, note->time());
+			if (at > foundEnd - 0.001 && at < limit)
+				limit = at;
+		}
+		double want = start + length;
+		if (want > foundEnd + 0.001 || !inside)
+			want += 1;
+		if (want > limit)
+			want = limit;
+		if (inside || limit > start + 0.05) {
+			if (want > foundEnd + 0.001) {
+				Temporal::TempoMap::fetch();
+				found->set_length(Temporal::timecnt_t(
+					Temporal::Beats::from_double(want
+						- beats_of(found->position().beats()))));
+			}
+			return found;
+		}
+	}
+	double at = regions.empty() ? 0 : floor(start + 0.001);
+	if (found && at < foundEnd && foundEnd <= start + 0.001)
+		at = foundEnd;
+	double end = start + length + 1;
+	if (end < at + 4)
+		end = at + 4;
+	if (end > next)
+		end = next;
+	return new_midi_region(session, track, at, end - at);
 }
 
 bool
@@ -5527,277 +5661,203 @@ engine_ensure_midi_track(const char* name)
 	}
 }
 
-static std::shared_ptr<ARDOUR::MidiRegion>
-midi_region_named(ARDOUR::Session* session, const char* track, double cover,
-	std::string* trackName)
+static std::shared_ptr<ARDOUR::Track>
+midi_track_named(ARDOUR::Session* session, const char* name)
 {
-	std::shared_ptr<ARDOUR::Route> route = route_named(session,
-		track != NULL ? track : "");
-	std::shared_ptr<ARDOUR::Track> asTrack
+	std::shared_ptr<ARDOUR::Route> route = route_named(session, name);
+	std::shared_ptr<ARDOUR::Track> track
 		= std::dynamic_pointer_cast<ARDOUR::Track>(route);
-	if (!asTrack || route->data_type() != ARDOUR::DataType::MIDI) {
-		fprintf(stderr, "engine: midi refused %s\n", track != NULL ? track : "");
-		return std::shared_ptr<ARDOUR::MidiRegion>();
+	if (!track || !track->playlist()
+		|| route->data_type() != ARDOUR::DataType::MIDI) {
+		fprintf(stderr, "engine: midi refused %s\n", name);
+		return std::shared_ptr<ARDOUR::Track>();
 	}
-	if (trackName != NULL)
-		*trackName = route->name();
-	return midi_region_on(session, asTrack, cover, cover > 0);
+	return track;
+}
+
+// The clips with these ids, or the first clip of the track when none is.
+static std::vector<std::shared_ptr<ARDOUR::MidiRegion> >
+midi_regions_chosen(ARDOUR::Session* session, const char* name,
+	const std::vector<std::string>& clips)
+{
+	std::vector<std::shared_ptr<ARDOUR::MidiRegion> > chosen;
+	std::shared_ptr<ARDOUR::Track> track = midi_track_named(session, name);
+	if (!track)
+		return chosen;
+	std::vector<std::shared_ptr<ARDOUR::MidiRegion> > all
+		= midi_regions_on(track);
+	std::shared_ptr<ARDOUR::MidiRegion> first;
+	for (size_t i = 0; i < all.size(); i++) {
+		if (std::find(clips.begin(), clips.end(), all[i]->id().to_s())
+			!= clips.end())
+			chosen.push_back(all[i]);
+		if (!first || all[i]->position() < first->position())
+			first = all[i];
+	}
+	if (chosen.empty() && first)
+		chosen.push_back(first);
+	if (chosen.empty())
+		fprintf(stderr, "engine: midi refused %s\n", name);
+	return chosen;
 }
 
 bool
-engine_add_midi_note(const char* track, int pitch, float start, float length,
-	int velocity, int channel)
+engine_edit_notes(const char* track, const std::vector<NoteEdit>& edits)
 {
-	if (!engine_ok() || track == NULL)
+	if (!engine_ok() || track == NULL || edits.empty())
 		return false;
-	if (pitch < 0 || pitch > 127)
-		return false;
-	if (length < 0.05f)
-		length = 0.05f;
-	if (start < 0.f)
-		start = 0.f;
-	if (velocity < 1)
-		velocity = 1;
-	if (velocity > 127)
-		velocity = 127;
-	if (channel < 0)
-		channel = 0;
-	if (channel > 15)
-		channel = 15;
+	bool adds = false;
+	for (size_t i = 0; i < edits.size(); i++) {
+		if (edits[i].op != kNoteDelete
+			&& (edits[i].newPitch < 0 || edits[i].newPitch > 127))
+			return false;
+		if (edits[i].op == kNoteAdd)
+			adds = true;
+	}
 	ensure_pool();
 	ARDOUR::Session* session = ready_session();
 	if (session == NULL)
 		return false;
-	if (engine_ensure_midi_track(track) == 0)
+	if (adds && engine_ensure_midi_track(track) == 0)
 		return false;
+	typedef Evoral::Sequence<Temporal::Beats>::NotePtr NotePtr;
+	typedef ARDOUR::MidiModel::NoteDiffCommand Diff;
+	std::vector<std::pair<std::shared_ptr<ARDOUR::MidiModel>, Diff*> > diffs;
 	try {
-		std::shared_ptr<ARDOUR::MidiRegion> region = midi_region_named(session,
-			track, start + length + 1.f, NULL);
-		std::shared_ptr<ARDOUR::MidiModel> model = region ? region->model()
-			: std::shared_ptr<ARDOUR::MidiModel>();
-		if (!model) {
-			fprintf(stderr, "engine: midi refused %s\n", track);
+		std::shared_ptr<ARDOUR::Track> lane = midi_track_named(session, track);
+		if (!lane)
 			return false;
-		}
-		double pos = Temporal::DoubleableBeats(region->position().beats()).to_double();
-		double origin = Temporal::DoubleableBeats(region->start().beats()).to_double();
-		double at = origin + ((double)start - pos);
-		if (at < 0)
-			at = 0;
-		typedef Evoral::Sequence<Temporal::Beats>::NotePtr NotePtr;
-		NotePtr note(new Evoral::Note<Temporal::Beats>((uint8_t)channel,
-			Temporal::Beats::from_double(at),
-			Temporal::Beats::from_double(length),
-			(uint8_t)pitch, (uint8_t)velocity));
-		ARDOUR::MidiModel::NoteDiffCommand* cmd = model->new_note_diff_command("add");
-		cmd->add(note);
-		model->apply_diff_command_only(cmd);
-		delete cmd;
-		collect_arrangement(session, gRate);
-		if (channel == 0)
-			fprintf(stderr, "engine: midi note %s %d %.2f\n", track, pitch, start);
-		else
-			fprintf(stderr, "engine: midi note %s %d %.2f ch %d\n",
-				track, pitch, start, channel);
-		return true;
-	} catch (const std::exception& error) {
-		fprintf(stderr, "engine: midi failed %s\n", error.what());
-		return false;
-	} catch (...) {
-		fprintf(stderr, "engine: midi failed\n");
-		return false;
-	}
-}
-
-bool
-engine_delete_midi_note(const char* track, int pitch, float start)
-{
-	if (!engine_ok() || track == NULL)
-		return false;
-	ensure_pool();
-	ARDOUR::Session* session = ready_session();
-	if (session == NULL)
-		return false;
-	try {
-		std::shared_ptr<ARDOUR::MidiRegion> region = midi_region_named(session,
-			track, 0, NULL);
-		std::shared_ptr<ARDOUR::MidiModel> model = region ? region->model()
-			: std::shared_ptr<ARDOUR::MidiModel>();
-		if (!model)
-			return false;
-		double pos = Temporal::DoubleableBeats(region->position().beats()).to_double();
-		double origin = Temporal::DoubleableBeats(region->start().beats()).to_double();
-		typedef Evoral::Sequence<Temporal::Beats>::NotePtr NotePtr;
-		NotePtr hit;
-		for (auto const& note : model->notes()) {
-			if (!note || note->note() != pitch)
+		// Find every note first. Nothing changes when one is missing, and a
+		// note that moves cannot be taken for another one.
+		std::vector<std::shared_ptr<ARDOUR::MidiRegion> > regions
+			= midi_regions_on(lane);
+		std::vector<std::pair<std::shared_ptr<ARDOUR::MidiRegion>, NotePtr> >
+			hits(edits.size());
+		std::set<NotePtr> used;
+		for (size_t i = 0; i < edits.size(); i++) {
+			const NoteEdit& edit = edits[i];
+			if (edit.op == kNoteAdd)
 				continue;
-			double at = pos + (Temporal::DoubleableBeats(note->time()).to_double() - origin);
-			if (fabs(at - start) < 0.05) {
-				hit = note;
-				break;
+			double best = 0.05;
+			for (size_t r = 0; r < regions.size(); r++) {
+				for (auto const& note : regions[r]->model()->notes()) {
+					if (!note || note->note() != edit.pitch
+						|| (edit.channel >= 0 && note->channel() != edit.channel)
+						|| used.count(note) != 0
+						|| !note_shows(regions[r], note))
+						continue;
+					double off = fabs(note_beat(regions[r], note->time())
+						- edit.start);
+					if (off < best) {
+						best = off;
+						hits[i] = std::make_pair(regions[r], note);
+					}
+				}
 			}
+			if (!hits[i].second) {
+				fprintf(stderr, "engine: midi no note %s %d %.2f\n", track,
+					edit.pitch, edit.start);
+				return false;
+			}
+			used.insert(hits[i].second);
 		}
-		if (!hit)
-			return false;
-		ARDOUR::MidiModel::NoteDiffCommand* cmd = model->new_note_diff_command("delete");
-		cmd->remove(hit);
-		model->apply_diff_command_only(cmd);
-		delete cmd;
-		collect_arrangement(session, gRate);
-		fprintf(stderr, "engine: midi delete %s %d %.2f\n", track, pitch, start);
-		return true;
-	} catch (const std::exception& error) {
-		fprintf(stderr, "engine: midi failed %s\n", error.what());
-		return false;
-	} catch (...) {
-		fprintf(stderr, "engine: midi failed\n");
-		return false;
-	}
-}
-
-bool
-engine_move_midi_note(const char* track, int pitch, float start,
-	int newPitch, float newStart, float newLength)
-{
-	if (!engine_ok() || track == NULL)
-		return false;
-	if (pitch < 0 || pitch > 127 || newPitch < 0 || newPitch > 127)
-		return false;
-	if (newLength < 0.05f)
-		newLength = 0.05f;
-	if (start < 0.f)
-		start = 0.f;
-	if (newStart < 0.f)
-		newStart = 0.f;
-	ensure_pool();
-	ARDOUR::Session* session = ready_session();
-	if (session == NULL)
-		return false;
-	try {
-		std::shared_ptr<ARDOUR::MidiRegion> region = midi_region_named(session,
-			track, newStart + newLength + 1.f, NULL);
-		std::shared_ptr<ARDOUR::MidiModel> model = region ? region->model()
-			: std::shared_ptr<ARDOUR::MidiModel>();
-		if (!model)
-			return false;
-		double pos = Temporal::DoubleableBeats(region->position().beats()).to_double();
-		double origin = Temporal::DoubleableBeats(region->start().beats()).to_double();
-		typedef Evoral::Sequence<Temporal::Beats>::NotePtr NotePtr;
-		NotePtr hit;
-		for (auto const& note : model->notes()) {
-			if (!note || note->note() != pitch)
+		auto diff = [&diffs](const std::shared_ptr<ARDOUR::MidiRegion>& region) {
+			std::shared_ptr<ARDOUR::MidiModel> model = region->model();
+			for (size_t i = 0; i < diffs.size(); i++) {
+				if (diffs[i].first == model)
+					return diffs[i].second;
+			}
+			diffs.push_back(std::make_pair(model,
+				model->new_note_diff_command("notes")));
+			return diffs.back().second;
+		};
+		for (size_t i = 0; i < edits.size(); i++) {
+			const NoteEdit& edit = edits[i];
+			NotePtr hit = hits[i].second;
+			if (edit.op == kNoteDelete) {
+				diff(hits[i].first)->remove(hit);
 				continue;
-			double at = pos + (Temporal::DoubleableBeats(note->time()).to_double() - origin);
-			if (fabs(at - start) < 0.05) {
-				hit = note;
-				break;
 			}
-		}
-		if (!hit)
-			return false;
-		double at = origin + ((double)newStart - pos);
-		if (at < 0)
-			at = 0;
-		double oldAt = Temporal::DoubleableBeats(hit->time()).to_double();
-		double oldLen = Temporal::DoubleableBeats(hit->length()).to_double();
-		ARDOUR::MidiModel::NoteDiffCommand* cmd = model->new_note_diff_command("move");
-		bool changed = false;
-		if (newPitch != (int)hit->note()) {
-			cmd->change(hit, ARDOUR::MidiModel::NoteDiffCommand::NoteNumber,
-				(uint8_t)newPitch);
-			changed = true;
-		}
-		if (fabs(at - oldAt) > 0.001) {
-			cmd->change(hit, ARDOUR::MidiModel::NoteDiffCommand::StartTime,
-				Temporal::Beats::from_double(at));
-			changed = true;
-		}
-		if (fabs((double)newLength - oldLen) > 0.001) {
-			cmd->change(hit, ARDOUR::MidiModel::NoteDiffCommand::Length,
-				Temporal::Beats::from_double(newLength));
-			changed = true;
-		}
-		if (!changed) {
-			delete cmd;
-			return true;
-		}
-		model->apply_diff_command_only(cmd);
-		delete cmd;
-		collect_arrangement(session, gRate);
-		fprintf(stderr, "engine: midi move %s %d %.2f -> %d %.2f %.2f\n",
-			track, pitch, start, newPitch, newStart, newLength);
-		return true;
-	} catch (const std::exception& error) {
-		fprintf(stderr, "engine: midi failed %s\n", error.what());
-		return false;
-	} catch (...) {
-		fprintf(stderr, "engine: midi failed\n");
-		return false;
-	}
-}
-
-bool
-engine_set_midi_velocity(const char* track, int pitch, float start, int velocity)
-{
-	if (!engine_ok() || track == NULL)
-		return false;
-	if (pitch < 0 || pitch > 127)
-		return false;
-	if (velocity < 1)
-		velocity = 1;
-	if (velocity > 127)
-		velocity = 127;
-	if (start < 0.f)
-		start = 0.f;
-	ensure_pool();
-	ARDOUR::Session* session = ready_session();
-	if (session == NULL)
-		return false;
-	try {
-		std::shared_ptr<ARDOUR::MidiRegion> region = midi_region_named(session,
-			track, 0, NULL);
-		std::shared_ptr<ARDOUR::MidiModel> model = region ? region->model()
-			: std::shared_ptr<ARDOUR::MidiModel>();
-		if (!model)
-			return false;
-		double pos = Temporal::DoubleableBeats(region->position().beats()).to_double();
-		double origin = Temporal::DoubleableBeats(region->start().beats()).to_double();
-		typedef Evoral::Sequence<Temporal::Beats>::NotePtr NotePtr;
-		NotePtr hit;
-		for (auto const& note : model->notes()) {
-			if (!note || note->note() != pitch)
+			double start = edit.newStart > 0.f ? edit.newStart : 0.0;
+			double length = edit.newLength > 0.05f ? edit.newLength : 0.05;
+			int velocity = edit.velocity;
+			if (velocity < 1)
+				velocity = hit && velocity < 0 ? hit->velocity() : 1;
+			if (velocity > 127)
+				velocity = 127;
+			int channel = edit.channel;
+			if (channel < 0)
+				channel = 0;
+			if (channel > 15)
+				channel = 15;
+			if (hit) {
+				channel = hit->channel();
+				// Stay as exact as the note is when time or length is not
+				// what changes.
+				if (fabs(start - note_beat(hits[i].first, hit->time())) < 0.001)
+					start = note_beat(hits[i].first, hit->time());
+			}
+			std::shared_ptr<ARDOUR::MidiRegion> region;
+			if (hit && fabs(start - note_beat(hits[i].first, hit->time())) < 0.001
+				&& length <= beats_of(hit->length()) + 0.001)
+				region = hits[i].first;
+			else if (hit) {
+				double from = beats_of(hits[i].first->position().beats());
+				double to = from + beats_of(hits[i].first->length().beats());
+				if (start > from - 0.001 && start + length < to + 0.001)
+					region = hits[i].first;
+			}
+			if (!region)
+				region = midi_region_for(session, lane, start, length);
+			if (!region || !region->model())
+				throw std::runtime_error("no clip for the note");
+			Temporal::Beats at = region->start().beats()
+				+ Temporal::Beats::from_double(start
+					- beats_of(region->position().beats()));
+			if (at < Temporal::Beats())
+				at = Temporal::Beats();
+			if (hit && region == hits[i].first) {
+				Diff* cmd = diff(region);
+				if (edit.newPitch != (int)hit->note())
+					cmd->change(hit, Diff::NoteNumber, (uint8_t)edit.newPitch);
+				if (fabs(beats_of(at) - beats_of(hit->time())) > 0.001)
+					cmd->change(hit, Diff::StartTime, at);
+				if (fabs(length - beats_of(hit->length())) > 0.001)
+					cmd->change(hit, Diff::Length,
+						Temporal::Beats::from_double(length));
+				if (velocity != (int)hit->velocity())
+					cmd->change(hit, Diff::Velocity, (uint8_t)velocity);
 				continue;
-			double at = pos + (Temporal::DoubleableBeats(note->time()).to_double() - origin);
-			if (fabs(at - start) < 0.05) {
-				hit = note;
-				break;
 			}
+			if (hit)
+				diff(hits[i].first)->remove(hit);
+			NotePtr note(new Evoral::Note<Temporal::Beats>((uint8_t)channel,
+				at, Temporal::Beats::from_double(length),
+				(uint8_t)edit.newPitch, (uint8_t)velocity));
+			diff(region)->add(note);
 		}
-		if (!hit)
-			return false;
-		if ((int)hit->velocity() == velocity)
-			return true;
-		ARDOUR::MidiModel::NoteDiffCommand* cmd = model->new_note_diff_command("velocity");
-		cmd->change(hit, ARDOUR::MidiModel::NoteDiffCommand::Velocity,
-			(uint8_t)velocity);
-		model->apply_diff_command_only(cmd);
-		delete cmd;
+		for (size_t i = 0; i < diffs.size(); i++) {
+			diffs[i].first->apply_diff_command_only(diffs[i].second);
+			delete diffs[i].second;
+			diffs[i].second = NULL;
+		}
 		collect_arrangement(session, gRate);
-		fprintf(stderr, "engine: midi velocity %s %d %.2f %d\n",
-			track, pitch, start, velocity);
+		fprintf(stderr, "engine: midi notes %s %d\n", track, (int)edits.size());
 		return true;
 	} catch (const std::exception& error) {
 		fprintf(stderr, "engine: midi failed %s\n", error.what());
-		return false;
 	} catch (...) {
 		fprintf(stderr, "engine: midi failed\n");
-		return false;
 	}
+	for (size_t i = 0; i < diffs.size(); i++)
+		delete diffs[i].second;
+	collect_arrangement(session, gRate);
+	return false;
 }
 
 bool
-engine_edit_midi(const char* track, int op, float amount)
+engine_edit_midi(const char* track, const std::vector<std::string>& clips,
+	int op, float amount)
 {
 	if (!engine_ok() || track == NULL)
 		return false;
@@ -5806,24 +5866,24 @@ engine_edit_midi(const char* track, int op, float amount)
 	if (session == NULL)
 		return false;
 	try {
-		std::string name;
-		std::shared_ptr<ARDOUR::MidiRegion> region = midi_region_named(session,
-			track, 0, &name);
-		std::shared_ptr<ARDOUR::MidiModel> model = region ? region->model()
-			: std::shared_ptr<ARDOUR::MidiModel>();
-		if (!model) {
-			fprintf(stderr, "engine: midi refused %s\n", track);
-			return false;
-		}
+		std::vector<std::shared_ptr<ARDOUR::MidiRegion> > regions
+			= midi_regions_chosen(session, track, clips);
 		typedef Evoral::Sequence<Temporal::Beats>::NotePtr NotePtr;
+		// Clips can share their notes. A note changes once.
+		std::set<NotePtr> done;
+		bool any = false;
+		for (size_t r = 0; r < regions.size(); r++) {
+		std::shared_ptr<ARDOUR::MidiRegion> region = regions[r];
+		std::shared_ptr<ARDOUR::MidiModel> model = region->model();
+		std::string name = region->name();
 		std::vector<NotePtr> notes;
 		for (auto const& note : model->notes()) {
-			if (note)
+			if (note && note_shows(region, note) && done.insert(note).second)
 				notes.push_back(note);
 		}
 		if (notes.empty()) {
 			fprintf(stderr, "engine: midi empty %s\n", name.c_str());
-			return false;
+			continue;
 		}
 		std::sort(notes.begin(), notes.end(),
 			[](const NotePtr& a, const NotePtr& b) { return a->time() < b->time(); });
@@ -5851,18 +5911,27 @@ engine_edit_midi(const char* track, int op, float amount)
 					- origin);
 				double snapped = floor((at / grid) + 0.5) * grid;
 				double source = origin + (snapped - pos);
-				if (source < 0)
-					source = 0;
+				// A note stays inside its clip, or it would vanish.
+				double last = origin
+					+ beats_of(region->length().beats()) - 0.01;
+				while (source > last && source - grid >= origin)
+					source -= grid;
+				if (source < origin || source > last)
+					continue;
 				cmd->change(notes[i], ARDOUR::MidiModel::NoteDiffCommand::StartTime,
 					Temporal::Beats::from_double(source));
 			}
 			fprintf(stderr, "engine: midi quantize %s %.3f\n", name.c_str(), grid);
 		} else if (op == 2) {
 			for (size_t i = 0; i + 1 < notes.size(); i++) {
-				double len = Temporal::DoubleableBeats(
-					notes[i + 1]->time() - notes[i]->time()).to_double();
-				if (len < 0.05)
-					len = 0.05;
+				// The notes of a chord all reach to the next chord.
+				size_t next = i + 1;
+				while (next < notes.size() && beats_of(notes[next]->time()
+						- notes[i]->time()) < 0.05)
+					next++;
+				if (next == notes.size())
+					continue;
+				double len = beats_of(notes[next]->time() - notes[i]->time());
 				cmd->change(notes[i], ARDOUR::MidiModel::NoteDiffCommand::Length,
 					Temporal::Beats::from_double(len));
 			}
@@ -5913,7 +5982,7 @@ engine_edit_midi(const char* track, int op, float amount)
 				name.c_str(), shortened, removed);
 			if (shortened == 0 && removed == 0) {
 				delete cmd;
-				return true;
+				continue;
 			}
 		} else {
 			delete cmd;
@@ -5922,8 +5991,11 @@ engine_edit_midi(const char* track, int op, float amount)
 		}
 		model->apply_diff_command_only(cmd);
 		delete cmd;
-		collect_arrangement(session, gRate);
-		return true;
+		any = true;
+		}
+		if (any)
+			collect_arrangement(session, gRate);
+		return any;
 	} catch (const std::exception& error) {
 		fprintf(stderr, "engine: midi failed %s\n", error.what());
 		return false;
@@ -5988,15 +6060,13 @@ engine_midi_patch(const char* track, float beat, int program)
 	if (session == NULL)
 		return false;
 	try {
-		std::string name;
-		std::shared_ptr<ARDOUR::MidiRegion> region = midi_region_named(session,
-			track, beat, &name);
-		std::shared_ptr<ARDOUR::MidiModel> model = region ? region->model()
-			: std::shared_ptr<ARDOUR::MidiModel>();
-		if (!model) {
-			fprintf(stderr, "engine: midi refused %s\n", track);
+		std::shared_ptr<ARDOUR::Track> lane = midi_track_named(session, track);
+		std::shared_ptr<ARDOUR::MidiRegion> region = lane
+			? midi_region_for(session, lane, beat, 0)
+			: std::shared_ptr<ARDOUR::MidiRegion>();
+		if (!region)
 			return false;
-		}
+		std::shared_ptr<ARDOUR::MidiModel> model = region->model();
 		double pos = Temporal::DoubleableBeats(region->position().beats()).to_double();
 		double origin = Temporal::DoubleableBeats(region->start().beats()).to_double();
 		double at = origin + ((double)beat - pos);
@@ -6011,7 +6081,7 @@ engine_midi_patch(const char* track, float beat, int program)
 		model->apply_diff_command_only(cmd);
 		delete cmd;
 		collect_arrangement(session, gRate);
-		fprintf(stderr, "engine: midi patch %s %d %.2f\n", name.c_str(), program, beat);
+		fprintf(stderr, "engine: midi patch %s %d %.2f\n", track, program, beat);
 		return true;
 	} catch (const std::exception& error) {
 		fprintf(stderr, "engine: midi failed %s\n", error.what());
@@ -6023,7 +6093,8 @@ engine_midi_patch(const char* track, float beat, int program)
 }
 
 bool
-engine_midi_transform(const char* track)
+engine_midi_transform(const char* track,
+	const std::vector<std::string>& clips)
 {
 	if (!engine_ok() || track == NULL)
 		return false;
@@ -6032,25 +6103,20 @@ engine_midi_transform(const char* track)
 	if (session == NULL)
 		return false;
 	try {
-		std::string name;
-		std::shared_ptr<ARDOUR::MidiRegion> region = midi_region_named(session,
-			track, 0, &name);
-		std::shared_ptr<ARDOUR::MidiModel> model = region ? region->model()
-			: std::shared_ptr<ARDOUR::MidiModel>();
-		if (!model) {
-			fprintf(stderr, "engine: midi refused %s\n", track);
-			return false;
-		}
 		typedef Evoral::Sequence<Temporal::Beats>::NotePtr NotePtr;
+		std::vector<std::shared_ptr<ARDOUR::MidiRegion> > regions
+			= midi_regions_chosen(session, track, clips);
+		std::set<NotePtr> done;
+		int total = 0;
+		for (size_t r = 0; r < regions.size(); r++) {
+		std::shared_ptr<ARDOUR::MidiModel> model = regions[r]->model();
 		std::vector<NotePtr> notes;
 		for (auto const& note : model->notes()) {
-			if (note)
+			if (note && note_shows(regions[r], note) && done.insert(note).second)
 				notes.push_back(note);
 		}
-		if (notes.size() < 2) {
-			fprintf(stderr, "engine: midi transform reverse 0\n");
-			return true;
-		}
+		if (notes.size() < 2)
+			continue;
 		double first = Temporal::DoubleableBeats(notes[0]->time()).to_double();
 		double last = first;
 		for (size_t i = 1; i < notes.size(); i++) {
@@ -6060,10 +6126,8 @@ engine_midi_transform(const char* track)
 			if (at > last)
 				last = at;
 		}
-		if (last - first < 0.001) {
-			fprintf(stderr, "engine: midi transform reverse 0\n");
-			return true;
-		}
+		if (last - first < 0.001)
+			continue;
 		ARDOUR::MidiModel::NoteDiffCommand* cmd = model->new_note_diff_command("reverse");
 		int changed = 0;
 		for (size_t i = 0; i < notes.size(); i++) {
@@ -6077,13 +6141,15 @@ engine_midi_transform(const char* track)
 		}
 		if (changed == 0) {
 			delete cmd;
-			fprintf(stderr, "engine: midi transform reverse 0\n");
-			return true;
+			continue;
 		}
 		model->apply_diff_command_only(cmd);
 		delete cmd;
-		collect_arrangement(session, gRate);
-		fprintf(stderr, "engine: midi transform reverse %d\n", changed);
+		total += changed;
+		}
+		if (total > 0)
+			collect_arrangement(session, gRate);
+		fprintf(stderr, "engine: midi transform reverse %d\n", total);
 		return true;
 	} catch (const std::exception& error) {
 		fprintf(stderr, "engine: midi failed %s\n", error.what());
@@ -6095,7 +6161,7 @@ engine_midi_transform(const char* track)
 }
 
 bool
-engine_midi_unlink(const char* track)
+engine_midi_unlink(const char* track, const std::vector<std::string>& clips)
 {
 	if (!engine_ok() || track == NULL)
 		return false;
@@ -6108,9 +6174,12 @@ engine_midi_unlink(const char* track)
 		std::shared_ptr<ARDOUR::Route> route = route_named(session, track);
 		std::shared_ptr<ARDOUR::MidiTrack> midi
 			= std::dynamic_pointer_cast<ARDOUR::MidiTrack>(route);
-		std::string name;
-		std::shared_ptr<ARDOUR::MidiRegion> region = midi_region_named(session,
-			track, 0, &name);
+		std::vector<std::shared_ptr<ARDOUR::MidiRegion> > regions
+			= midi_regions_chosen(session, track, clips);
+		if (regions.empty())
+			return false;
+		for (size_t r = 0; r < regions.size(); r++) {
+		std::shared_ptr<ARDOUR::MidiRegion> region = regions[r];
 		if (!midi || !region || !region->playlist()) {
 			fprintf(stderr, "engine: midi refused %s\n", track);
 			return false;
@@ -6128,8 +6197,9 @@ engine_midi_unlink(const char* track)
 		}
 		copy->set_whole_file(false);
 		region->playlist()->replace_region(region, copy, region->position());
-		collect_arrangement(session, gRate);
 		fprintf(stderr, "engine: midi unlink %s\n", copy->name().c_str());
+		}
+		collect_arrangement(session, gRate);
 		return true;
 	} catch (const std::exception& error) {
 		fprintf(stderr, "engine: midi failed %s\n", error.what());
@@ -6141,7 +6211,8 @@ engine_midi_unlink(const char* track)
 }
 
 bool
-engine_midi_deinterlace(const char* track)
+engine_midi_deinterlace(const char* track,
+	const std::vector<std::string>& clips)
 {
 	if (!engine_ok() || track == NULL)
 		return false;
@@ -6154,9 +6225,10 @@ engine_midi_deinterlace(const char* track)
 		std::shared_ptr<ARDOUR::Route> route = route_named(session, track);
 		std::shared_ptr<ARDOUR::MidiTrack> midi
 			= std::dynamic_pointer_cast<ARDOUR::MidiTrack>(route);
-		std::string name;
-		std::shared_ptr<ARDOUR::MidiRegion> region = midi_region_named(session,
-			track, 0, &name);
+		std::vector<std::shared_ptr<ARDOUR::MidiRegion> > regions
+			= midi_regions_chosen(session, track, clips);
+		std::shared_ptr<ARDOUR::MidiRegion> region = regions.empty()
+			? std::shared_ptr<ARDOUR::MidiRegion>() : regions[0];
 		std::shared_ptr<ARDOUR::MidiModel> model = region ? region->model()
 			: std::shared_ptr<ARDOUR::MidiModel>();
 		if (!midi || !model || !region->playlist()) {
@@ -6176,7 +6248,7 @@ engine_midi_deinterlace(const char* track)
 			channels++;
 		}
 		if (channels <= 1) {
-			fprintf(stderr, "engine: midi deinterlace %s channels 1\n", name.c_str());
+			fprintf(stderr, "engine: midi deinterlace %s channels 1\n", track);
 			return true;
 		}
 		int keep = 0;
@@ -6209,7 +6281,7 @@ engine_midi_deinterlace(const char* track)
 		drop_other_channels(model, keep);
 		collect_arrangement(session, gRate);
 		fprintf(stderr, "engine: midi deinterlace %s channels %d\n",
-			name.c_str(), channels);
+			track, channels);
 		(void)made;
 		return true;
 	} catch (const std::exception& error) {
@@ -8634,6 +8706,19 @@ struct EngineHeld {
 				&& fabs(at - other.at) < 0.0006
 				&& fabs(length - other.length) < 0.0006;
 		}
+
+		bool operator<(const Note& other) const
+		{
+			if (at != other.at)
+				return at < other.at;
+			if (pitch != other.pitch)
+				return pitch < other.pitch;
+			if (channel != other.channel)
+				return channel < other.channel;
+			if (velocity != other.velocity)
+				return velocity < other.velocity;
+			return length < other.length;
+		}
 	};
 	struct Patch {
 		double	at;
@@ -8749,6 +8834,8 @@ held_region(const std::shared_ptr<ARDOUR::Region>& region, int layer)
 			if (note)
 				held.notes.push_back(held_note(note));
 		}
+		// Notes that start together come in any order.
+		std::sort(held.notes.begin(), held.notes.end());
 		for (auto const& patch : midi->model()->patch_changes()) {
 			if (patch)
 				held.patches.push_back(held_patch(patch));

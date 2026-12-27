@@ -196,9 +196,9 @@ struct EngineEnd {
 	int		current;
 };
 
-// Sources for one audio input. The first row is Off. Other rows are
-// outputs of other routes, then physical capture ports if the backend
-// has published any. Capture stays off, so those ports are usually absent.
+// Sources for one input. The first row is Off. For audio the outputs of
+// other routes follow, then the microphone or line input. For a MIDI track
+// they are the keyboards.
 int engine_input_choices(const char* name, int channel, EngineEnd* out, int max);
 // other_port empty, or "Off", drops the live connections on that input.
 bool engine_set_input(const char* name, int channel, const char* other_port);
@@ -425,6 +425,23 @@ struct EngineNote {
 	float	start;
 	float	length;
 	int		velocity;
+	int		channel;
+};
+
+enum { kNoteAdd, kNoteDelete, kNoteChange };
+
+// One change of one note. Pitch, start and channel name the note as it is,
+// the new values say what it becomes. Velocity -1 keeps it, and so does
+// channel -1: any note at that place.
+struct NoteEdit {
+	int		op;
+	int		pitch;
+	float	start;
+	int		channel;
+	int		newPitch;
+	float	newStart;
+	float	newLength;
+	int		velocity;
 };
 
 // One automation point. kind 0 is gain as a fader position, kind 1 is
@@ -461,27 +478,25 @@ bool engine_add_foldback(const char* name, int channels, int count,
 // track was replaced by a MIDI track of the same name and order. 0 when
 // the route is missing, is a bus, or still holds audio.
 int engine_ensure_midi_track(const char* name);
-bool engine_add_midi_note(const char* track, int pitch, float start,
-	float length, int velocity, int channel = 0);
-bool engine_delete_midi_note(const char* track, int pitch, float start);
-// Moves the note that starts at start. Pitch, start, and length can all change.
-bool engine_move_midi_note(const char* track, int pitch, float start,
-	int new_pitch, float new_start, float new_length);
-// Sets velocity on the note that starts at start. Pitch and time stay put.
-bool engine_set_midi_velocity(const char* track, int pitch, float start,
-	int velocity);
+// All of them or none. A note goes to the clip that covers its place.
+bool engine_edit_notes(const char* track, const std::vector<NoteEdit>& edits);
+// These work on the clips with these ids, or on the first clip of the track.
 // op 0 transpose by amount semitones, 1 quantize to beats, 2 legato,
 // 3 remove overlap on the same pitch.
-bool engine_edit_midi(const char* track, int op, float amount);
+bool engine_edit_midi(const char* track, const std::vector<std::string>& clips,
+	int op, float amount);
 // A program change on channel 0. bank is 0. The beat is on the timeline.
 bool engine_midi_patch(const char* track, float beat, int program);
 // Reflect note start times inside the region. One command, so the swap is atomic.
-bool engine_midi_transform(const char* track);
+bool engine_midi_transform(const char* track,
+	const std::vector<std::string>& clips);
 // A new MIDI source for the region, so later edits do not change the original.
-bool engine_midi_unlink(const char* track);
+bool engine_midi_unlink(const char* track,
+	const std::vector<std::string>& clips);
 // One channel stays on the region. Each other channel becomes its own region.
 // A single channel is a no-op. This does not write the session file.
-bool engine_midi_deinterlace(const char* track);
+bool engine_midi_deinterlace(const char* track,
+	const std::vector<std::string>& clips);
 bool engine_rename_region(const char* id, const char* name);
 // on 1 groups every region on the track. on 0 clears that group.
 bool engine_group_regions(const char* track, int on);

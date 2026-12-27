@@ -27,8 +27,7 @@ Recording    Start, count-in, preroll, stop and forget.
              A take is one undo step and keeps the steps before it: one
              track, two at once, on a new playlist, with punch, with
              count-in, in a loop. Undo during a take stops it first. The
-             file of an undone take stays on the disk. Recorded from the
-             output of another track, not from a sound card.
+             file of an undone take stays on the disk.
 Keys         Space, Home, arrows, Delete, Backspace, and Alt with C, V, X, Z,
              Shift-Z, A. Delete and Backspace remove the automation point or
              the clip, whichever was clicked last.
@@ -61,5 +60,20 @@ Console      12 tracks: scroll bar, wheel, fader, mute and FX on strips that
 Many tracks  27 tracks and a 10-minute clip: import, duplicate, remove all,
              undo and redo.
 
+Piano roll   By mouse and keys in Kanso OS R4.1: draw, drag, resize, band
+             select, move and nudge a group, velocity, cut, copy, paste,
+             delete, Select All, undo and redo. Each is one step. Undo in the
+             middle of a drag ends the drag. With two clips on a track each
+             note goes to the clip it is in, and Transpose, Quantize and
+             Unlink change only the chosen clip.
+MIDI record  Six notes from a program that acts as a keyboard: pitch, length
+             and velocity right, one step to undo. Unplugged and plugged in
+             again while MediaWerks runs.
+
+Does not work yet
+             Recording from a microphone or line input. Kanso OS does not
+             connect a program to them. An armed audio track records silence
+             unless its input is set to another track in the Console.
+
 Not tested   A real sound card, real MIDI hardware, NAMp-rations (does not
-             load), clips longer than 10 minutes, recording MIDI.
+             load), clips longer than 10 minutes.

@@ -170,6 +170,7 @@ private:
 			void				LoadArrangement(bool keep = false);
 			void				ReloadKept();
 			void				InvalidatePlayhead(float fromBeat, float toBeat);
+			void				NotifyMidiNotes();
 			void				NotifyMidiHead(bool follow);
 			void				OpenSession(const char* name, const char* folder);
 			void				ShowOpenPanel();
@@ -239,6 +240,7 @@ private:
 			BWindow*			fMidiDialog;
 			int					fMidiTrack;
 			int					fMidiKey;
+			std::vector<char>	fMidiShown;
 			BWindow*			fConnectionDialog;
 			std::vector<Clip>	fClipboard;
 			// The track of the clip clicked last when they were copied.

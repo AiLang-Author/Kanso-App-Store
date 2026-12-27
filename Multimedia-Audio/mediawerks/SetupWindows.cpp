@@ -839,10 +839,9 @@ public:
 		(void)where;
 		if (fDragNote == 3 && !fDragMoved)
 			PlantNote(fPendingPitch, fPendingBeat);
-		else if ((fDragNote == 1 || fDragNote == 2) && fDragMoved)
-			CommitMoves();
-		else if (fDragNote == 5)
-			CommitVelocity();
+		else if (((fDragNote == 1 || fDragNote == 2) && fDragMoved)
+			|| fDragNote == 5)
+			CommitDrag();
 		fDragNote = 0;
 		fScrollDrag = 0;
 		fShowVel = false;
@@ -1033,7 +1032,7 @@ public:
 		if (dPitch == 0 && fabsf(dBeat) < 0.0001f)
 			return;
 		ApplyMove(dPitch, dBeat);
-		if (!CommitMoves())
+		if (!CommitDrag())
 			return;
 		if (fSelected >= 0 && fSelected < (int)fNotes.size()) {
 			const MidiNote& note = fNotes[fSelected];
@@ -1099,9 +1098,8 @@ public:
 		if (place > last)
 			place = last;
 		float shift = place - origin;
-		fVelOctave = -1;
-		fSelection.clear();
-		fSelected = -1;
+		std::vector<MidiNote> made;
+		std::vector<NoteEdit> edits;
 		for (size_t i = 0; i < fClipboard.size(); i++) {
 			MidiNote note = fClipboard[i];
 			note.track = fTrack;
@@ -1114,16 +1112,19 @@ public:
 				note.pitch = fPitchLo;
 			if (note.pitch > fPitchHi)
 				note.pitch = fPitchHi;
-			if (!SendAdd(note))
-				continue;
-			fNotes.push_back(note);
-			int index = (int)fNotes.size() - 1;
-			if (fSelected < 0)
-				fSelected = index;
-			fSelection.push_back(index);
+			made.push_back(note);
+			edits.push_back(EditOf(kNoteAdd, note, note));
 		}
-		if (fSelected >= 0)
-			fKeyPitch = fNotes[fSelected].pitch;
+		if (!SendEdits(edits))
+			return;
+		fVelOctave = -1;
+		fSelection.clear();
+		fSelected = (int)fNotes.size();
+		for (size_t i = 0; i < made.size(); i++) {
+			fSelection.push_back((int)fNotes.size());
+			fNotes.push_back(made[i]);
+		}
+		fKeyPitch = fNotes[fSelected].pitch;
 		fCursorBeat = place;
 		fCursorSet = true;
 		GrowSong();
@@ -1134,33 +1135,103 @@ public:
 	{
 		if (fSelection.empty())
 			return;
-		fVelOctave = -1;
-		std::vector<char> drop(fNotes.size(), 0);
-		for (size_t i = 0; i < fSelection.size(); i++) {
-			int index = fSelection[i];
-			if (index >= 0 && index < (int)fNotes.size())
-				drop[(size_t)index] = 1;
-		}
-		for (int i = (int)fNotes.size() - 1; i >= 0; i--) {
-			if (drop[(size_t)i] != 1)
-				continue;
-			if (SendDelete(fNotes[(size_t)i]))
-				drop[(size_t)i] = 2;
-		}
+		std::vector<NoteEdit> edits;
 		std::vector<MidiNote> kept;
-		std::vector<int> still;
 		for (int i = 0; i < (int)fNotes.size(); i++) {
-			if (drop[(size_t)i] == 2)
-				continue;
-			if (drop[(size_t)i] == 1)
-				still.push_back((int)kept.size());
-			kept.push_back(fNotes[(size_t)i]);
+			if (IsSelected(i))
+				edits.push_back(EditOf(kNoteDelete, fNotes[(size_t)i],
+					fNotes[(size_t)i]));
+			else
+				kept.push_back(fNotes[(size_t)i]);
 		}
+		if (!SendEdits(edits))
+			return;
+		fVelOctave = -1;
 		fNotes.swap(kept);
-		fSelection.swap(still);
-		fSelected = fSelection.empty() ? -1 : fSelection[0];
-		if (fSelected >= 0)
-			fKeyPitch = fNotes[fSelected].pitch;
+		fSelection.clear();
+		fSelected = -1;
+		Invalidate();
+	}
+
+	void SelectAll()
+	{
+		fVelOctave = -1;
+		fSelection.clear();
+		for (int i = 0; i < (int)fNotes.size(); i++)
+			fSelection.push_back(i);
+		fSelected = fSelection.empty() ? -1 : 0;
+		Invalidate();
+	}
+
+	// The notes as the song has them now: after an undo, or an edit made
+	// elsewhere. Our own edits are here already.
+	void TakeNotes(const std::vector<MidiNote>& notes, int beatsPerBar,
+		float bpm, float songBeats)
+	{
+		bool dragging = fDragNote == 1 || fDragNote == 2 || fDragNote == 5;
+		std::vector<MidiNote> now = fNotes;
+		if (dragging) {
+			for (size_t i = 0; i < fDragSnap.size(); i++)
+				now[(size_t)fDragSnap[i].index] = SnapNote(fDragSnap[i]);
+		}
+		std::vector<MidiNote> left = notes;
+		bool same = now.size() == left.size();
+		for (size_t i = 0; same && i < now.size(); i++) {
+			size_t k = 0;
+			while (k < left.size() && !SameNote(now[i], left[k]))
+				k++;
+			if (k == left.size())
+				same = false;
+			else
+				left.erase(left.begin() + (int)k);
+		}
+		if (beatsPerBar < 1)
+			beatsPerBar = 4;
+		if (same && beatsPerBar == fBeatsPerBar && fabsf(bpm - fBpm) < 0.001f
+			&& songBeats <= fSongEnd)
+			return;
+		fBeatsPerBar = beatsPerBar;
+		if (bpm >= 1.f)
+			fBpm = bpm;
+		if (!same) {
+			// A drag of notes that changed under it ends here.
+			if (dragging) {
+				fDragNote = 0;
+				fShowVel = false;
+			}
+			fDragSnap.clear();
+			std::vector<MidiNote> chosen;
+			for (size_t i = 0; i < fSelection.size(); i++)
+				chosen.push_back(now[(size_t)fSelection[i]]);
+			MidiNote primary;
+			bool hasPrimary = fSelected >= 0 && fSelected < (int)now.size();
+			if (hasPrimary)
+				primary = now[(size_t)fSelected];
+			fNotes = notes;
+			fSelection.clear();
+			fMarqueeBase.clear();
+			fSelected = -1;
+			fGrabIndex = -1;
+			for (int i = 0; i < (int)fNotes.size(); i++) {
+				for (size_t k = 0; k < chosen.size(); k++) {
+					if (chosen[k].pitch != fNotes[(size_t)i].pitch
+						|| chosen[k].channel != fNotes[(size_t)i].channel
+						|| fabsf(chosen[k].startBeat
+							- fNotes[(size_t)i].startBeat) >= 0.004f)
+						continue;
+					fSelection.push_back(i);
+					if (fSelected < 0 || (hasPrimary
+							&& chosen[k].pitch == primary.pitch
+							&& chosen[k].startBeat == primary.startBeat))
+						fSelected = i;
+					break;
+				}
+			}
+		}
+		if (songBeats > fSongEnd)
+			fSongEnd = songBeats;
+		GrowSong();
+		ClampView();
 		Invalidate();
 	}
 
@@ -1701,15 +1772,36 @@ private:
 		return (buttons & B_SECONDARY_MOUSE_BUTTON) != 0;
 	}
 
-	bool SendNote(uint32 what, const MidiNote& note, bool withLength)
+	static NoteEdit EditOf(int op, const MidiNote& was, const MidiNote& now)
 	{
-		BMessage message(what);
-		message.AddInt32("track", note.track);
-		message.AddInt32("pitch", note.pitch);
-		message.AddFloat("start", note.startBeat);
-		if (withLength) {
-			message.AddFloat("length", note.lengthBeats);
-			message.AddInt32("velocity", note.velocity);
+		NoteEdit edit;
+		edit.op = op;
+		edit.pitch = was.pitch;
+		edit.start = was.startBeat;
+		edit.channel = was.channel;
+		edit.newPitch = now.pitch;
+		edit.newStart = now.startBeat;
+		edit.newLength = now.lengthBeats;
+		edit.velocity = now.velocity;
+		return edit;
+	}
+
+	// All in one message, so it is one step to undo.
+	bool SendEdits(const std::vector<NoteEdit>& edits)
+	{
+		if (edits.empty())
+			return true;
+		BMessage message(kMsgEditNotes);
+		message.AddInt32("track", fTrack);
+		for (size_t i = 0; i < edits.size(); i++) {
+			message.AddInt32("op", edits[i].op);
+			message.AddInt32("pitch", edits[i].pitch);
+			message.AddFloat("start", edits[i].start);
+			message.AddInt32("channel", edits[i].channel);
+			message.AddInt32("newPitch", edits[i].newPitch);
+			message.AddFloat("newStart", edits[i].newStart);
+			message.AddFloat("newLength", edits[i].newLength);
+			message.AddInt32("velocity", edits[i].velocity);
 		}
 		BMessage reply;
 		if (fTarget.SendMessage(&message, &reply, 30000000, 30000000) != B_OK)
@@ -1719,46 +1811,12 @@ private:
 		return ok;
 	}
 
-	bool SendAdd(const MidiNote& note)
+	static bool SameNote(const MidiNote& a, const MidiNote& b)
 	{
-		return SendNote(kMsgAddNote, note, true);
-	}
-
-	bool SendDelete(const MidiNote& note)
-	{
-		return SendNote(kMsgDeleteNote, note, false);
-	}
-
-	bool SendMove(int oldPitch, float oldStart, const MidiNote& note)
-	{
-		BMessage message(kMsgMoveNote);
-		message.AddInt32("track", note.track);
-		message.AddInt32("pitch", oldPitch);
-		message.AddFloat("start", oldStart);
-		message.AddInt32("newPitch", note.pitch);
-		message.AddFloat("newStart", note.startBeat);
-		message.AddFloat("newLength", note.lengthBeats);
-		BMessage reply;
-		if (fTarget.SendMessage(&message, &reply, 30000000, 30000000) != B_OK)
-			return false;
-		bool ok = false;
-		reply.FindBool("ok", &ok);
-		return ok;
-	}
-
-	bool SendVelocity(const MidiNote& note)
-	{
-		BMessage message(kMsgMidiVelocity);
-		message.AddInt32("track", note.track);
-		message.AddInt32("pitch", note.pitch);
-		message.AddFloat("start", note.startBeat);
-		message.AddInt32("velocity", note.velocity);
-		BMessage reply;
-		if (fTarget.SendMessage(&message, &reply, 30000000, 30000000) != B_OK)
-			return false;
-		bool ok = false;
-		reply.FindBool("ok", &ok);
-		return ok;
+		return a.pitch == b.pitch && a.channel == b.channel
+			&& a.velocity == b.velocity
+			&& fabsf(a.startBeat - b.startBeat) < 0.004f
+			&& fabsf(a.lengthBeats - b.lengthBeats) < 0.004f;
 	}
 
 	bool ShiftDown() const
@@ -2212,17 +2270,23 @@ private:
 		}
 	}
 
+	MidiNote SnapNote(const DragSnap& snap) const
+	{
+		MidiNote note = fNotes[(size_t)snap.index];
+		note.pitch = snap.pitch;
+		note.startBeat = snap.start;
+		note.lengthBeats = snap.length;
+		note.velocity = snap.velocity;
+		return note;
+	}
+
 	void RestoreSnap()
 	{
 		for (size_t i = 0; i < fDragSnap.size(); i++) {
 			const DragSnap& snap = fDragSnap[i];
 			if (snap.index < 0 || snap.index >= (int)fNotes.size())
 				continue;
-			MidiNote& note = fNotes[snap.index];
-			note.pitch = snap.pitch;
-			note.startBeat = snap.start;
-			note.lengthBeats = snap.length;
-			note.velocity = snap.velocity;
+			fNotes[(size_t)snap.index] = SnapNote(snap);
 		}
 	}
 
@@ -2334,116 +2398,31 @@ private:
 		if (note.lengthBeats < 0.25f)
 			note.lengthBeats = 0.25f;
 		note.velocity = 96;
-		if (!SendAdd(note))
+		if (!SendEdits(std::vector<NoteEdit>(1, EditOf(kNoteAdd, note, note))))
 			return;
 		fNotes.push_back(note);
 		SelectOnly((int)fNotes.size() - 1);
 		GrowSong();
 	}
 
-	// Later notes move first when time moves forward, so two notes cannot
-	// land on the identity the next one still occupies. Pitch uses the same
-	// rule only when time stays put.
-	bool CommitMoves()
+	// Sends what the drag changed. The view goes back when that fails.
+	bool CommitDrag()
 	{
-		struct Change {
-			int index;
-			int oldPitch;
-			float oldStart;
-			float oldLength;
-			int newPitch;
-			float newStart;
-			float newLength;
-		};
-		std::vector<Change> changes;
-		int dPitch = 0;
-		float dBeat = 0.f;
+		std::vector<NoteEdit> edits;
 		for (size_t i = 0; i < fDragSnap.size(); i++) {
-			const DragSnap& snap = fDragSnap[i];
-			if (snap.index < 0 || snap.index >= (int)fNotes.size())
-				continue;
-			const MidiNote& note = fNotes[snap.index];
-			bool same = note.pitch == snap.pitch
-				&& fabsf(note.startBeat - snap.start) < 0.001f
-				&& fabsf(note.lengthBeats - snap.length) < 0.001f;
-			if (same)
-				continue;
-			Change change;
-			change.index = snap.index;
-			change.oldPitch = snap.pitch;
-			change.oldStart = snap.start;
-			change.oldLength = snap.length;
-			change.newPitch = note.pitch;
-			change.newStart = note.startBeat;
-			change.newLength = note.lengthBeats;
-			if (changes.empty() || snap.index == fSelected) {
-				dPitch = note.pitch - snap.pitch;
-				dBeat = note.startBeat - snap.start;
-			}
-			changes.push_back(change);
+			MidiNote was = SnapNote(fDragSnap[i]);
+			const MidiNote& now = fNotes[(size_t)fDragSnap[i].index];
+			if (was.pitch != now.pitch || was.velocity != now.velocity
+				|| fabsf(was.startBeat - now.startBeat) >= 0.001f
+				|| fabsf(was.lengthBeats - now.lengthBeats) >= 0.001f)
+				edits.push_back(EditOf(kNoteChange, was, now));
 		}
-		if (changes.empty())
-			return true;
-		if (dBeat > 0.001f) {
-			std::sort(changes.begin(), changes.end(),
-				[](const Change& a, const Change& b) {
-					if (a.oldStart != b.oldStart)
-						return a.oldStart > b.oldStart;
-					return a.oldPitch > b.oldPitch;
-				});
-		} else if (dBeat < -0.001f) {
-			std::sort(changes.begin(), changes.end(),
-				[](const Change& a, const Change& b) {
-					if (a.oldStart != b.oldStart)
-						return a.oldStart < b.oldStart;
-					return a.oldPitch < b.oldPitch;
-				});
-		} else if (dPitch > 0) {
-			std::sort(changes.begin(), changes.end(),
-				[](const Change& a, const Change& b) {
-					return a.oldPitch > b.oldPitch;
-				});
-		} else if (dPitch < 0) {
-			std::sort(changes.begin(), changes.end(),
-				[](const Change& a, const Change& b) {
-					return a.oldPitch < b.oldPitch;
-				});
-		}
-		std::vector<Change> sent;
-		for (size_t i = 0; i < changes.size(); i++) {
-			const Change& change = changes[i];
-			MidiNote next = fNotes[change.index];
-			if (SendMove(change.oldPitch, change.oldStart, next)) {
-				sent.push_back(change);
-				continue;
-			}
-			for (int s = (int)sent.size() - 1; s >= 0; s--) {
-				MidiNote back;
-				back.track = fTrack;
-				back.pitch = sent[(size_t)s].oldPitch;
-				back.startBeat = sent[(size_t)s].oldStart;
-				back.lengthBeats = sent[(size_t)s].oldLength;
-				SendMove(sent[(size_t)s].newPitch, sent[(size_t)s].newStart, back);
-			}
+		if (!SendEdits(edits)) {
 			RestoreSnap();
 			return false;
 		}
 		GrowSong();
 		return true;
-	}
-
-	void CommitVelocity()
-	{
-		for (size_t i = 0; i < fDragSnap.size(); i++) {
-			const DragSnap& snap = fDragSnap[i];
-			if (snap.index < 0 || snap.index >= (int)fNotes.size())
-				continue;
-			MidiNote& note = fNotes[snap.index];
-			if (note.velocity == snap.velocity)
-				continue;
-			if (!SendVelocity(note))
-				note.velocity = snap.velocity;
-		}
 	}
 
 	void DrawVelocity(float gridRight, float keysBottom)
@@ -3263,6 +3242,38 @@ public:
 			UpdateZoomLabel();
 			return;
 		}
+		if (message->what == kMsgMidiFront) {
+			Activate(true);
+			return;
+		}
+		if (message->what == kMsgMidiNotes && fRoll != NULL) {
+			std::vector<MidiNote> notes;
+			MidiNote note;
+			int32 value = 0;
+			for (int32 i = 0; message->FindInt32("pitch", i, &value) == B_OK;
+				i++) {
+				note.pitch = value;
+				message->FindFloat("start", i, &note.startBeat);
+				message->FindFloat("length", i, &note.lengthBeats);
+				message->FindInt32("velocity", i, &value);
+				note.velocity = value;
+				message->FindInt32("channel", i, &value);
+				note.channel = value;
+				notes.push_back(note);
+			}
+			int32 per = 4;
+			float bpm = 120.f;
+			float beats = 0.f;
+			message->FindInt32("per", &per);
+			message->FindFloat("bpm", &bpm);
+			message->FindFloat("beats", &beats);
+			fRoll->TakeNotes(notes, per, bpm, beats);
+			const char* title = message->FindString("title");
+			if (title != NULL && strcmp(title, Title()) != 0)
+				SetTitle(title);
+			UpdateZoomLabel();
+			return;
+		}
 		BWindow::MessageReceived(message);
 	}
 
@@ -3274,6 +3285,15 @@ public:
 			const char* bytes = message->FindString("bytes");
 			if (bytes != NULL && (modifiers & B_COMMAND_KEY) != 0) {
 				char key = bytes[0];
+				if (key == 'z' || key == 'Z') {
+					fTarget.SendMessage((modifiers & B_SHIFT_KEY) != 0
+						? kMsgRedo : kMsgUndo);
+					return;
+				}
+				if (key == 'a' || key == 'A') {
+					fRoll->SelectAll();
+					return;
+				}
 				if (key == 'x' || key == 'X') {
 					fRoll->CutSelected();
 					return;

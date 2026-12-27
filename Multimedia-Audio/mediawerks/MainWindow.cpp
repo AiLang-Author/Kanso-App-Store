@@ -1087,6 +1087,20 @@ set_clock_mode(Song& song, const char* mode)
 	fprintf(stderr, "ui: clock %s\n", mode);
 }
 
+// The engine ids of the chosen clips on a track.
+static std::vector<std::string>
+chosen_clips(const Song& song, int track)
+{
+	std::vector<std::string> ids;
+	std::vector<int> clips = song.SelectedClips();
+	for (size_t i = 0; i < clips.size(); i++) {
+		const Clip& clip = song.clips[(size_t)clips[i]];
+		if (clip.track == track)
+			ids.push_back(clip.regionId.String());
+	}
+	return ids;
+}
+
 void
 MainWindow::HandleMenuAction(const char* action, BMessage* message)
 {
@@ -1363,7 +1377,8 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		else if (strcmp(action, "remove-overlap") == 0)
 			op = 3;
 		Song before = Before();
-		if (engine_edit_midi(fSong.tracks[(size_t)track].name.String(), op, amount))
+		if (engine_edit_midi(fSong.tracks[(size_t)track].name.String(),
+				chosen_clips(fSong, track), op, amount))
 			TakeClips(before);
 		return;
 	}
@@ -2081,13 +2096,37 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			float beat = fSong.playhead;
 			ok = engine_midi_patch(name, beat, program);
 		} else if (strcmp(action, "transform-region") == 0)
-			ok = engine_midi_transform(name);
+			ok = engine_midi_transform(name,
+				chosen_clips(fSong, fSong.selectedTrack));
 		else if (strcmp(action, "deinterlace-midi") == 0)
-			ok = engine_midi_deinterlace(name);
+			ok = engine_midi_deinterlace(name,
+				chosen_clips(fSong, fSong.selectedTrack));
 		else
-			ok = engine_midi_unlink(name);
+			ok = engine_midi_unlink(name,
+				chosen_clips(fSong, fSong.selectedTrack));
 		if (ok)
 			TakeClips(before);
+		if (ok && strcmp(action, "fork-region") == 0) {
+			// The engine puts new clips in their place. They stay chosen.
+			std::vector<int> was = before.SelectedClips();
+			std::vector<int> now;
+			for (int i = 0; i < (int)fSong.clips.size(); i++) {
+				const Clip& clip = fSong.clips[(size_t)i];
+				bool chosen = fSong.ClipSelected(i);
+				for (size_t k = 0; !chosen && k < was.size(); k++) {
+					const Clip& old = before.clips[(size_t)was[k]];
+					chosen = old.track == clip.track
+						&& fabsf(old.startBeat - clip.startBeat) < 0.001f
+						&& fabsf(old.lengthBeats - clip.lengthBeats) < 0.001f;
+				}
+				if (chosen)
+					now.push_back(i);
+			}
+			if (!was.empty()) {
+				fSong.PickClips(now);
+				InvalidateSong();
+			}
+		}
 		return;
 	}
 	if (strncmp(action, "primary-clock-", 14) == 0
@@ -3427,7 +3466,7 @@ MainWindow::MessageReceived(BMessage* message)
 			// Rebuilding the window quits it. A second click, or pressing
 			// play, has to leave the same editor up.
 			if (fMidiDialog != NULL && fMidiTrack == (int)track) {
-				fMidiDialog->Activate(true);
+				fMidiDialog->PostMessage(kMsgMidiFront);
 				NotifyMidiHead(fPlaying);
 				break;
 			}
@@ -3441,6 +3480,7 @@ MainWindow::MessageReceived(BMessage* message)
 				(int)track, width, view, fSong.playhead);
 			fMidiTrack = fMidiDialog != NULL ? (int)track : -1;
 			fMidiKey = fSong.tracks[(size_t)track].key;
+			fMidiShown.clear();
 			InvalidateSong();
 			break;
 		}
@@ -4047,121 +4087,36 @@ MainWindow::MessageReceived(BMessage* message)
 				read_devices(message, &fSong.devices);
 			break;
 		}
-		case kMsgAddNote:
+		case kMsgEditNotes:
 		{
 			int32 track = -1;
-			int32 pitch = 60;
-			int32 velocity = 96;
-			float start = 0;
-			float length = 1;
-			bool ok = false;
-			int32 channel = 0;
 			message->FindInt32("track", &track);
-			message->FindInt32("pitch", &pitch);
-			message->FindInt32("velocity", &velocity);
-			message->FindInt32("channel", &channel);
-			message->FindFloat("start", &start);
-			message->FindFloat("length", &length);
-			if (track >= 0 && track < (int)fSong.tracks.size()
-				&& pitch >= 0 && pitch <= 127) {
-				if (length <= 0.f)
-					length = 1.f;
-				if (start < 0.f)
-					start = 0.f;
-				Song before = Before();
-				ok = engine_add_midi_note(
-					fSong.tracks[(size_t)track].name.String(),
-					(int)pitch, start, length,
-					clamp_int((int)velocity, 1, 127), (int)channel);
-				if (ok) {
-					float scroll = fScrollX;
-					TakeClips(before);
-					SetScrollX(scroll);
-				}
+			std::vector<NoteEdit> edits;
+			int32 op = 0;
+			for (int32 i = 0; message->FindInt32("op", i, &op) == B_OK; i++) {
+				NoteEdit edit;
+				edit.op = op;
+				if (message->FindInt32("pitch", i, &edit.pitch) != B_OK)
+					edit.pitch = 60;
+				if (message->FindFloat("start", i, &edit.start) != B_OK)
+					edit.start = 0;
+				if (message->FindInt32("channel", i, &edit.channel) != B_OK)
+					edit.channel = -1;
+				if (message->FindInt32("newPitch", i, &edit.newPitch) != B_OK)
+					edit.newPitch = edit.pitch;
+				if (message->FindFloat("newStart", i, &edit.newStart) != B_OK)
+					edit.newStart = edit.start;
+				if (message->FindFloat("newLength", i, &edit.newLength) != B_OK)
+					edit.newLength = 1;
+				if (message->FindInt32("velocity", i, &edit.velocity) != B_OK)
+					edit.velocity = op == kNoteAdd ? 96 : -1;
+				edits.push_back(edit);
 			}
-			if (message->IsSourceWaiting()) {
-				BMessage reply(B_REPLY);
-				reply.AddBool("ok", ok);
-				message->SendReply(&reply);
-			}
-			break;
-		}
-		case kMsgDeleteNote:
-		{
-			int32 track = -1;
-			int32 pitch = -1;
-			float start = 0;
 			bool ok = false;
-			message->FindInt32("track", &track);
-			message->FindInt32("pitch", &pitch);
-			message->FindFloat("start", &start);
 			if (track >= 0 && track < (int)fSong.tracks.size()) {
 				Song before = Before();
-				ok = engine_delete_midi_note(
-					fSong.tracks[(size_t)track].name.String(),
-					(int)pitch, start);
-				if (ok) {
-					float scroll = fScrollX;
-					TakeClips(before);
-					SetScrollX(scroll);
-				}
-			}
-			if (message->IsSourceWaiting()) {
-				BMessage reply(B_REPLY);
-				reply.AddBool("ok", ok);
-				message->SendReply(&reply);
-			}
-			break;
-		}
-		case kMsgMoveNote:
-		{
-			int32 track = -1;
-			int32 pitch = -1;
-			int32 newPitch = -1;
-			float start = 0;
-			float newStart = 0;
-			float newLength = 1;
-			bool ok = false;
-			message->FindInt32("track", &track);
-			message->FindInt32("pitch", &pitch);
-			message->FindInt32("newPitch", &newPitch);
-			message->FindFloat("start", &start);
-			message->FindFloat("newStart", &newStart);
-			message->FindFloat("newLength", &newLength);
-			if (track >= 0 && track < (int)fSong.tracks.size()) {
-				Song before = Before();
-				ok = engine_move_midi_note(
-					fSong.tracks[(size_t)track].name.String(),
-					(int)pitch, start, (int)newPitch, newStart, newLength);
-				if (ok) {
-					float scroll = fScrollX;
-					TakeClips(before);
-					SetScrollX(scroll);
-				}
-			}
-			if (message->IsSourceWaiting()) {
-				BMessage reply(B_REPLY);
-				reply.AddBool("ok", ok);
-				message->SendReply(&reply);
-			}
-			break;
-		}
-		case kMsgMidiVelocity:
-		{
-			int32 track = -1;
-			int32 pitch = -1;
-			int32 velocity = 96;
-			float start = 0;
-			bool ok = false;
-			message->FindInt32("track", &track);
-			message->FindInt32("pitch", &pitch);
-			message->FindInt32("velocity", &velocity);
-			message->FindFloat("start", &start);
-			if (track >= 0 && track < (int)fSong.tracks.size()) {
-				Song before = Before();
-				ok = engine_set_midi_velocity(
-					fSong.tracks[(size_t)track].name.String(),
-					(int)pitch, start, clamp_int((int)velocity, 1, 127));
+				ok = engine_edit_notes(
+					fSong.tracks[(size_t)track].name.String(), edits);
 				if (ok) {
 					float scroll = fScrollX;
 					TakeClips(before);
@@ -4443,6 +4398,7 @@ MainWindow::InvalidateSong()
 		fMidiTrack = -1;
 		fMidiDialog->PostMessage(B_QUIT_REQUESTED);
 	}
+	NotifyMidiNotes();
 
 	fSong.TidySelection();
 	if (IsHidden())
@@ -4499,6 +4455,40 @@ MainWindow::InvalidatePlayhead(float fromBeat, float toBeat)
 	}
 	if (fTransport != NULL && !fTransport->IsHidden())
 		fTransport->InvalidateClock();
+}
+
+// The piano roll shows the notes the track has now, whoever changed them.
+void
+MainWindow::NotifyMidiNotes()
+{
+	if (fMidiDialog == NULL || fMidiTrack < 0
+		|| fMidiTrack >= (int)fSong.tracks.size())
+		return;
+	BMessage message(kMsgMidiNotes);
+	BString title(fSong.tracks[(size_t)fMidiTrack].name);
+	title << " - MIDI";
+	message.AddString("title", title);
+	message.AddInt32("per", fSong.beatsPerBar);
+	message.AddFloat("bpm", fSong.bpm);
+	message.AddFloat("beats", fSong.SongBeats());
+	for (size_t i = 0; i < fSong.notes.size(); i++) {
+		const MidiNote& note = fSong.notes[i];
+		if (note.track != fMidiTrack)
+			continue;
+		message.AddInt32("pitch", note.pitch);
+		message.AddFloat("start", note.startBeat);
+		message.AddFloat("length", note.lengthBeats);
+		message.AddInt32("velocity", note.velocity);
+		message.AddInt32("channel", note.channel);
+	}
+	// Most redraws change nothing here.
+	ssize_t size = message.FlattenedSize();
+	std::vector<char> flat((size_t)(size > 0 ? size : 0));
+	if (flat.empty() || message.Flatten(&flat[0], size) != B_OK
+		|| flat == fMidiShown)
+		return;
+	fMidiShown.swap(flat);
+	fMidiDialog->PostMessage(&message);
 }
 
 void
@@ -5597,6 +5587,7 @@ MainWindow::LoadArrangement(bool keep)
 		note.startBeat = item.start;
 		note.lengthBeats = item.length;
 		note.velocity = item.velocity;
+		note.channel = item.channel;
 		fSong.notes.push_back(note);
 	}
 	int autos = engine_auto_count();

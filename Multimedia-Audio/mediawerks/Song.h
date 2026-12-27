@@ -317,6 +317,7 @@ struct MidiNote {
 	float		startBeat;
 	float		lengthBeats;
 	int			velocity;
+	int			channel;
 
 	MidiNote()
 		:
@@ -324,7 +325,8 @@ struct MidiNote {
 		pitch(60),
 		startBeat(0),
 		lengthBeats(1),
-		velocity(96) {}
+		velocity(96),
+		channel(0) {}
 };
 
 enum DragKind {
