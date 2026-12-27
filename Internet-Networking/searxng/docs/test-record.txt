@@ -1,0 +1,19 @@
+date: 2026-12-26
+commit: 903d49fb3495b1c58c10623c0fb48ec8774c335c
+version: 2026.12.23
+machine: QEMU x86_64
+result: OK
+screenshot: docs/screenshot.png
+
+Tested in Kanso OS V1 Beta R4 with the App Store and init of Kanso OS commit
+37430420, against a test store with a test signing key.
+
+Installed    Through the App Store window, each time with SearXNG removed
+             first: an update of Assistant workspace, an update of Assistant,
+             an install of HaikuWebSearch. SearXNG was installed with each.
+Service      Started by itself and answered within 11 seconds of the install.
+             Two searches gave 28 and 20 results or more. Started again after
+             kill -9. Listens on 127.0.0.1 only.
+
+Not tested   A question to the Assistant that needs a search. The package in
+             the default image. An update from one SearXNG version to another.
