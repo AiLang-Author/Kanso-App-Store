@@ -248,6 +248,7 @@ MainWindow::MainWindow()
 	fMixerOpen(true),
 	fMixerDetached(false),
 	fImporting(false),
+	fImportNewTrack(false),
 	fImportWindow(NULL),
 	fPlaying(false),
 	fShowTips(true),
@@ -3421,6 +3422,23 @@ MainWindow::MessageReceived(BMessage* message)
 			OpenSession(name.String(), folder.String());
 			break;
 		}
+		case B_SIMPLE_DATA:
+		{
+			// From Tracker.
+			std::vector<BString> files;
+			entry_ref ref;
+			for (int32 i = 0; message->FindRef("refs", i, &ref) == B_OK; i++) {
+				BEntry entry(&ref, true);
+				BPath path;
+				if (entry.IsFile() && entry.GetPath(&path) == B_OK)
+					files.push_back(path.Path());
+			}
+			if (files.empty() || !message->WasDropped())
+				BWindow::MessageReceived(message);
+			else
+				DropFiles(files, HitTest(message->DropPoint()));
+			break;
+		}
 		case kMsgImportChosen:
 		{
 			std::vector<BString> paths;
@@ -3458,18 +3476,25 @@ MainWindow::MessageReceived(BMessage* message)
 			fImporting = false;
 			EnginePlacement placed;
 			if (path != NULL && name != NULL && data != NULL
-				&& engine_import_place((EngineImport*)data, name, beat,
-					&placed)) {
-				PushUndo();
-				AddMedia(path);
-				for (int i = 0; i < (int)fSong.tracks.size(); i++) {
-					if (fSong.tracks[(size_t)i].name == name) {
-						AddPlacedClip(i, beat, placed, peaks);
-						break;
-					}
-				}
-				NoteDirty();
-				InvalidateSong();
+				&& engine_import_is_midi(path)) {
+				if (!PlaceMidi((EngineImport*)data, path, name, beat))
+					fImportFailed << leaf_name(path) << "\n";
+			} else if (path != NULL && name != NULL && data != NULL) {
+				// A new track is the undo step, and its clip is part of it.
+				BString on(name);
+				if (fImportNewTrack)
+					on = AddTrackForFile(path);
+				if (engine_import_place((EngineImport*)data, on.String(), beat,
+						&placed)) {
+					if (!fImportNewTrack)
+						PushUndo();
+					AddMedia(path);
+					AddPlacedClip(track_named(fSong, on.String()), beat, placed,
+						peaks);
+					NoteDirty();
+					InvalidateSong();
+				} else
+					fImportFailed << leaf_name(path) << "\n";
 			} else if (path != NULL && !message->HasBool("cancelled"))
 				fImportFailed << leaf_name(path) << "\n";
 			NextImport();
@@ -3692,6 +3717,11 @@ MainWindow::MessageReceived(BMessage* message)
 				if (prepare_midi_track(track) == 0)
 					break;
 			}
+			// A step of its own: undoing the edit before it would otherwise
+			// take the plug-in away as well.
+			if (track.insert[slot] == effect)
+				break;
+			PushUndo();
 			track.insert[slot] = effect;
 			track.insertOn[slot] = true;
 			for (int knob = 0; knob < 3; knob++)
@@ -3801,8 +3831,10 @@ MainWindow::MessageReceived(BMessage* message)
 			if (held == NULL || slot < 0 || slot > 3)
 				break;
 			Track& track = *held;
-			if (track.insert[slot].Length() == 0)
+			if (track.insert[slot].Length() == 0
+				|| track.insertOn[slot] == (on != 0))
 				break;
+			PushUndo();
 			track.insertOn[slot] = on != 0;
 			plugin_apply_bypass(index, fSong);
 			NoteDirty();
@@ -4479,19 +4511,9 @@ MainWindow::EndDrag(BPoint screen)
 		NoteDirty();
 		plugin_apply_chain(hit.track, fSong);
 		}
-	} else if (drag.kind == kDragFile && drag.moved && hit.area == kHitArrange
-		&& hit.track >= 0 && hit.track < (int)fSong.tracks.size()) {
-		const char* path = drag.path.Length() > 0 ? drag.path.String() : NULL;
-		if (path == NULL) {
-			fprintf(stderr, "engine: import refused, no path\n");
-		} else if (fSong.tracks[(size_t)hit.track].midi) {
-			fprintf(stderr, "engine: import refused, midi\n");
-		} else {
-			if (fPlaying)
-				Stop();
-			StartImport(std::vector<BString>(1, BString(path)),
-				fSong.tracks[(size_t)hit.track].name, fSong.Snap(hit.beat));
-		}
+	} else if (drag.kind == kDragFile && drag.moved
+		&& drag.path.Length() > 0) {
+		DropFiles(std::vector<BString>(1, drag.path), hit);
 	} else if (drag.kind == kDragEffect && drag.moved && hit.slot >= 0
 		&& hit.track >= 0) {
 		bool lane = hit.track < (int)fSong.tracks.size();
@@ -4899,9 +4921,9 @@ MainWindow::ApplyHistory(const Song& state)
 		fSessionName = fSong.sessionName;
 	fSuspendUndo = false;
 	for (int i = 0; i < (int)fSong.tracks.size(); i++)
-		plugin_apply_chain(i, fSong);
+		plugin_apply_chain(i, fSong, true);
 	if (fSong.hasMaster)
-		plugin_apply_chain((int)fSong.tracks.size(), fSong);
+		plugin_apply_chain((int)fSong.tracks.size(), fSong, true);
 	if (engine_set_timeline(fSong.bpm, fSong.beatsPerBar, fSong.beatUnit) == 2)
 		ReloadRegionBeats();
 	engine_set_song_info(fSong);
@@ -5233,6 +5255,12 @@ MainWindow::LoadArrangement(bool keep)
 	fSong.bpm = (float)engine_bpm();
 	if (fSong.bpm < 1.f)
 		fSong.bpm = 120.f;
+	int perBar = 4;
+	int unit = 4;
+	if (engine_meter(&perBar, &unit)) {
+		fSong.beatsPerBar = perBar;
+		fSong.beatUnit = unit;
+	}
 	if (!keep)
 		engine_song_info(&fSong);
 	int rate = engine_sample_rate();
@@ -5640,8 +5668,11 @@ import_thread(void* data)
 	if (read != NULL) {
 		std::string a;
 		std::string b;
-		engine_import_paths(read, &a, &b);
-		done.AddInt32("peaks", peaks_load(a.c_str(), b.empty() ? NULL : b.c_str()));
+		if (!engine_import_is_midi(job->path.String())) {
+			engine_import_paths(read, &a, &b);
+			done.AddInt32("peaks",
+				peaks_load(a.c_str(), b.empty() ? NULL : b.c_str()));
+		}
 		done.AddPointer("read", read);
 	} else if (engine_import_cancelled())
 		done.AddBool("cancelled", true);
@@ -5996,26 +6027,123 @@ MainWindow::StartImport(const std::vector<BString>& files,
 {
 	if (files.empty())
 		return;
-	// No track to put them on: list them under Media, ready to drag.
-	if (track.Length() == 0) {
+	// No track to put them on: list them under Media, ready to drag. MIDI
+	// files bring their own tracks.
+	std::vector<BString> placed;
+	std::vector<BString> listed;
+	for (size_t i = 0; i < files.size(); i++) {
+		if (track.Length() > 0 || engine_import_is_midi(files[i].String()))
+			placed.push_back(files[i]);
+		else
+			listed.push_back(files[i]);
+	}
+	if (!listed.empty()) {
 		PushUndo();
-		for (size_t i = 0; i < files.size(); i++)
-			AddMedia(files[i]);
+		for (size_t i = 0; i < listed.size(); i++)
+			AddMedia(listed[i]);
 		NoteDirty();
 		if (fInspector != NULL)
 			fInspector->ShowFiles();
 		InvalidateSong();
-		return;
 	}
-	for (size_t i = 0; i < files.size(); i++) {
+	if (placed.empty())
+		return;
+	for (size_t i = 0; i < placed.size(); i++) {
 		ImportItem item;
-		item.path = files[i];
+		item.path = placed[i];
 		item.track = track;
 		item.beat = beat;
+		item.newTrack = false;
 		fImports.push_back(item);
 	}
 	if (!fImporting)
 		NextImport();
+}
+
+// One step to undo, with the tracks it makes. The first thing in a song also
+// brings its tempo.
+bool
+MainWindow::PlaceMidi(EngineImport* read, const char* path, const char* track,
+	float beat)
+{
+	Song before = Before();
+	double bpm = 0;
+	int beats = 4;
+	int unit = 4;
+	if (fSong.clips.empty() && engine_import_tempo(read, &bpm, &beats, &unit)) {
+		fSong.bpm = (float)bpm;
+		fSong.beatsPerBar = beats;
+		fSong.beatUnit = unit;
+		ApplyTimeline();
+	}
+	std::string first;
+	int placed = engine_import_place_midi(read, track, beat, &first);
+	TakeClips(before);
+	if (placed < 1)
+		return false;
+	AddMedia(path);
+	int index = track_named(fSong, first.c_str());
+	if (index >= 0)
+		fSong.selectedTrack = index;
+	NoteDirty();
+	InvalidateSong();
+	return true;
+}
+
+// Files let go over the arrangement, from the Files tab or from Tracker.
+void
+MainWindow::DropFiles(const std::vector<BString>& files, const Hit& hit)
+{
+	if (files.empty() || hit.area != kHitArrange)
+		return;
+	if (fPlaying)
+		Stop();
+	bool lane = hit.track >= 0 && hit.track < (int)fSong.tracks.size();
+	BString under(lane ? fSong.tracks[(size_t)hit.track].name : BString());
+	bool midi = lane && fSong.tracks[(size_t)hit.track].midi;
+	float beat = fSong.Snap(hit.beat);
+	for (size_t i = 0; i < files.size(); i++) {
+		bool midiFile = engine_import_is_midi(files[i].String());
+		ImportItem item;
+		item.path = files[i];
+		item.beat = beat;
+		item.newTrack = false;
+		// The first file goes on the track under the mouse if it can. Every
+		// other file gets a track of its own, so stems do not pile up.
+		if (lane && midi == midiFile) {
+			item.track = under;
+			lane = false;
+		} else
+			item.newTrack = !midiFile;
+		fImports.push_back(item);
+	}
+	if (!fImporting)
+		NextImport();
+}
+
+// An audio track at the end, named after the file. Empty if there is none.
+BString
+MainWindow::AddTrackForFile(const char* path)
+{
+	BString name(leaf_name(path));
+	int32 dot = name.FindLast('.');
+	if (dot > 0)
+		name.Truncate(dot);
+	name.ReplaceSet("/\\:%", "-");
+	name.Trim();
+	if (name.Length() == 0)
+		name = "Audio";
+	BString free(name);
+	for (int i = 2; track_named(fSong, free.String()) >= 0; i++) {
+		free = name;
+		free << " " << i;
+	}
+	size_t had = fSong.tracks.size();
+	InsertTracks(3, 1, free.String(), 0, NULL, 2);
+	if (fSong.tracks.size() <= had || fSong.selectedTrack < 0
+		|| fSong.selectedTrack >= (int)fSong.tracks.size())
+		return BString();
+	return fSong.tracks[(size_t)fSong.selectedTrack].name;
 }
 
 void
@@ -6039,6 +6167,7 @@ MainWindow::NextImport()
 	ImportJob* job = new ImportJob;
 	job->path = item.path;
 	job->track = item.track;
+	fImportNewTrack = item.newTrack;
 	job->beat = item.beat;
 	job->target = BMessenger(this);
 	engine_import_allow();
@@ -6427,7 +6556,7 @@ MainWindow::ShowImportPanel()
 			fImportPanel = new BFilePanel(B_OPEN_PANEL, &self, NULL,
 				B_FILE_NODE, true, chosen);
 		}
-		fImportPanel->Window()->SetTitle("Import Audio");
+		fImportPanel->Window()->SetTitle("Import Audio or MIDI");
 	}
 	fImportPanel->Show();
 }

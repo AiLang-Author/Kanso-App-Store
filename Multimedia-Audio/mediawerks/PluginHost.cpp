@@ -1,4 +1,5 @@
 #include "PluginHost.h"
+#include "Options.h"
 #include "Paths.h"
 
 #include "Engine.h"
@@ -40,6 +41,8 @@
 #include <cstring>
 #include <cerrno>
 #include <fcntl.h>
+#include <map>
+#include <mutex>
 #include <pthread.h>
 #include <signal.h>
 #include <set>
@@ -899,6 +902,43 @@ ladspa_process_planar(LadspaPlug* plug, float** chans, int nch, int frames)
 	return peak;
 }
 
+// Holds the native view of a plug-in. The view works on this window's thread,
+// so the window is locked while the view comes and goes.
+class PlugWindow : public BWindow {
+public:
+	PlugWindow(BRect frame, const char* title)
+		:
+		BWindow(frame, title, B_TITLED_WINDOW,
+			B_NOT_RESIZABLE | B_NOT_ZOOMABLE | B_ASYNCHRONOUS_CONTROLS),
+		fClosing(false)
+	{
+		fHolder = new BView(Bounds(), "plug-in", B_FOLLOW_ALL, B_WILL_DRAW);
+		fHolder->SetViewColor(24, 24, 28);
+		AddChild(fHolder);
+	}
+
+	// A knob that is turned changes the engine from here.
+	void DispatchMessage(BMessage* message, BHandler* target) override
+	{
+		engine_thread_ready();
+		BWindow::DispatchMessage(message, target);
+	}
+
+	// plugin_editors_pump() takes the view out and then the window.
+	bool QuitRequested() override
+	{
+		fClosing = true;
+		return false;
+	}
+
+	BView* Holder() const { return fHolder; }
+	bool Closing() const { return fClosing; }
+
+private:
+	BView*				fHolder;
+	std::atomic<bool>	fClosing;
+};
+
 struct Voice {
 	bool editor;
 	bool transport;
@@ -924,6 +964,8 @@ struct Voice {
 	// View of the processor in the graph. Not the preview instance.
 	Vst3Live* live;
 	bool nativeUi;
+	// Set when the plug-in draws in a native view. window is None then.
+	PlugWindow* native;
 	bool onRoute;
 	bool heard;
 	float peak;
@@ -1512,6 +1554,18 @@ destroy_window(Voice* voice)
 {
 	if (voice == NULL)
 		return;
+	if (voice->native != NULL) {
+		if (voice->native->Lock()) {
+			if (voice->live != NULL)
+				vst3_live_detach(voice->live);
+			else
+				vst3_detach(voice->vst3);
+			voice->live = NULL;
+			voice->native->Quit();
+		}
+		voice->native = NULL;
+		voice->nativeUi = false;
+	}
 	// removed() while the parent window still exists.
 	if (voice->live != NULL) {
 		vst3_live_detach(voice->live);
@@ -1582,7 +1636,8 @@ release_voice(Voice* voice)
 		remember_voice(voice);
 		if (voice->vst != NULL)
 			vst_editor_close(voice->vst);
-		if (voice->vst3 != NULL)
+		// A native view goes with its window, under that window's lock.
+		if (voice->vst3 != NULL && voice->native == NULL)
 			vst3_detach(voice->vst3);
 		voice->nativeUi = false;
 		destroy_window(voice);
@@ -1853,6 +1908,49 @@ arm_plugin_pointer(const char* title)
 	window->Unlock();
 }
 
+// A VST3 with a native view gets a native window. The processor on the track
+// comes first, then the preview copy.
+static bool
+open_native(Voice* voice, const Effect* effect)
+{
+	if (!voice->backend || voice->format != kFormatVst3)
+		return false;
+	int width = 0;
+	int height = 0;
+	std::shared_ptr<ARDOUR::Plugin> heard
+		= engine_insert_plugin(voice->track, voice->name);
+	bool live = heard && vst3_live_wants_view(heard, &width, &height);
+	if (!live && (!vst3_wants_view(voice->vst3)
+			|| !vst3_editor_size(voice->vst3, &width, &height)))
+		return false;
+	char title[96];
+	editor_title(effect, title, (int)sizeof(title));
+	float left = 160.f + (gPlace % 6) * 28;
+	float top = 56.f + (gPlace % 6) * 24;
+	gPlace++;
+	PlugWindow* window = new PlugWindow(
+		BRect(left, top, left + width - 1, top + height - 1), title);
+	// Never shown, its thread is not running yet and this thread has the lock.
+	bool good = false;
+	if (window->Lock()) {
+		if (live) {
+			voice->live = vst3_live_attach_view(heard, window->Holder());
+			good = voice->live != NULL;
+		} else
+			good = vst3_attach_view(voice->vst3, window->Holder()) != 0;
+		if (!good) {
+			window->Quit();
+			return false;
+		}
+		window->MoveOnScreen();
+		window->Show();
+		window->Unlock();
+	}
+	voice->native = window;
+	voice->nativeUi = true;
+	return true;
+}
+
 static void
 open_voice(const Effect* effect, const char* track, bool editor)
 {
@@ -1861,6 +1959,13 @@ open_voice(const Effect* effect, const char* track, bool editor)
 	Voice* existing = voice_for(track, effect->name.String());
 	if (existing != NULL && !editor)
 		return;
+	if (existing != NULL && existing->native != NULL) {
+		if (existing->native->LockWithTimeout(200000) == B_OK) {
+			existing->native->Activate(true);
+			existing->native->Unlock();
+		}
+		return;
+	}
 	if (existing != NULL && existing->window != None) {
 		char title[96];
 		editor_title(effect, title, (int)sizeof(title));
@@ -1908,7 +2013,9 @@ open_voice(const Effect* effect, const char* track, bool editor)
 		restore_voice(voice);
 	}
 
-	if (editor) {
+	if (editor && open_native(voice, effect)) {
+		fprintf(stderr, "plugin: native view %s\n", voice->name);
+	} else if (editor) {
 		if (gDisplay == NULL)
 			gDisplay = XOpenDisplay(NULL);
 		if (gDisplay == NULL) {
@@ -2204,6 +2311,19 @@ plugin_editors_pump()
 	forward_idle();
 	for (int i = 0; i < kVoiceCap; i++) {
 		Voice* voice = gVoice[i];
+		if (voice == NULL || voice->native == NULL)
+			continue;
+		if (voice->native->Closing()) {
+			fprintf(stderr, "plugin: close %s\n", voice->name);
+			release_voice(voice);
+		} else if (voice->live != NULL
+			&& voice->native->LockWithTimeout(5000) == B_OK) {
+			vst3_live_refresh(voice->live);
+			voice->native->Unlock();
+		}
+	}
+	for (int i = 0; i < kVoiceCap; i++) {
+		Voice* voice = gVoice[i];
 		if (voice != NULL && voice->nativeUi && voice->vst != NULL)
 			vst_editor_idle(voice->vst);
 	}
@@ -2442,7 +2562,7 @@ chain_track(const Song& song, int trackIndex)
 }
 
 void
-plugin_apply_chain(int trackIndex, Song& song)
+plugin_apply_chain(int trackIndex, Song& song, bool back)
 {
 	Track* held = chain_track(song, trackIndex);
 	if (held == NULL)
@@ -2457,20 +2577,25 @@ plugin_apply_chain(int trackIndex, Song& song)
 		if (name == NULL || name[0] == '\0')
 			continue;
 		const Effect* effect = song.FindEffect(name);
-		if (effect == NULL || effect->format == kFormatClap)
-			continue;
-		if (effect->instrument && !track.midi)
+		if (effect != NULL && (effect->format == kFormatClap
+				|| (effect->instrument && !track.midi)))
 			continue;
 		EnginePlug& plug = plugs[count];
 		copy_cap(plug.name, (int)sizeof(plug.name), name);
+		slotOf[count] = slot;
+		count++;
+		// Not in the list, as when the scan is off. The engine finds it by
+		// name; leaving it out would take it off the track.
+		if (effect == NULL) {
+			plug.format = -1;
+			continue;
+		}
 		copy_cap(plug.path, (int)sizeof(plug.path), effect->path.String());
 		copy_cap(plug.uid, (int)sizeof(plug.uid), effect->uid.String());
 		plug.format = effect->format;
-		slotOf[count] = slot;
-		count++;
 	}
 	gCatalog = &song;
-	engine_set_inserts(track.name.String(), plugs, count);
+	engine_set_inserts(track.name.String(), plugs, count, back);
 	gCatalog = NULL;
 	plugin_apply_bypass(trackIndex, song);
 	for (int i = 0; i < count; i++) {
@@ -2495,9 +2620,8 @@ plugin_apply_bypass(int trackIndex, const Song& song)
 		if (name == NULL || name[0] == '\0')
 			continue;
 		const Effect* effect = song.FindEffect(name);
-		if (effect == NULL || effect->format == kFormatClap)
-			continue;
-		if (effect->instrument && !track.midi)
+		if (effect != NULL && (effect->format == kFormatClap
+				|| (effect->instrument && !track.midi)))
 			continue;
 		int on = track.chainOn && track.insertOn[slot];
 		engine_set_insert_enabled(track.name.String(), name, on);
@@ -2786,12 +2910,42 @@ count_symbol(const char* dir, const char* symbol, int depth)
 	return found;
 }
 
+static std::mutex gVst3Lock;
+static std::map<std::string, std::string> gVst3Files;
+static std::set<std::string> gVst3Missing;
+
+bool
+plugin_find_vst3(const std::string& uid, std::string* path)
+{
+	std::lock_guard<std::mutex> guard(gVst3Lock);
+	// Look once for each that is missing, until the next scan.
+	if (gVst3Files.count(uid) == 0 && gVst3Missing.insert(uid).second) {
+		if (gUserFolders.empty())
+			gUserFolders = split_folders(options().plugins.c_str());
+		std::vector<Vst3Class> found(128);
+		for (const std::string& folder : plug_folders("VST3")) {
+			int n = vst3_scan(folder.c_str(), found.data(), (int)found.size());
+			for (int i = 0; i < n; i++)
+				gVst3Files[found[(size_t)i].uid] = found[(size_t)i].path;
+		}
+	}
+	if (gVst3Files.count(uid) == 0)
+		return false;
+	*path = gVst3Files[uid];
+	return true;
+}
+
 int
 plugin_scan(const char* folders, PlugInfo* out, int max)
 {
 	if (out == NULL || max <= 0)
 		return 0;
 	gUserFolders = split_folders(folders);
+	{
+		std::lock_guard<std::mutex> guard(gVst3Lock);
+		gVst3Files.clear();
+		gVst3Missing.clear();
+	}
 	for (const std::string& folder : gUserFolders) {
 		if (paths_noexec(folder)) {
 			fprintf(stderr, "plugin: %s is mounted noexec, "

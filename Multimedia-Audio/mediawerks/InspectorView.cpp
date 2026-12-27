@@ -75,10 +75,10 @@ static const int kMaxDepth = 6;
 static const size_t kMaxFiles = 2000;
 
 static bool
-is_audio_file(const char* name)
+is_sound_file(const char* name)
 {
 	static const char* const kinds[] = { "wav", "aif", "aiff", "aifc", "flac",
-		"ogg", "mp3", "w64", "caf", "au" };
+		"ogg", "mp3", "w64", "caf", "au", "mid", "midi" };
 	const char* dot = strrchr(name, '.');
 	if (dot == NULL || dot == name)
 		return false;
@@ -123,7 +123,7 @@ scan_audio(BDirectory& folder, int depth,
 		PoolItem item;
 		item.isFolder = target.IsDirectory();
 		if (item.isFolder ? depth >= kMaxDepth
-				: !is_audio_file(leaf) || !target.Exists())
+				: !is_sound_file(leaf) || !target.Exists())
 			continue;
 		item.name = leaf;
 		item.path = path.Path();

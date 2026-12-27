@@ -73,6 +73,7 @@
 #include "ardour/plugin_manager.h"
 #include "ardour/port.h"
 #include "ardour/processor.h"
+#include "ardour/unknown_processor.h"
 #include "ardour/region.h"
 #include "ardour/region_factory.h"
 #include "ardour/route.h"
@@ -99,6 +100,7 @@
 #include "ardour/vst_types.h"
 
 #include "evoral/Note.h"
+#include "evoral/SMF.h"
 #include "evoral/PatchChange.h"
 #include "lua/luastate.h"
 
@@ -244,6 +246,7 @@ double gBpm = 120;
 int gRate = 48000;
 
 void reset_bound_inserts();
+void revive_vst3(ARDOUR::Session* session);
 void take_route_inserts(const std::shared_ptr<ARDOUR::Route>& route,
 	EngineTrack* info);
 void take_route_sends(const std::shared_ptr<ARDOUR::Route>& route,
@@ -383,6 +386,7 @@ collect_arrangement(ARDOUR::Session* session, int rate)
 	if (session == NULL)
 		return;
 	paths_remember_session(session->path(), session->snap_name());
+	revive_vst3(session);
 
 	struct Ordered {
 		int order;
@@ -1479,6 +1483,21 @@ refresh_bpm()
 		gBpm = 120.0;
 }
 
+bool
+engine_meter(int* beats_per_bar, int* beat_unit)
+{
+	if (!engine_ok())
+		return false;
+	ensure_pool();
+	Temporal::TempoMap::SharedPtr map = Temporal::TempoMap::read();
+	if (!map)
+		return false;
+	Temporal::MeterPoint const& meter = map->meter_at(Temporal::timepos_t());
+	*beats_per_bar = (int)meter.divisions_per_bar();
+	*beat_unit = (int)meter.note_value();
+	return *beats_per_bar > 0 && *beat_unit > 0;
+}
+
 int
 engine_set_timeline(double bpm, int beats_per_bar, int beat_unit)
 {
@@ -1762,6 +1781,21 @@ find_plug(const EnginePlug& want)
 	// The manager never scans the VST3 folders. The bridge does.
 	if (want.format == kFormatVst3)
 		return vst3_plugin_info(want.name, want.path, want.uid);
+	// Only the name is known.
+	if (want.format < 0) {
+		const int formats[] = {
+			kFormatLv2, kFormatVst3, kFormatVst2, kFormatLadspa
+		};
+		for (int format : formats) {
+			list = plugs_for(format);
+			if (list == NULL)
+				continue;
+			for (auto const& info : *list) {
+				if (info && info->name == want.name)
+					return info;
+			}
+		}
+	}
 	return std::shared_ptr<ARDOUR::PluginInfo>();
 }
 
@@ -1868,6 +1902,80 @@ insert_named(const char* track, const char* name)
 		return std::dynamic_pointer_cast<ARDOUR::PluginInsert>(gInserts[i].proc);
 	}
 	return std::shared_ptr<ARDOUR::PluginInsert>();
+}
+
+// The settings of plug-ins that were taken off a track, for undo.
+std::map<std::string, std::shared_ptr<XMLNode> > gPutAway;
+
+std::string
+put_away_key(const std::string& track, const std::string& name)
+{
+	return track + "\n" + name;
+}
+
+// A plug-in for this route, not on it yet. state is what an insert like it
+// saved: all its settings and their automation. NULL starts it fresh.
+std::shared_ptr<ARDOUR::PluginInsert>
+make_insert(ARDOUR::Session* session, const std::shared_ptr<ARDOUR::Route>& route,
+	const std::shared_ptr<ARDOUR::PluginInfo>& info, const XMLNode* state)
+{
+	std::shared_ptr<ARDOUR::Plugin> plug = info->load(*session);
+	if (!plug)
+		return std::shared_ptr<ARDOUR::PluginInsert>();
+	// The file fallback starts at one channel so the route is not
+	// marked as a generator. The module's own buses replace that.
+	if (info->creator == "VST3") {
+		info->n_inputs = plug->input_streams();
+		info->n_outputs = plug->output_streams();
+	}
+	std::shared_ptr<ARDOUR::PluginInsert> insert(
+		new ARDOUR::PluginInsert(*session, *route, plug));
+	std::string uid;
+	if (state != NULL && state->get_property("unique-id", uid)
+		&& uid == plug->unique_id())
+		insert->set_state(*state, PBD::Stateful::current_state_version);
+	return insert;
+}
+
+// The engine looks for VST3s in its own folders only. One from ours comes out
+// of a session file, or back with a deleted track, as an unknown processor
+// that has all the settings but makes no sound. Put the plug-in there.
+void
+revive_vst3(ARDOUR::Session* session)
+{
+	std::shared_ptr<ARDOUR::RouteList const> routes = session->get_routes();
+	for (auto const& route : *routes) {
+		std::vector<std::shared_ptr<ARDOUR::Processor> > unknown;
+		route->foreach_processor([&](std::weak_ptr<ARDOUR::Processor> weak) {
+			std::shared_ptr<ARDOUR::Processor> proc = weak.lock();
+			if (std::dynamic_pointer_cast<ARDOUR::UnknownProcessor>(proc))
+				unknown.push_back(proc);
+		});
+		for (auto const& proc : unknown) {
+			std::unique_ptr<XMLNode> state(&proc->get_state());
+			std::string type;
+			std::string uid;
+			std::string name;
+			std::string path;
+			if (!state->get_property("type", type) || type != "vst3"
+				|| !state->get_property("unique-id", uid)
+				|| !state->get_property("name", name)
+				|| !plugin_find_vst3(uid, &path))
+				continue;
+			std::shared_ptr<ARDOUR::PluginInfo> info
+				= vst3_plugin_info(name.c_str(), path.c_str(), uid.c_str());
+			std::shared_ptr<ARDOUR::PluginInsert> insert;
+			try {
+				if (info)
+					insert = make_insert(session, route, info, state.get());
+			} catch (...) {
+			}
+			bool good = insert
+				&& route->replace_processor(proc, insert, NULL) == 0;
+			fprintf(stderr, "engine: insert %s on %s %s\n", name.c_str(),
+				route->name().c_str(), good ? "found again" : "not found again");
+		}
+	}
 }
 
 void
@@ -2405,7 +2513,8 @@ log_gain_step(const char* name, double coeff)
 } // namespace
 
 void
-engine_set_inserts(const char* track, const EnginePlug* plugs, int count)
+engine_set_inserts(const char* track, const EnginePlug* plugs, int count,
+	bool back)
 {
 	if (track == NULL || track[0] == '\0')
 		return;
@@ -2458,12 +2567,8 @@ engine_set_inserts(const char* track, const EnginePlug* plugs, int count)
 		return;
 	}
 
-	struct KeptNorm {
-		std::string name;
-		float norm[8];
-		int count;
-	};
-	std::vector<KeptNorm> keptNorm;
+	std::map<std::string, std::shared_ptr<XMLNode> > keptState;
+	std::map<std::string, std::shared_ptr<ARDOUR::PluginInfo> > keptInfo;
 	for (size_t i = 0; i < gInserts.size(); i++) {
 		if (gInserts[i].track != track)
 			continue;
@@ -2471,18 +2576,9 @@ engine_set_inserts(const char* track, const EnginePlug* plugs, int count)
 			= std::dynamic_pointer_cast<ARDOUR::PluginInsert>(gInserts[i].proc);
 		if (!insert)
 			continue;
-		KeptNorm kept;
-		kept.name = gInserts[i].name;
-		kept.count = 0;
-		for (int knob = 0; knob < 8; knob++) {
-			uint32_t id = 0;
-			if (!input_control(insert->plugin(), knob, &id, NULL))
-				break;
-			kept.norm[knob] = norm_of(insert, knob);
-			kept.count++;
-		}
-		if (kept.count > 0)
-			keptNorm.push_back(kept);
+		if (insert->plugin())
+			keptInfo[gInserts[i].name] = insert->plugin()->get_info();
+		keptState[gInserts[i].name].reset(&insert->get_state());
 	}
 
 	for (size_t i = 0; i < gInserts.size();) {
@@ -2502,6 +2598,8 @@ engine_set_inserts(const char* track, const EnginePlug* plugs, int count)
 	for (size_t i = 0; i < wanted.size(); i++) {
 		const EnginePlug& want = wanted[i];
 		std::shared_ptr<ARDOUR::PluginInfo> info = find_plug(want);
+		if (!info && keptInfo.count(want.name) != 0)
+			info = keptInfo[want.name];
 		if (!info) {
 			fprintf(stderr, "engine: insert %s on %s unknown (%s)\n",
 				want.name, track, want.path[0] != '\0' ? want.path : want.uid);
@@ -2512,29 +2610,27 @@ engine_set_inserts(const char* track, const EnginePlug* plugs, int count)
 				want.name, track);
 			continue;
 		}
-		std::shared_ptr<ARDOUR::Plugin> plug;
+		std::string away = put_away_key(track, want.name);
+		std::shared_ptr<XMLNode> state;
+		if (keptState.count(want.name) != 0)
+			state = keptState[want.name];
+		else if (back && gPutAway.count(away) != 0)
+			state = gPutAway[away];
+		std::shared_ptr<ARDOUR::PluginInsert> insert;
 		try {
-			plug = info->load(*session);
+			insert = make_insert(session, route, info, state.get());
 		} catch (std::exception& err) {
 			fprintf(stderr, "engine: insert %s on %s did not load (%s)\n",
 				want.name, track, err.what());
 			continue;
 		} catch (...) {
-			plug.reset();
+			insert.reset();
 		}
-		if (!plug) {
+		if (!insert) {
 			fprintf(stderr, "engine: insert %s on %s did not load\n",
 				want.name, track);
 			continue;
 		}
-		// The file fallback starts at one channel so the route is not
-		// marked as a generator. The module's own buses replace that.
-		if (info->creator == "VST3") {
-			info->n_inputs = plug->input_streams();
-			info->n_outputs = plug->output_streams();
-		}
-		std::shared_ptr<ARDOUR::PluginInsert> insert(
-			new ARDOUR::PluginInsert(*session, *route, plug));
 		int added = route->add_processor(insert, ARDOUR::PreFader, NULL, true);
 		if (added != 0) {
 			fprintf(stderr, "engine: insert %s on %s failed %d\n",
@@ -2546,13 +2642,6 @@ engine_set_inserts(const char* track, const EnginePlug* plugs, int count)
 		bound.name = want.name;
 		bound.proc = insert;
 		gInserts.push_back(bound);
-		for (size_t k = 0; k < keptNorm.size(); k++) {
-			if (keptNorm[k].name != want.name)
-				continue;
-			for (int knob = 0; knob < keptNorm[k].count; knob++)
-				write_norm(insert, knob, keptNorm[k].norm[knob]);
-			break;
-		}
 		fprintf(stderr, "engine: insert %s on %s\n", want.name, track);
 	}
 
@@ -2562,8 +2651,10 @@ engine_set_inserts(const char* track, const EnginePlug* plugs, int count)
 			if (gInserts[n].track == track && gInserts[n].name == current[i])
 				kept = true;
 		}
-		if (!kept)
+		if (!kept) {
+			gPutAway[put_away_key(track, current[i])] = keptState[current[i]];
 			plugin_release_insert(track, current[i].c_str());
+		}
 	}
 }
 
@@ -3232,6 +3323,7 @@ exchange_session(Make make, const char* tag)
 		: "The session file could not be read.";
 	gPhase.store(kStarting);
 	gInserts.clear();
+	gPutAway.clear();
 	gGone.clear();
 	gGoneLinks.clear();
 	gTakeLink.disconnect();
@@ -4651,6 +4743,12 @@ fill_placement(const std::shared_ptr<ARDOUR::Region>& region, EnginePlacement* o
 struct EngineImport {
 	std::string			path;
 	ARDOUR::SourceList	sources;
+	// Of a MIDI file: the name of each source, and the first tempo and meter.
+	bool				midi = false;
+	std::vector<std::string> names;
+	double				bpm = 0;
+	int					beats = 0;
+	int					unit = 0;
 };
 
 // The read in progress. The lock keeps it alive while it is looked at.
@@ -4755,6 +4853,278 @@ session_sources(ARDOUR::Session* session, const std::string& path)
 	return sources;
 }
 
+// A track name from a MIDI file, which may be in any encoding, as UTF-8 and
+// without what a track name cannot have.
+static std::string
+midi_part_name(const std::string& raw)
+{
+	std::string text = raw;
+	if (!g_utf8_validate(raw.data(), (gssize)raw.size(), NULL)) {
+		text.clear();
+		for (size_t i = 0; i < raw.size(); i++) {
+			unsigned char c = (unsigned char)raw[i];
+			if (c < 0x80)
+				text += (char)c;
+			else {
+				text += (char)(0xc0 | (c >> 6));
+				text += (char)(0x80 | (c & 0x3f));
+			}
+		}
+	}
+	std::string name;
+	size_t count = 0;
+	for (const char* at = text.c_str(); *at != '\0' && count < 48;
+			at = g_utf8_next_char(at)) {
+		gunichar c = g_utf8_get_char(at);
+		if (g_unichar_iscntrl(c))
+			continue;
+		if (c == '/' || c == '\\' || c == ':' || c == '%')
+			name += '-';
+		else
+			name.append(at, (size_t)(g_utf8_next_char(at) - at));
+		count++;
+	}
+	size_t from = name.find_first_not_of(" \t");
+	if (from == std::string::npos)
+		return "";
+	return name.substr(from, name.find_last_not_of(" \t") - from + 1);
+}
+
+// The name each track of a MIDI file gives itself, as it is in the file. The
+// engine's own reader needs a character table that Kanso OS does not have.
+static std::vector<std::string>
+midi_track_names(const char* path)
+{
+	std::vector<std::string> names;
+	std::string data;
+	try {
+		data = Glib::file_get_contents(path);
+	} catch (...) {
+		return names;
+	}
+	const unsigned char* d = (const unsigned char*)data.data();
+	size_t size = data.size();
+	size_t at = 0;
+	while (at + 8 <= size) {
+		size_t length = ((size_t)d[at + 4] << 24) | ((size_t)d[at + 5] << 16)
+			| ((size_t)d[at + 6] << 8) | d[at + 7];
+		bool track = memcmp(d + at, "MTrk", 4) == 0;
+		at += 8;
+		size_t end = length > size - at ? size : at + length;
+		if (track) {
+			names.push_back("");
+			size_t p = at;
+			int status = 0;
+			auto number = [&]() {
+				size_t value = 0;
+				for (int i = 0; i < 4 && p < end; i++) {
+					unsigned char c = d[p++];
+					value = (value << 7) | (c & 0x7f);
+					if ((c & 0x80) == 0)
+						break;
+				}
+				return value;
+			};
+			while (p < end) {
+				number();
+				if (p >= end)
+					break;
+				if (d[p] >= 0x80)
+					status = d[p++];
+				if (status == 0xff) {
+					if (p >= end)
+						break;
+					int kind = d[p++];
+					size_t text = number();
+					if (text > end - p)
+						break;
+					if (kind == 3) {
+						names.back().assign((const char*)d + p, text);
+						break;
+					}
+					p += text;
+				} else if (status == 0xf0 || status == 0xf7) {
+					size_t skip = number();
+					if (skip > end - p)
+						break;
+					p += skip;
+				} else if (status >= 0x80 && status < 0xf0)
+					p += (status & 0xe0) == 0xc0 ? 1 : 2;
+				else
+					break;
+			}
+		}
+		at = end;
+	}
+	return names;
+}
+
+// Each track of the file becomes one source. NULL when there are no notes.
+static EngineImport*
+read_midi_file(ARDOUR::Session* session, const char* path)
+{
+	std::unique_ptr<EngineImport> read(new EngineImport);
+	read->path = path;
+	read->midi = true;
+	std::vector<std::string> names = midi_track_names(path);
+	{
+		Evoral::SMF file;
+		if (file.open(path) != 0) {
+			fprintf(stderr, "engine: import failed, not a midi file %s\n", path);
+			return NULL;
+		}
+		if (file.num_tempos() > 0) {
+			std::unique_ptr<Evoral::SMF::Tempo> tempo(file.nth_tempo(0));
+			if (tempo && tempo->microseconds_per_quarter_note > 0) {
+				read->bpm = tempo->tempo();
+				read->beats = tempo->numerator;
+				read->unit = tempo->denominator;
+			}
+		}
+		fprintf(stderr, "engine: midi file %d tracks, %d tempos, %.2f bpm %d/%d\n",
+			(int)file.num_tracks(), file.num_tempos(), read->bpm, read->beats,
+			read->unit);
+	}
+	ARDOUR::ImportStatus status;
+	status.paths.push_back(path);
+	status.quality = ARDOUR::SrcBest;
+	status.freeze = false;
+	status.replace_existing_source = false;
+	status.split_midi_channels = false;
+	status.import_markers = false;
+	// "t1", "t2": a name out of the file could be one no file can have.
+	status.midi_track_name_source = ARDOUR::SMFTrackNumber;
+	status.all_done = false;
+	status.current = 0;
+	status.total = 1;
+	ImportWatch watch(&status);
+	if (gImportStop.load())
+		return NULL;
+	// The import rounds to bars, for which this thread needs the map.
+	Temporal::TempoMap::fetch();
+	session->import_files(status);
+	if (status.cancel)
+		return NULL;
+	for (auto const& source : status.sources) {
+		if (!source || source->empty()
+			|| source->type() != ARDOUR::DataType::MIDI)
+			continue;
+		size_t number = 1;
+		if (names.size() > 1 && source->name()[0] == 't')
+			number = (size_t)atoi(source->name().c_str() + 1);
+		read->sources.push_back(source);
+		read->names.push_back(number >= 1 && number <= names.size()
+			? midi_part_name(names[number - 1]) : std::string());
+	}
+	if (read->sources.empty()) {
+		fprintf(stderr, "engine: import failed, no notes %s\n", path);
+		return NULL;
+	}
+	return read.release();
+}
+
+void
+engine_thread_ready()
+{
+	ensure_pool();
+	Temporal::TempoMap::fetch();
+}
+
+bool
+engine_import_is_midi(const char* path)
+{
+	return midi_file_path(path);
+}
+
+bool
+engine_import_tempo(const EngineImport* read, double* bpm, int* beats, int* unit)
+{
+	if (read == NULL || read->bpm < 20. || read->bpm > 320.)
+		return false;
+	*bpm = read->bpm;
+	bool known = read->beats >= 1 && read->beats <= 12 && (read->unit == 2
+		|| read->unit == 4 || read->unit == 8 || read->unit == 16);
+	*beats = known ? read->beats : 4;
+	*unit = known ? read->unit : 4;
+	return true;
+}
+
+int
+engine_import_place_midi(EngineImport* read, const char* track, double beat,
+	std::string* first)
+{
+	std::unique_ptr<EngineImport> held(read);
+	ARDOUR::Session* session = borrow_session();
+	if (read == NULL || !read->midi || !engine_ok() || session == NULL)
+		return 0;
+	ensure_pool();
+	int placed = 0;
+	try {
+		Temporal::TempoMap::fetch();
+		Temporal::TempoMap::SharedPtr map = Temporal::TempoMap::use();
+		Temporal::Beats at = map->quarters_at_sample(
+			beat_samples(map, beat < 0 ? 0 : beat));
+		std::shared_ptr<ARDOUR::PluginInfo> synth
+			= instrument_named("ACE Reasonable Synth");
+		std::string leaf = midi_part_name(import_leaf(read->path.c_str()));
+		for (size_t i = 0; i < read->sources.size(); i++) {
+			std::string name = read->names[i];
+			if (name.empty())
+				name = leaf;
+			std::shared_ptr<ARDOUR::Track> lane;
+			if (i == 0 && track != NULL && track[0] != '\0')
+				lane = std::dynamic_pointer_cast<ARDOUR::MidiTrack>(
+					route_named(session, track));
+			if (!lane) {
+				std::shared_ptr<ARDOUR::RouteGroup> group;
+				std::list<std::shared_ptr<ARDOUR::MidiTrack> > made
+					= session->new_midi_track(
+						ARDOUR::ChanCount(ARDOUR::DataType::MIDI, 1),
+						ARDOUR::ChanCount(ARDOUR::DataType::MIDI, 1),
+						true, synth, NULL, group, 1, name,
+						ARDOUR::PresentationInfo::max_order,
+						ARDOUR::Normal, false);
+				if (made.empty() || !made.front())
+					break;
+				lane = made.front();
+			}
+			if (!lane->playlist())
+				continue;
+			// To the end of the bar the last note is in.
+			Temporal::Beats length = read->sources[i]->length().beats();
+			double bar = map->meter_at(Temporal::timepos_t(at)).divisions_per_bar()
+				* 4.0 / map->meter_at(Temporal::timepos_t(at)).note_value();
+			double beats = Temporal::DoubleableBeats(length).to_double();
+			length = Temporal::Beats::from_double(
+				std::max(1.0, ceil(beats / bar - 0.001)) * bar);
+			PBD::PropertyList plist;
+			plist.add(ARDOUR::Properties::start,
+				Temporal::timepos_t(Temporal::Beats()));
+			plist.add(ARDOUR::Properties::length, Temporal::timecnt_t(length,
+				Temporal::timepos_t(Temporal::Beats())));
+			plist.add(ARDOUR::Properties::name, name);
+			plist.add(ARDOUR::Properties::layer, 0);
+			plist.add(ARDOUR::Properties::whole_file, false);
+			plist.add(ARDOUR::Properties::opaque, true);
+			std::shared_ptr<ARDOUR::Region> region
+				= ARDOUR::RegionFactory::create(read->sources[i], plist);
+			if (!region)
+				continue;
+			lane->playlist()->add_region(region, Temporal::timepos_t(at), 1,
+				false);
+			if (placed++ == 0 && first != NULL)
+				*first = lane->name();
+			fprintf(stderr, "engine: import midi %s on %s %.2f beats\n",
+				name.c_str(), lane->name().c_str(), beats);
+		}
+	} catch (const std::exception& error) {
+		fprintf(stderr, "engine: import failed %s\n", error.what());
+	} catch (...) {
+		fprintf(stderr, "engine: import failed\n");
+	}
+	return placed;
+}
+
 EngineImport*
 engine_import_read(const char* path)
 {
@@ -4765,15 +5135,13 @@ engine_import_read(const char* path)
 		fprintf(stderr, "engine: import refused\n");
 		return NULL;
 	}
-	if (midi_file_path(path)) {
-		fprintf(stderr, "engine: import refused, midi\n");
-		return NULL;
-	}
 	ensure_pool();
 	ARDOUR::Session* session = borrow_session();
 	if (session == NULL)
 		return NULL;
 	try {
+		if (midi_file_path(path))
+			return read_midi_file(session, path);
 		ARDOUR::SourceList here = session_sources(session, path);
 		if (!here.empty()) {
 			EngineImport* read = new EngineImport;

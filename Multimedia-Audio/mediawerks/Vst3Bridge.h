@@ -45,6 +45,11 @@ int			vst3_has_editor(Vst3Plug* plug);
 int			vst3_editor_size(Vst3Plug* plug, int* width, int* height);
 // window is the X11 window from kanso_plugin_editor_open.
 int			vst3_attach(Vst3Plug* plug, unsigned long window);
+// Is the editor a native view? Then it goes in a BView, not an X window.
+int			vst3_wants_view(Vst3Plug* plug);
+// view must be in a window, and the caller holds that window's lock. The same
+// goes for vst3_detach later.
+int			vst3_attach_view(Vst3Plug* plug, void* view);
 void		vst3_detach(Vst3Plug* plug);
 
 // Runs glib's default context so a plug-in's IRunLoop timers fire.
@@ -67,6 +72,13 @@ struct Vst3Live;
 Vst3Live*	vst3_live_attach(const std::shared_ptr<ARDOUR::Plugin>& plugin,
 				unsigned long window);
 void		vst3_live_detach(Vst3Live* live);
+// The same pair as above for a processor in the graph.
+int			vst3_live_wants_view(const std::shared_ptr<ARDOUR::Plugin>& plugin,
+				int* width, int* height);
+Vst3Live*	vst3_live_attach_view(const std::shared_ptr<ARDOUR::Plugin>& plugin,
+				void* view);
+// What the processor reports, such as meters, for the view to show.
+void		vst3_live_refresh(Vst3Live* live);
 // Ardour's plugin list does not see the VST3 folders.
 // This builds a PluginInfo load() can use from the module we already scanned.
 // NULL when the path is not an ELF module or the uid is not 32 characters.

@@ -28,6 +28,8 @@ class MixerView;
 class TrackListView;
 class TransportView;
 
+struct EngineImport;
+
 class MainWindow : public BWindow, public Studio {
 public:
 								MainWindow();
@@ -146,6 +148,12 @@ private:
 			// lists the files under Media.
 			void				StartImport(const std::vector<BString>& files,
 									const BString& track, float beat);
+			bool				PlaceMidi(EngineImport* read,
+									const char* path, const char* track,
+									float beat);
+			BString				AddTrackForFile(const char* path);
+			void				DropFiles(const std::vector<BString>& files,
+									const Hit& hit);
 			void				NextImport();
 			// Writes a mixdown (0) or stems (2) on a thread of its own.
 			void				AskExport(int mode,
@@ -197,10 +205,13 @@ private:
 				BString			path;
 				BString			track;
 				float			beat;
+				bool			newTrack;
 			};
 			// Files waiting for the import thread, which has one at a time.
 			std::deque<ImportItem>	fImports;
 			bool				fImporting;
+			// The file being read gets an audio track of its own.
+			bool				fImportNewTrack;
 			BString				fImportFailed;
 			BWindow*			fImportWindow;
 			bool				fPlaying;

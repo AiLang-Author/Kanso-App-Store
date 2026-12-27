@@ -1,6 +1,8 @@
 #ifndef ARDOUR_UI_PLUGIN_HOST_H
 #define ARDOUR_UI_PLUGIN_HOST_H
 
+#include <string>
+
 // Plugin catalog and editors. VST2 uses Kasen's clean-room ABI. LV2 uses
 // lilv with the same feature set Kasen instantiates (URID map, options,
 // bounded block, worker). LADSPA uses ladspa_descriptor. Editors are X11
@@ -50,7 +52,10 @@ void	plugin_sync_transport(bool playing, const Song& song);
 // Match the route's pre-fader inserts to this track. Instruments are
 // skipped so a synth does not drone. The strip knobs are written onto
 // that insert. Save writes the insert with the session.
-void	plugin_apply_chain(int trackIndex, Song& song);
+// back: see engine_set_inserts().
+void	plugin_apply_chain(int trackIndex, Song& song, bool back = false);
+// The file of the VST3 with this class id, from the VST3 folders.
+bool	plugin_find_vst3(const std::string& uid, std::string* path);
 // The strip sliders are the first parameters, normalized 0..1.
 // False means that plug is not running on the route.
 bool	plugin_set_insert_param(const char* track, const char* name,

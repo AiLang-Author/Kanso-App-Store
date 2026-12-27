@@ -432,7 +432,7 @@ vst3_editor_size(Vst3Plug* plug, int* width, int* height)
 		*width = 0;
 	if (height != NULL)
 		*height = 0;
-	if (plug == NULL || plug->pi == NULL || !plug->pi->has_editor())
+	if (plug == NULL || plug->pi == NULL)
 		return 0;
 	Steinberg::IPlugView* view = plug->pi->view();
 	if (view == NULL)
@@ -451,6 +451,48 @@ vst3_editor_size(Vst3Plug* plug, int* width, int* height)
 	return 1;
 }
 
+// The name rations' SDK and the Haiku ports use for a BView parent.
+static const char* const kPlatformBView = "HaikuBView";
+
+static bool
+takes(Steinberg::IPlugView* view, const char* type)
+{
+	return view != NULL
+		&& view->isPlatformTypeSupported(type) == Steinberg::kResultTrue;
+}
+
+static bool
+view_size(Steinberg::IPlugView* view, int* width, int* height)
+{
+	Steinberg::ViewRect rect;
+	if (view == NULL || view->getSize(&rect) != Steinberg::kResultOk)
+		return false;
+	*width = rect.right - rect.left;
+	*height = rect.bottom - rect.top;
+	return *width >= 32 && *height >= 32;
+}
+
+int
+vst3_wants_view(Vst3Plug* plug)
+{
+	return plug != NULL && plug->pi != NULL
+		&& takes(plug->pi->view(), kPlatformBView) ? 1 : 0;
+}
+
+int
+vst3_attach_view(Vst3Plug* plug, void* parent)
+{
+	if (parent == NULL || !vst3_wants_view(plug) || plug->attached)
+		return 0;
+	if (plug->pi->view()->attached(parent, kPlatformBView)
+			!= Steinberg::kResultOk) {
+		plug->pi->close_view();
+		return 0;
+	}
+	plug->attached = 1;
+	return 1;
+}
+
 int
 vst3_attach(Vst3Plug* plug, unsigned long window)
 {
@@ -461,7 +503,7 @@ vst3_attach(Vst3Plug* plug, unsigned long window)
 	if (!plug->pi->has_editor())
 		return 0;
 	Steinberg::IPlugView* view = plug->pi->view();
-	if (view == NULL)
+	if (!takes(view, Steinberg::kPlatformTypeX11EmbedWindowID))
 		return 0;
 	void* parent = (void*)(uintptr_t)window;
 	if (view->attached(parent, Steinberg::kPlatformTypeX11EmbedWindowID)
@@ -496,7 +538,8 @@ attach_view(const std::shared_ptr<ARDOUR::VST3Plugin>& vst, unsigned long window
 	if (!vst || window == 0)
 		return 0;
 	Steinberg::IPlugView* view = vst->view();
-	if (view == NULL)
+	// A plug-in that is not asked may take the number for something else.
+	if (!takes(view, Steinberg::kPlatformTypeX11EmbedWindowID))
 		return 0;
 	void* parent = (void*)(uintptr_t)window;
 	if (view->attached(parent, Steinberg::kPlatformTypeX11EmbedWindowID)
@@ -536,6 +579,39 @@ vst3_live_attach(const std::shared_ptr<ARDOUR::Plugin>& plugin, unsigned long wi
 	live->plugin = vst;
 	std::fprintf(stderr, "vst3: live editor attached window %lu\n", window);
 	return live;
+}
+
+int
+vst3_live_wants_view(const std::shared_ptr<ARDOUR::Plugin>& plugin, int* width,
+	int* height)
+{
+	std::shared_ptr<ARDOUR::VST3Plugin> vst
+		= std::dynamic_pointer_cast<ARDOUR::VST3Plugin>(plugin);
+	return vst && takes(vst->view(), kPlatformBView)
+		&& view_size(vst->view(), width, height) ? 1 : 0;
+}
+
+Vst3Live*
+vst3_live_attach_view(const std::shared_ptr<ARDOUR::Plugin>& plugin, void* parent)
+{
+	std::shared_ptr<ARDOUR::VST3Plugin> vst
+		= std::dynamic_pointer_cast<ARDOUR::VST3Plugin>(plugin);
+	if (!vst || parent == NULL || !takes(vst->view(), kPlatformBView))
+		return NULL;
+	if (vst->view()->attached(parent, kPlatformBView) != Steinberg::kResultOk) {
+		vst->close_view();
+		return NULL;
+	}
+	Vst3Live* live = new Vst3Live();
+	live->plugin = vst;
+	return live;
+}
+
+void
+vst3_live_refresh(Vst3Live* live)
+{
+	if (live != NULL && live->plugin)
+		live->plugin->update_contoller_param();
 }
 
 void

@@ -29,6 +29,8 @@ void engine_locate_beats(double beats);
 bool engine_rolling();
 double engine_playhead_beats();
 double engine_bpm();
+// The meter at the start of the song.
+bool engine_meter(int* beats_per_bar, int* beat_unit);
 
 // One tempo and one meter at the start of the map. Returns 2 when the
 // map changed, 1 when it already matched, and 0 when the write failed.
@@ -139,6 +141,9 @@ int engine_record_finished();
 // Send slot 0 or 1 to another route. An empty dest or "Off" removes
 // that slot. This does not create a bus. False when the route refuses.
 bool engine_set_send(const char* name, int slot, const char* dest);
+// For a thread that is not the engine's: call it before anything that may
+// change the engine, such as a plug-in's own window.
+void	engine_thread_ready();
 // A fatal engine error used to park the calling thread. The handler
 // runs instead, then the process exits so the window does not stay up.
 typedef void (*EngineCrashFn)(const char* text);
@@ -259,7 +264,10 @@ struct EnginePlug {
 // Put these plugs, in order, on the named route, before the fader.
 // An empty list clears them. Each one is an Ardour plugin insert, so
 // Save writes it. A plug Ardour cannot instantiate is left off and logged.
-void engine_set_inserts(const char* track, const EnginePlug* plugs, int count);
+// back is for undo and redo: a plug-in that was taken off the track returns
+// with the settings it had. Otherwise it starts fresh.
+void engine_set_inserts(const char* track, const EnginePlug* plugs, int count,
+	bool back = false);
 // name is the insert that was actually added. enabled 0 deactivates that
 // processor. A name the engine skipped does not move the next insert.
 bool engine_set_insert_enabled(const char* track, const char* name, int enabled);
@@ -303,6 +311,14 @@ void engine_import_paths(const EngineImport* read, std::string* a,
 	std::string* b);
 bool engine_import_place(EngineImport* read, const char* track, double beat,
 	EnginePlacement* out);
+// A MIDI file has a clip for each of its tracks. The first goes on track when
+// that is a MIDI track, the others on new ones with a synth. Returns how many
+// were placed, and the name of the first track. Frees read.
+bool engine_import_is_midi(const char* path);
+bool engine_import_tempo(const EngineImport* read, double* bpm, int* beats,
+	int* unit);
+int engine_import_place_midi(EngineImport* read, const char* track, double beat,
+	std::string* first);
 // Progress of the read, or of engine_export(), 0..1. A cancel stops either
 // and holds until the next allow.
 float engine_import_progress();
