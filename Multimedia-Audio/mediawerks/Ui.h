@@ -2,6 +2,7 @@
 #define ARDOUR_UI_UI_H
 
 #include <View.h>
+#include <Window.h>
 
 #include "Song.h"
 
@@ -42,5 +43,17 @@ bool		ui_secondary_click(BView* view);
 // Sticky "Remove" menu. Choosing it posts kMsgRemoveInsert and does not
 // block the window.
 void		ui_popup_remove(BView* view, BPoint where, int track, int slot);
+
+// A dialog. Its children sit on one panel, so labels and the space between
+// them have the same background.
+class PanelWindow : public BWindow {
+public:
+					PanelWindow(BRect frame, const char* title,
+						uint32 flags);
+	void			AddChild(BView* child, BView* before = NULL);
+
+private:
+	BView*			fPanel;
+};
 
 #endif

@@ -234,7 +234,6 @@ private:
 			BWindow*			fSaveAsDialog;
 			BWindow*			fPromptDialog;
 			BWindow*			fAddDialog;
-			BWindow*			fPropertiesDialog;
 			BWindow*			fSongDialog;
 			BWindow*			fOptionsDialog;
 			BWindow*			fMidiDialog;

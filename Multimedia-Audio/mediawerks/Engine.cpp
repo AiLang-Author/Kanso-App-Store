@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "Options.h"
 #include "FaderScale.h"
 #include "PluginHost.h"
 #include "Vst3Bridge.h"
@@ -36,6 +37,8 @@
 #include "pbd/natsort.h"
 #include "ardour/audio_track.h"
 #include "ardour/audio_backend.h"
+#include "ardour/session_metadata.h"
+#include "ardour/rc_configuration.h"
 #include "ardour/audioengine.h"
 #include "ardour/audioregion.h"
 #include "ardour/audiosource.h"
@@ -896,12 +899,29 @@ child_dir(const char* parent, const char* name, char* out, size_t outSize)
 	return wrote > 0 && (size_t)wrote < outSize;
 }
 
+// The song details are one object for the whole program, and loading a
+// session only sets those it has. Without this a new session would get the
+// artist of the last one.
+void
+ready_for_session()
+{
+	ARDOUR::SessionMetadata* info = ARDOUR::SessionMetadata::Metadata();
+	info->set_title("");
+	info->set_artist("");
+	info->set_album("");
+	info->set_genre("");
+	info->set_copyright("");
+	info->set_year(0);
+	engine_apply_options();
+}
+
 // A new session with a stereo master, written to disk. NULL when it cannot
 // be saved.
 ARDOUR::Session*
 create_session(ARDOUR::AudioEngine& engine, const std::string& folder,
 	const std::string& name)
 {
+	ready_for_session();
 	ARDOUR::BusProfile profile;
 	profile.master_out_channels = 2;
 	std::unique_ptr<ARDOUR::Session> session(new ARDOUR::Session(engine,
@@ -1006,7 +1026,8 @@ engine_start(const char* session_dir, const char* snapshot)
 
 		ARDOUR::Session* session = fresh
 			? create_session(*engine, session_dir, snapshot)
-			: new ARDOUR::Session(*engine, session_dir, snapshot);
+			: (ready_for_session(),
+				new ARDOUR::Session(*engine, session_dir, snapshot));
 		if (session == NULL) {
 			stop_engine();
 			publish_failure("Cannot create the session.");
@@ -2681,6 +2702,7 @@ restore_session(ARDOUR::AudioEngine* audio, const std::string& dir,
 	const std::string& snap)
 {
 	try {
+		ready_for_session();
 		gSession = new ARDOUR::Session(*audio, dir, snap);
 		return gSession != NULL;
 	} catch (failed_constructor& err) {
@@ -2947,6 +2969,7 @@ engine_open_session(const char* dir, const char* snap)
 	std::string folderStr(folder);
 	std::string snapStr(snap);
 	bool ok = exchange_session([&](ARDOUR::AudioEngine* engine) -> ARDOUR::Session* {
+		ready_for_session();
 		return new ARDOUR::Session(*engine, folderStr, snapStr);
 	}, "open");
 	if (!ok || gSession == NULL)
@@ -3167,8 +3190,17 @@ engine_set_rec(const char* name, int on)
 		audio->get_ports("", ARDOUR::DataType::AUDIO, flags, caps);
 		std::sort(caps.begin(), caps.end());
 	}
-	if (want)
+	if (want) {
 		connect_keyboards(route);
+		// Songs saved before had "playback only" here, which keeps an armed
+		// track's input silent.
+		if (track->monitoring_control()
+			&& track->monitoring_control()->monitoring_choice()
+				== ARDOUR::MonitorDisk) {
+			track->monitoring_control()->set_value(
+				(double)(int)ARDOUR::MonitorAuto, PBD::Controllable::NoGroup);
+		}
+	}
 	if (want && route->input()) {
 		uint32_t n = route->n_inputs().n_audio();
 		if (n > 2)
@@ -3296,16 +3328,16 @@ engine_set_monitor(const char* name, int on)
 	std::shared_ptr<ARDOUR::Route> route = route_for_control(session, name);
 	if (!route || !route->monitoring_control())
 		return false;
-	// Disk is the playback monitor. Input hears the track input.
+	// Automatic plays the track, and its input while it is armed.
 	if (on)
 		connect_keyboards(route);
-	int choice = on ? (int)ARDOUR::MonitorInput : (int)ARDOUR::MonitorDisk;
+	int choice = on ? (int)ARDOUR::MonitorInput : (int)ARDOUR::MonitorAuto;
 	std::shared_ptr<ARDOUR::MonitorControl> control = route->monitoring_control();
 	if ((int)control->monitoring_choice() == choice)
 		return true;
 	control->set_value((double)choice, PBD::Controllable::NoGroup);
 	fprintf(stderr, "engine: monitor %s %s\n", route->name().c_str(),
-		on ? "input" : "disk");
+		on ? "input" : "auto");
 	return true;
 }
 
@@ -3322,6 +3354,15 @@ engine_meter(const char* name)
 	ARDOUR::ChanCount streams = meter->input_streams();
 	uint32_t midi = streams.n_midi();
 	uint32_t audio = streams.n_audio();
+	if (audio == 0) {
+		// An armed MIDI track is metered before its instrument: only notes
+		// there, and their level is 0 to 1.
+		float strongest = 0.f;
+		for (uint32_t i = 0; i < midi; i++)
+			strongest = std::max(strongest,
+				meter->meter_level(i, ARDOUR::MeterPeak));
+		return std::min(strongest, 1.f);
+	}
 	if (audio > 2)
 		audio = 2;
 	float db = -1.0e30f;
@@ -6026,22 +6067,6 @@ drop_other_channels(const std::shared_ptr<ARDOUR::MidiModel>& model, int keep)
 	model->apply_diff_command_only(cmd);
 	delete cmd;
 	return (int)drop.size();
-}
-
-static int
-count_dir_files(const std::string& path)
-{
-	DIR* dir = opendir(path.c_str());
-	if (dir == NULL)
-		return 0;
-	int count = 0;
-	while (struct dirent* entry = readdir(dir)) {
-		if (entry->d_name[0] == '\0' || entry->d_name[0] == '.')
-			continue;
-		count++;
-	}
-	closedir(dir);
-	return count;
 }
 
 bool
@@ -9594,4 +9619,87 @@ engine_midi_panic()
 	session->midi_panic();
 	fprintf(stderr, "engine: panic\n");
 	return true;
+}
+
+void
+engine_apply_options()
+{
+	if (ARDOUR::Config == NULL)
+		return;
+	Options chosen = options();
+	ARDOUR::Config->set_periodic_safety_backups(chosen.backup);
+	ARDOUR::Config->set_use_click_emphasis(chosen.clickAccent);
+	ARDOUR::Config->set_click_record_only(chosen.clickOnlyRecording);
+	// Nothing else plays an armed track's input here.
+	ARDOUR::Config->set_monitoring_model(ARDOUR::SoftwareMonitoring);
+}
+
+// Ardour has no key signature and no length in bars.
+static const char* kSongNode = "MediaWerks";
+
+static std::string
+song_key(ARDOUR::Session* session, int* bars)
+{
+	std::string key;
+	*bars = 0;
+	XMLNode* node = session->extra_xml(kSongNode);
+	if (node != NULL) {
+		node->get_property("key", key);
+		node->get_property("bars", *bars);
+	}
+	return key.empty() ? "C" : key;
+}
+
+void
+engine_song_info(Song* song)
+{
+	ARDOUR::Session* session = borrow_session();
+	if (session == NULL)
+		return;
+	ARDOUR::SessionMetadata* info = ARDOUR::SessionMetadata::Metadata();
+	song->title = info->title().c_str();
+	song->artist = info->artist().c_str();
+	song->album = info->album().c_str();
+	song->genre = info->genre().c_str();
+	song->copyright = info->copyright().c_str();
+	song->year = "";
+	if (info->year() > 0)
+		song->year << (int32)info->year();
+	int bars = 0;
+	song->keySignature = song_key(session, &bars).c_str();
+	song->lengthBars = bars > 0 && bars <= 1024 ? bars : 0;
+}
+
+void
+engine_set_song_info(const Song& song, int bars)
+{
+	ARDOUR::Session* session = borrow_session();
+	if (session == NULL)
+		return;
+	ARDOUR::SessionMetadata* info = ARDOUR::SessionMetadata::Metadata();
+	int year = atoi(song.year.String());
+	if (year < 0)
+		year = 0;
+	int stored = 0;
+	std::string key = song_key(session, &stored);
+	if (bars <= 0)
+		bars = stored;
+	if (info->title() == song.title.String()
+		&& info->artist() == song.artist.String()
+		&& info->album() == song.album.String()
+		&& info->genre() == song.genre.String()
+		&& info->copyright() == song.copyright.String()
+		&& info->year() == (uint32_t)year
+		&& key == song.keySignature.String() && stored == bars)
+		return;
+	info->set_title(song.title.String());
+	info->set_artist(song.artist.String());
+	info->set_album(song.album.String());
+	info->set_genre(song.genre.String());
+	info->set_copyright(song.copyright.String());
+	info->set_year((uint32_t)year);
+	XMLNode* node = session->extra_xml(kSongNode, true);
+	node->set_property("key", std::string(song.keySignature.String()));
+	node->set_property("bars", bars);
+	session->set_dirty();
 }

@@ -23,8 +23,6 @@ BWindow*	show_value_prompt(BMessenger target, BRect over, const char* title,
 				const char* prompt, const char* initial, const char* action,
 				float low, float high);
 BWindow*	show_add_route(BMessenger target, BRect over, const Song& song);
-BWindow*	show_properties(BMessenger target, BRect over, const char* name,
-				float bpm, bool beatTime);
 // Opens an X11 editor for this plug-in. The returned window is always NULL;
 // the editor is not a BWindow of sliders.
 BWindow*	show_instrument_window(const Effect* effect, const char* track);

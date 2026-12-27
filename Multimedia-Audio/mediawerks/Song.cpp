@@ -1,4 +1,5 @@
 #include "Song.h"
+#include "Options.h"
 #include "Paths.h"
 
 #include <algorithm>
@@ -60,42 +61,18 @@ Song::Song()
 	showMarkers(true),
 	followPlayhead(true),
 	pointerBeat(-1.f),
-	beatTime(false),
 	beatUnit(4),
 	lengthBars(28),
 	keySignature("C"),
-	audioDevice("HDMI hw:1,11"),
 	hasMaster(false),
 	masterOutputId("hdmi:1:11"),
-	sampleRate(48000),
-	blockSize(256),
-	inputLatency(0),
-	outputLatency(0),
-	periods(2),
-	deviceReleased(false),
-	autostartEngine(false),
-	copyImports(true),
-	recentCount(10),
-	undoDepth(100),
-	periodicBackup(true),
-	bufferedIo(false),
-	monitorModel(0),
-	metroEmphasis(true),
-	metroRecordOnly(false),
-	scanPlugins(true),
-	guiScale(100),
-	sessionParent(paths().projects.c_str()),
-	audioSearch(paths().samples.c_str()),
-	midiSearch(paths().midi.c_str()),
-	vstPath(paths_user_plugins().c_str())
+	sampleRate(48000)
 {
 	master.name = "Master";
 	master.bus = true;
 	master.output = "HDMI";
 	master.channels = 2;
 	master.color = ui_rgb(210, 176, 64);
-	ResetIo();
-	ScanMidiPorts();
 	ScanPlugins();
 }
 
@@ -103,10 +80,11 @@ void
 Song::ScanPlugins()
 {
 	effects.clear();
-	if (!scanPlugins)
+	Options chosen = options();
+	if (!chosen.scanPlugins)
 		return;
 	std::vector<PlugInfo> found(256);
-	int count = plugin_scan(vstPath.String(), found.data(), (int)found.size());
+	int count = plugin_scan(chosen.plugins.c_str(), found.data(), (int)found.size());
 	for (int i = 0; i < count; i++) {
 		Effect effect;
 		effect.name = found[i].name;
@@ -217,69 +195,6 @@ Song::LoadHardwareOutputs()
 			masterOutputId = id;
 			master.output = shown;
 		}
-	}
-	fclose(file);
-}
-
-void
-Song::ResetIo()
-{
-	if (!defaultInputs.empty() || !defaultOutputs.empty()) {
-		inputs = defaultInputs;
-		outputs = defaultOutputs;
-		return;
-	}
-	inputs.clear();
-	outputs.clear();
-
-	IoRow input;
-	input.name = "Input 1";
-	input.stereo = true;
-	input.left = 0;
-	input.right = 1;
-	inputs.push_back(input);
-
-	IoRow output;
-	output.name = "Main";
-	output.stereo = true;
-	output.left = 0;
-	output.right = 1;
-	outputs.push_back(output);
-}
-
-void
-Song::ScanMidiPorts()
-{
-	devices.clear();
-	FILE* file = fopen("/proc/asound/seq/clients", "r");
-	if (file == NULL)
-		return;
-
-	char line[256];
-	bool skipClient = true;
-	while (fgets(line, sizeof(line), file) != NULL) {
-		if (strncmp(line, "Client", 6) == 0) {
-			skipClient = strstr(line, "\"System\"") != NULL;
-			continue;
-		}
-		if (skipClient || strstr(line, "Port") == NULL)
-			continue;
-		const char* openQuote = strchr(line, '"');
-		if (openQuote == NULL)
-			continue;
-		const char* closeQuote = strchr(openQuote + 1, '"');
-		if (closeQuote == NULL)
-			continue;
-		BString name(openQuote + 1, (int32)(closeQuote - openQuote - 1));
-		if (name.Length() == 0 || name == "Timer" || name == "Announce")
-			continue;
-		MidiDevice device;
-		device.name = name;
-		device.kind = "Keyboard";
-		device.receive = true;
-		device.send = true;
-		device.channels = 0xffff;
-		devices.push_back(device);
 	}
 	fclose(file);
 }

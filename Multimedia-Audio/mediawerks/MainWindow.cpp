@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Options.h"
 #include "Paths.h"
 
 #include <Alert.h>
@@ -217,112 +218,6 @@ parent_folder(const BString& folder)
 	return folder;
 }
 
-static int
-clamp_int(int value, int low, int high)
-{
-	if (value < low)
-		return low;
-	if (value > high)
-		return high;
-	return value;
-}
-
-static bool
-allowed_rate(int rate)
-{
-	return rate == 44100 || rate == 48000 || rate == 88200 || rate == 96000;
-}
-
-static bool
-allowed_block(int block)
-{
-	return block == 64 || block == 128 || block == 256 || block == 512
-		|| block == 1024;
-}
-
-static void
-read_routes(BMessage* message, const char* nameKey, const char* stereoKey,
-	const char* leftKey, const char* rightKey, int maxColumn,
-	std::vector<IoRow>* rows)
-{
-	rows->clear();
-	const char* name = NULL;
-	for (int32 i = 0; message->FindString(nameKey, i, &name) == B_OK; i++) {
-		IoRow row;
-		row.name = name != NULL ? name : "";
-		bool stereo = false;
-		int32 left = -1;
-		int32 right = -1;
-		message->FindBool(stereoKey, i, &stereo);
-		message->FindInt32(leftKey, i, &left);
-		message->FindInt32(rightKey, i, &right);
-		row.stereo = stereo;
-		row.left = (int)left;
-		row.right = stereo ? (int)right : -1;
-		if (row.left < -1 || row.left > maxColumn)
-			row.left = -1;
-		if (row.right < -1 || row.right > maxColumn)
-			row.right = -1;
-		if (row.name.Length() == 0)
-			row.name = stereo ? "Stereo" : "Mono";
-		rows->push_back(row);
-	}
-}
-
-static void
-read_devices(BMessage* message, std::vector<MidiDevice>* devices)
-{
-	devices->clear();
-	const char* name = NULL;
-	for (int32 i = 0; message->FindString("d_name", i, &name) == B_OK; i++) {
-		MidiDevice device;
-		device.name = name != NULL && name[0] != '\0' ? name : "Device";
-		const char* kind = NULL;
-		const char* maker = NULL;
-		message->FindString("d_kind", i, &kind);
-		message->FindString("d_maker", i, &maker);
-		device.kind = kind != NULL && kind[0] != '\0' ? kind : "Keyboard";
-		if (device.kind != "Keyboard" && device.kind != "Instrument"
-			&& device.kind != "Control Surface")
-			device.kind = "Keyboard";
-		device.manufacturer = maker != NULL ? maker : "";
-		bool receive = true;
-		bool send = true;
-		message->FindBool("d_recv", i, &receive);
-		message->FindBool("d_send", i, &send);
-		device.receive = receive;
-		device.send = send;
-		int32 channels = 0xffff;
-		if (message->FindInt32("d_chan", i, &channels) != B_OK)
-			channels = 0xffff;
-		device.channels = (uint16)clamp_int((int)channels, 0, 0xffff);
-		bool value = false;
-		message->FindBool("d_fa", i, &value);
-		device.filterAftertouch = value;
-		value = false;
-		message->FindBool("d_fp", i, &value);
-		device.filterProgram = value;
-		value = false;
-		message->FindBool("d_fb", i, &value);
-		device.filterPitch = value;
-		value = false;
-		message->FindBool("d_fc", i, &value);
-		device.filterControl = value;
-		value = false;
-		message->FindBool("d_def", i, &value);
-		device.defaultInput = value;
-		devices->push_back(device);
-	}
-	bool seen = false;
-	for (size_t i = 0; i < devices->size(); i++) {
-		if (!(*devices)[i].defaultInput)
-			continue;
-		if (seen)
-			(*devices)[i].defaultInput = false;
-		seen = true;
-	}
-}
-
 class SessionRefFilter : public BRefFilter {
 public:
 	bool Filter(const entry_ref* ref, BNode* node, struct stat_beos* stat,
@@ -382,7 +277,6 @@ MainWindow::MainWindow()
 	fSaveAsDialog(NULL),
 	fPromptDialog(NULL),
 	fAddDialog(NULL),
-	fPropertiesDialog(NULL),
 	fSongDialog(NULL),
 	fOptionsDialog(NULL),
 	fMidiDialog(NULL),
@@ -3362,9 +3256,8 @@ MainWindow::MessageReceived(BMessage* message)
 			break;
 		case kMsgNewSession:
 			if (!ActivateDialog(fNewDialog)) {
-				BString parent = parent_folder(fSessionFolder);
 				fNewDialog = show_new_session(BMessenger(this), Frame(),
-					parent.String());
+					options().projects.c_str());
 			}
 			break;
 		case kMsgOpenSession:
@@ -3420,18 +3313,13 @@ MainWindow::MessageReceived(BMessage* message)
 			ShowImportPanel();
 			break;
 		case kMsgProperties:
-			if (!ActivateDialog(fPropertiesDialog)) {
-				fPropertiesDialog = show_properties(BMessenger(this), Frame(),
-					fSessionName.String(), fSong.bpm, fSong.beatTime);
-			}
-			break;
 		case kMsgSongSetup:
 			if (!ActivateDialog(fSongDialog))
 				fSongDialog = show_song_setup(BMessenger(this), Frame(), fSong);
 			break;
 		case kMsgOptions:
 			if (!ActivateDialog(fOptionsDialog))
-				fOptionsDialog = show_options(BMessenger(this), Frame(), fSong);
+				fOptionsDialog = show_options(BMessenger(this), Frame());
 			break;
 		case kMsgRemoveInsert:
 		{
@@ -3605,8 +3493,6 @@ MainWindow::MessageReceived(BMessage* message)
 		{
 			const char* name = message->FindString("name");
 			const char* folder = message->FindString("folder");
-			bool beat = false;
-			message->FindBool("beat", &beat);
 			if (name == NULL || name[0] == '\0' || folder == NULL
 				|| folder[0] == '\0')
 				break;
@@ -3621,7 +3507,6 @@ MainWindow::MessageReceived(BMessage* message)
 				break;
 			}
 			plugin_editors_shutdown();
-			fSong.beatTime = beat;
 			LoadArrangement();
 			InvalidateSong();
 			break;
@@ -3912,24 +3797,6 @@ MainWindow::MessageReceived(BMessage* message)
 				(int)channels);
 			break;
 		}
-		case kMsgPropertiesResult:
-		{
-			PushUndo();
-			float bpm = fSong.bpm;
-			bool beat = fSong.beatTime;
-			message->FindFloat("bpm", &bpm);
-			message->FindBool("beat", &beat);
-			if (bpm < 20.f)
-				bpm = 20.f;
-			if (bpm > 320.f)
-				bpm = 320.f;
-			fSong.bpm = bpm;
-			fSong.beatTime = beat;
-			ApplyTimeline();
-			NoteDirty();
-			InvalidateSong();
-			break;
-		}
 		case kMsgSongSetupResult:
 		{
 			PushUndo();
@@ -3937,12 +3804,10 @@ MainWindow::MessageReceived(BMessage* message)
 			int32 beats = fSong.beatsPerBar;
 			int32 unit = fSong.beatUnit;
 			int32 bars = fSong.lengthBars;
-			bool beat = fSong.beatTime;
 			message->FindFloat("bpm", &bpm);
 			message->FindInt32("beats", &beats);
 			message->FindInt32("unit", &unit);
 			message->FindInt32("bars", &bars);
-			message->FindBool("beat", &beat);
 			const char* key = message->FindString("key");
 			if (bpm < 20.f)
 				bpm = 20.f;
@@ -3962,131 +3827,34 @@ MainWindow::MessageReceived(BMessage* message)
 			fSong.beatsPerBar = (int)beats;
 			fSong.beatUnit = (int)unit;
 			fSong.lengthBars = (int)bars;
-			fSong.beatTime = beat;
 			ApplyTimeline();
 			if (key != NULL && key[0] != '\0')
 				fSong.keySignature = key;
-			const char* title = message->FindString("title");
-			if (title != NULL && title[0] != '\0'
-				&& strchr(title, '/') == NULL && strchr(title, ':') == NULL
-				&& strcmp(title, ".") != 0 && strcmp(title, "..") != 0) {
-				fSessionName = title;
-				UpdateTitle();
-			}
-			if (message->HasString("artist")) {
-				const char* artist = message->FindString("artist");
-				fSong.artist = artist != NULL ? artist : "";
-			}
-			if (message->HasString("album")) {
-				const char* album = message->FindString("album");
-				fSong.album = album != NULL ? album : "";
-			}
-			if (message->HasString("genre")) {
-				const char* genre = message->FindString("genre");
-				fSong.genre = genre != NULL ? genre : "";
-			}
-			if (message->HasString("year")) {
-				const char* year = message->FindString("year");
-				fSong.year = year != NULL ? year : "";
-			}
-			if (message->HasString("copy")) {
-				const char* copy = message->FindString("copy");
-				fSong.copyright = copy != NULL ? copy : "";
-			}
-			if (message->HasString("i_name"))
-				read_routes(message, "i_name", "i_st", "i_l", "i_r", 1,
-					&fSong.inputs);
-			if (message->HasString("o_name"))
-				read_routes(message, "o_name", "o_st", "o_l", "o_r", 3,
-					&fSong.outputs);
+			const char* text = NULL;
+			if (message->FindString("title", &text) == B_OK)
+				fSong.title = text;
+			if (message->FindString("artist", &text) == B_OK)
+				fSong.artist = text;
+			if (message->FindString("album", &text) == B_OK)
+				fSong.album = text;
+			if (message->FindString("genre", &text) == B_OK)
+				fSong.genre = text;
+			if (message->FindString("year", &text) == B_OK)
+				fSong.year = text;
+			if (message->FindString("copy", &text) == B_OK)
+				fSong.copyright = text;
+			engine_set_song_info(fSong, (int)bars);
 			NoteDirty();
 			InvalidateSong();
 			break;
 		}
-		case kMsgIoDefault:
-			read_routes(message, "i_name", "i_st", "i_l", "i_r", 1,
-				&fSong.defaultInputs);
-			read_routes(message, "o_name", "o_st", "o_l", "o_r", 3,
-				&fSong.defaultOutputs);
-			break;
 		case kMsgOptionsResult:
-		{
-			bool autostart = fSong.autostartEngine;
-			bool copyImports = fSong.copyImports;
-			bool backup = fSong.periodicBackup;
-			bool release = fSong.deviceReleased;
-			bool buffered = fSong.bufferedIo;
-			bool emphasis = fSong.metroEmphasis;
-			bool recordOnly = fSong.metroRecordOnly;
-			bool scan = fSong.scanPlugins;
-			message->FindBool("autostart", &autostart);
-			message->FindBool("copyImports", &copyImports);
-			message->FindBool("backup", &backup);
-			message->FindBool("release", &release);
-			message->FindBool("buffered", &buffered);
-			message->FindBool("emphasis", &emphasis);
-			message->FindBool("recordonly", &recordOnly);
-			message->FindBool("scan", &scan);
-			fSong.autostartEngine = autostart;
-			fSong.copyImports = copyImports;
-			fSong.periodicBackup = backup;
-			fSong.deviceReleased = release;
-			fSong.bufferedIo = buffered;
-			fSong.metroEmphasis = emphasis;
-			fSong.metroRecordOnly = recordOnly;
-			fSong.scanPlugins = scan;
-			int32 recent = fSong.recentCount;
-			int32 undo = fSong.undoDepth;
-			int32 rate = fSong.sampleRate;
-			int32 block = fSong.blockSize;
-			int32 inLatency = fSong.inputLatency;
-			int32 outLatency = fSong.outputLatency;
-			int32 periods = fSong.periods;
-			int32 monitor = fSong.monitorModel;
-			int32 scale = fSong.guiScale;
-			message->FindInt32("recent", &recent);
-			message->FindInt32("undo", &undo);
-			message->FindInt32("rate", &rate);
-			message->FindInt32("block", &block);
-			message->FindInt32("inlat", &inLatency);
-			message->FindInt32("outlat", &outLatency);
-			message->FindInt32("periods", &periods);
-			message->FindInt32("monitor", &monitor);
-			message->FindInt32("scale", &scale);
-			fSong.recentCount = clamp_int((int)recent, 1, 100);
-			fSong.undoDepth = clamp_int((int)undo, 1, 10000);
-			fSong.sampleRate = allowed_rate((int)rate) ? (int)rate : 48000;
-			fSong.blockSize = allowed_block((int)block) ? (int)block : 256;
-			fSong.inputLatency = clamp_int((int)inLatency, 0, 99999);
-			fSong.outputLatency = clamp_int((int)outLatency, 0, 99999);
-			fSong.periods = periods == 3 ? 3 : 2;
-			fSong.monitorModel = clamp_int((int)monitor, 0, 2);
-			if (scale != 100 && scale != 125 && scale != 150 && scale != 200)
-				scale = 100;
-			fSong.guiScale = (int)scale;
-			const char* device = message->FindString("device");
-			const char* parent = message->FindString("parent");
-			const char* audioSearch = message->FindString("asearch");
-			const char* midiSearch = message->FindString("msearch");
-			const char* vst = message->FindString("vst");
-			if (device != NULL && device[0] != '\0')
-				fSong.audioDevice = device;
-			if (parent != NULL && parent[0] != '\0')
-				fSong.sessionParent = parent;
-			if (audioSearch != NULL)
-				fSong.audioSearch = audioSearch;
-			if (midiSearch != NULL)
-				fSong.midiSearch = midiSearch;
-			if (vst != NULL)
-				fSong.vstPath = vst;
+			engine_apply_options();
 			fSong.ScanPlugins();
+			if (fInspector != NULL)
+				fInspector->RescanFolders();
 			InvalidateSong();
-			bool replaceDevices = false;
-			message->FindBool("replaceDevices", &replaceDevices);
-			if (replaceDevices)
-				read_devices(message, &fSong.devices);
 			break;
-		}
 		case kMsgEditNotes:
 		{
 			int32 track = -1;
@@ -4145,8 +3913,6 @@ MainWindow::MessageReceived(BMessage* message)
 				fPromptDialog = NULL;
 			else if (ptr == fAddDialog)
 				fAddDialog = NULL;
-			else if (ptr == fPropertiesDialog)
-				fPropertiesDialog = NULL;
 			else if (ptr == fSongDialog)
 				fSongDialog = NULL;
 			else if (ptr == fOptionsDialog)
@@ -5012,11 +4778,7 @@ MainWindow::PushUndo()
 		return;
 	fRedo.clear();
 	fUndo.push_back(fSong);
-	int limit = fSong.undoDepth;
-	if (limit < 1)
-		limit = 1;
-	if (limit > 200)
-		limit = 200;
+	int limit = options().undoSteps;
 	while ((int)fUndo.size() > limit) {
 		fUndo.erase(fUndo.begin());
 		if (fCleanUndo > 0)
@@ -5088,6 +4850,7 @@ MainWindow::ApplyHistory(const Song& state)
 		plugin_apply_chain((int)fSong.tracks.size(), fSong);
 	if (engine_set_timeline(fSong.bpm, fSong.beatsPerBar, fSong.beatUnit) == 2)
 		ReloadRegionBeats();
+	engine_set_song_info(fSong);
 	SyncEngine();
 	engine_put_back(held, true);
 	TakeMixer();
@@ -5310,12 +5073,12 @@ MainWindow::ClearArrangement()
 	fSong.keySignature = "C";
 	fSong.notes.clear();
 	fSong.marks.clear();
+	fSong.title = "";
 	fSong.artist = "";
 	fSong.album = "";
 	fSong.genre = "";
 	fSong.year = "";
 	fSong.copyright = "";
-	fSong.ResetIo();
 	fSong.selectedTrack = -1;
 	fSong.selectedClip = -1;
 	fSong.hasMaster = false;
@@ -5416,6 +5179,8 @@ MainWindow::LoadArrangement(bool keep)
 	fSong.bpm = (float)engine_bpm();
 	if (fSong.bpm < 1.f)
 		fSong.bpm = 120.f;
+	if (!keep)
+		engine_song_info(&fSong);
 	int rate = engine_sample_rate();
 	if (rate > 0)
 		fSong.sampleRate = rate;

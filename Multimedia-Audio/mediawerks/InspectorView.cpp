@@ -16,6 +16,7 @@
 
 #include "Dialogs.h"
 #include "Engine.h"
+#include "Options.h"
 #include "Paths.h"
 #include "Ui.h"
 
@@ -305,7 +306,7 @@ InspectorView::ScanFolder(int folder)
 	if (folder == kFolderFiles)
 		top = paths().files;
 	else if (folder == kFolderSamples)
-		top = fStudio->GetSong().audioSearch.String();
+		top = options().samples;
 	else if (folder == kFolderStems)
 		top = paths().stems;
 	else if (folder == kFolderMixdown)

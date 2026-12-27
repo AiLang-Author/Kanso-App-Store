@@ -134,3 +134,20 @@ ui_popup_remove(BView* view, BPoint where, int track, int slot)
 	// the window keeps handling the session while it is open.
 	menu->Go(view->ConvertToScreen(where), true, true, true);
 }
+
+
+PanelWindow::PanelWindow(BRect frame, const char* title, uint32 flags)
+	:
+	BWindow(frame, title, B_TITLED_WINDOW, flags),
+	fPanel(new BView(Bounds(), "panel", B_FOLLOW_ALL, B_WILL_DRAW))
+{
+	fPanel->SetViewColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	fPanel->SetLowColor(ui_color(B_PANEL_BACKGROUND_COLOR));
+	BWindow::AddChild(fPanel);
+}
+
+void
+PanelWindow::AddChild(BView* child, BView* before)
+{
+	fPanel->AddChild(child, before);
+}

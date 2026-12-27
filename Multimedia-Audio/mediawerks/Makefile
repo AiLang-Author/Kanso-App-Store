@@ -22,7 +22,7 @@ CXXFLAGS = -std=c++17 -O2 -Wall -Wno-unused-parameter -Wno-multichar \
 	-I$(KANSO_FLAT) \
 	-I$(KASEN_HOST) -I$(X11INC) -I$(PREFIX)/include -I$(PREFIX)/include/lilv-0 \
 	-I$(SRCROOT)/libs/ardour
-SRCS = App.cpp Paths.cpp MainWindow.cpp Song.cpp Ui.cpp ArrangeView.cpp \
+SRCS = App.cpp Options.cpp Paths.cpp MainWindow.cpp Song.cpp Ui.cpp ArrangeView.cpp \
 	TrackListView.cpp MixerView.cpp InspectorView.cpp TransportView.cpp \
 	Dialogs.cpp SetupWindows.cpp Peaks.cpp WaveDraw.cpp VstHost.cpp PluginHost.cpp
 OUT ?= $(PREFIX)/bin/ardour-ui

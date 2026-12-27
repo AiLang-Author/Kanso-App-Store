@@ -841,6 +841,15 @@ TransportView::ArmTip()
 	fTipWaiting = true;
 }
 
+// A dialog can open over the control the pointer rests on. No leave comes then.
+void
+TransportView::WindowActivated(bool active)
+{
+	if (!active)
+		UpdateTip(BPoint(-1, -1), B_OUTSIDE_VIEW);
+	BView::WindowActivated(active);
+}
+
 void
 TransportView::UpdateTip(BPoint where, uint32 transit)
 {
@@ -857,11 +866,12 @@ TransportView::UpdateTip(BPoint where, uint32 transit)
 	}
 	if (transit == B_EXITED_VIEW || transit == B_OUTSIDE_VIEW) {
 		// The tip window can sit on the cursor and look like a leave.
-		// A real leave is outside this view.
+		// A real leave is off the control, or into a window in front of this.
 		BPoint cursor;
 		uint32 buttons = 0;
 		GetMouse(&cursor, &buttons, false);
-		if (Bounds().Contains(cursor))
+		if (fTipShown && Bounds().Contains(cursor) && TipAt(cursor) == fTip
+			&& Window() != NULL && Window()->IsActive())
 			return;
 		fTip = NULL;
 		fArmedTip = NULL;

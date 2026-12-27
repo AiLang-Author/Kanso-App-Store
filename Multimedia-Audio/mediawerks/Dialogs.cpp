@@ -1,6 +1,9 @@
 #include "Dialogs.h"
+#include "Options.h"
 #include "Paths.h"
 
+#include <algorithm>
+#include <vector>
 #include <Alert.h>
 #include <Button.h>
 #include <CheckBox.h>
@@ -22,6 +25,7 @@
 #include <string.h>
 
 #include "Commands.h"
+#include "Ui.h"
 #include "PluginHost.h"
 #include "Song.h"
 
@@ -89,7 +93,7 @@ reject_name(const char* name)
 }
 
 static BButton*
-add_button(BWindow* window, BRect frame, const char* label, uint32 command,
+add_button(PanelWindow* window, BRect frame, const char* label, uint32 command,
 	bool isDefault)
 {
 	BButton* button = new BButton(frame, label, label, new BMessage(command));
@@ -124,11 +128,11 @@ marked_index(BMenuField* field)
 }
 
 
-class NameDialog : public BWindow {
+class NameDialog : public PanelWindow {
 public:
 	NameDialog(BRect frame, const char* title, BMessenger target)
 		:
-		BWindow(frame, title, B_TITLED_WINDOW, kDialogFlags),
+		PanelWindow(frame, title, kDialogFlags),
 		fTarget(target),
 		fFolderPanel(NULL)
 	{
@@ -191,7 +195,7 @@ class NewSessionWindow : public NameDialog {
 public:
 	NewSessionWindow(BRect over, BMessenger target, const char* folder)
 		:
-		NameDialog(center_frame(over, 520, 360), "New Session", target)
+		NameDialog(center_frame(over, 520, 332), "New Session", target)
 	{
 		BRect listFrame(12, 28, 500, 120);
 		fTemplates = new BListView(listFrame, "templates");
@@ -209,30 +213,22 @@ public:
 		fDesc->MakeEditable(false);
 		AddChild(fDesc);
 
-		const char* domains[] = { "Audio Time", "Beat Time" };
-		fDomain = new BMenuField(BRect(12, 208, 500, 230), "domain",
-			"Default Time Domain:", make_menu(domains, 2, 0));
-		fDomain->SetDivider(140);
-		fDomain->SetToolTip("Beat Time moves tempo-locked items when the tempo "
-			"changes. Audio Time leaves them in place.");
-		AddChild(fDomain);
-
-		fFolder = new BTextControl(BRect(12, 240, 400, 262), "folder",
+		fFolder = new BTextControl(BRect(12, 212, 400, 234), "folder",
 			"Create session folder in:",
 			folder != NULL ? folder : paths().projects.c_str(), NULL);
 		fFolder->SetDivider(150);
 		AddChild(fFolder);
-		add_button(this, BRect(408, 238, 500, 262), "Browse", kBrowse, false);
+		add_button(this, BRect(408, 210, 500, 234), "Browse", kBrowse, false);
 
-		fName = new BTextControl(BRect(12, 274, 500, 296), "name",
+		fName = new BTextControl(BRect(12, 246, 500, 268), "name",
 			"Session name:", "untitled", new BMessage(kNameChanged));
 		fName->SetDivider(150);
 		fName->SetModificationMessage(new BMessage(kNameChanged));
 		AddChild(fName);
 
-		add_button(this, BRect(320, 318, 400, 344), "Cancel", B_QUIT_REQUESTED,
+		add_button(this, BRect(320, 290, 400, 316), "Cancel", B_QUIT_REQUESTED,
 			false);
-		fOpen = add_button(this, BRect(412, 318, 500, 344), "Open", kConfirm,
+		fOpen = add_button(this, BRect(412, 290, 500, 316), "Open", kConfirm,
 			true);
 		fName->MakeFocus(true);
 	}
@@ -262,7 +258,6 @@ public:
 					BMessage result(kMsgSessionResult);
 					result.AddString("name", fName->Text());
 					result.AddString("folder", fFolder->Text());
-					result.AddBool("beat", marked_index(fDomain) == 1);
 					fTarget.SendMessage(&result);
 				}
 				PostMessage(B_QUIT_REQUESTED);
@@ -276,7 +271,6 @@ public:
 private:
 	BListView*		fTemplates;
 	BTextView*		fDesc;
-	BMenuField*		fDomain;
 	BTextControl*	fFolder;
 	BTextControl*	fName;
 	BButton*		fOpen;
@@ -333,9 +327,10 @@ public:
 	}
 
 private:
-	void Fill()
+	static void Collect(const char* folder,
+		std::vector<std::pair<time_t, RecentItem*> >* found)
 	{
-		BDirectory root(paths().projects.c_str());
+		BDirectory root(folder);
 		BEntry entry;
 		while (root.GetNextEntry(&entry) == B_OK) {
 			if (!entry.IsDirectory())
@@ -356,9 +351,32 @@ private:
 				name.Truncate(name.Length() - 7);
 				BString label;
 				label << name << "  -  " << path.Path();
-				fList->AddItem(new RecentItem(label.String(), name.String(),
-					path.Path()));
+				time_t saved = 0;
+				child.GetModificationTime(&saved);
+				found->push_back(std::make_pair(saved, new RecentItem(
+					label.String(), name.String(), path.Path())));
 			}
+		}
+	}
+
+	// The one saved last comes first.
+	void Fill()
+	{
+		Options chosen = options();
+		std::vector<std::pair<time_t, RecentItem*> > found;
+		Collect(chosen.projects.c_str(), &found);
+		if (chosen.projects != paths().projects)
+			Collect(paths().projects.c_str(), &found);
+		std::stable_sort(found.begin(), found.end(),
+			[](const std::pair<time_t, RecentItem*>& a,
+				const std::pair<time_t, RecentItem*>& b) {
+				return a.first > b.first;
+			});
+		for (size_t i = 0; i < found.size(); i++) {
+			if ((int)i < chosen.recentSessions)
+				fList->AddItem(found[i].second);
+			else
+				delete found[i].second;
 		}
 		if (fList->CountItems() == 0) {
 			fList->AddItem(new BStringItem("(no sessions found)"));
@@ -763,60 +781,6 @@ private:
 };
 
 
-class PropertiesWindow : public NameDialog {
-public:
-	PropertiesWindow(BRect over, BMessenger target, const char* name,
-		float bpm, bool beatTime)
-		:
-		NameDialog(center_frame(over, 420, 180), "Session Properties", target)
-	{
-		BString title("Session: ");
-		title << (name != NULL ? name : "");
-		AddChild(new BStringView(BRect(12, 16, 400, 34), "session",
-			title.String()));
-
-		const char* domains[] = { "Audio Time", "Beat Time" };
-		fDomain = new BMenuField(BRect(12, 48, 400, 70), "domain",
-			"Default Time Domain:", make_menu(domains, 2, beatTime ? 1 : 0));
-		fDomain->SetDivider(140);
-		AddChild(fDomain);
-
-		char bpmText[16];
-		snprintf(bpmText, sizeof(bpmText), "%.1f", bpm);
-		fTempo = new BTextControl(BRect(12, 84, 400, 106), "tempo", "Tempo:",
-			bpmText, NULL);
-		fTempo->SetDivider(140);
-		AddChild(fTempo);
-
-		add_button(this, BRect(220, 132, 300, 158), "Close", B_QUIT_REQUESTED,
-			false);
-		add_button(this, BRect(312, 132, 400, 158), "Apply", kApplyProps, true);
-	}
-
-	void MessageReceived(BMessage* message)
-	{
-		if (message->what != kApplyProps) {
-			BWindow::MessageReceived(message);
-			return;
-		}
-		float bpm = (float)atof(fTempo->Text());
-		if (bpm < 20.f || bpm > 320.f) {
-			(new BAlert("Session", "Tempo must be between 20 and 320.", "OK",
-				NULL, NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
-			return;
-		}
-		BMessage result(kMsgPropertiesResult);
-		result.AddFloat("bpm", bpm);
-		result.AddBool("beat", marked_index(fDomain) == 1);
-		fTarget.SendMessage(&result);
-	}
-
-private:
-	BMenuField*		fDomain;
-	BTextControl*	fTempo;
-};
-
-
 BWindow*
 show_new_session(BMessenger target, BRect over, const char* folder)
 {
@@ -869,16 +833,6 @@ show_add_route(BMessenger target, BRect over, const Song& song)
 	window->Show();
 	return window;
 }
-
-BWindow*
-show_properties(BMessenger target, BRect over, const char* name, float bpm,
-	bool beatTime)
-{
-	BWindow* window = new PropertiesWindow(over, target, name, bpm, beatTime);
-	window->Show();
-	return window;
-}
-
 
 BWindow*
 show_instrument_window(const Effect* effect, const char* track)

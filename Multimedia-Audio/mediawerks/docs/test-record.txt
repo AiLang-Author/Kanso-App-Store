@@ -1,4 +1,8 @@
-MediaWerks 9.11.0.2, tested 2026-12-26 in Kanso OS V1 Beta R4 (QEMU, no real sound card)
+date: 2026-12-26
+commit: 29e8f58
+version: 9.11.0.2
+machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
+result: works, except recording from a microphone (see below)
 
 Menus        Each remaining menu action was sent to the running program and its
              effect on the session was compared before and after. Three of the
@@ -23,6 +27,12 @@ Long edits   Pitch shift of a 5-minute stereo clip: 43 s, the window answered
 Mixdown      Levels, mute, fader; with ACE Delay on a track; with a MIDI track
              playing ACE Reasonable Synth. A 5-minute mix is full length.
 Raw stems    Ignore faders and mute.
+Options      (after 9.11.0.2) Undo depth and backup are kept after quitting
+             and are not touched by undo. The metronome choices are saved but
+             were not listened to. Song details, tempo and
+             key are saved with the song, undo, and are empty in a new one.
+Keyboard     (after 9.11.0.2) An armed MIDI track is heard after In was
+             switched on and off, and its meter shows the notes.
 Recording    Start, count-in, preroll, stop and forget.
              A take is one undo step and keeps the steps before it: one
              track, two at once, on a new playlist, with punch, with

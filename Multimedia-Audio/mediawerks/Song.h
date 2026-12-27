@@ -205,46 +205,6 @@ struct Section {
 	rgb_color	color;
 };
 
-// One song input or output. left and right are hardware column indexes.
-// Mono uses left and leaves right at -1. -1 is unassigned.
-struct IoRow {
-	BString		name;
-	bool		stereo;
-	int			left;
-	int			right;
-
-	IoRow()
-		: stereo(false), left(-1), right(-1) {}
-};
-
-// A MIDI port on this computer. Manufacturer stays empty unless the
-// port itself reports one.
-struct MidiDevice {
-	BString		name;
-	BString		kind;
-	BString		manufacturer;
-	bool		receive;
-	bool		send;
-	uint16		channels;
-	bool		filterAftertouch;
-	bool		filterProgram;
-	bool		filterPitch;
-	bool		filterControl;
-	bool		defaultInput;
-
-	MidiDevice()
-		:
-		kind("Keyboard"),
-		receive(true),
-		send(true),
-		channels(0xffff),
-		filterAftertouch(false),
-		filterProgram(false),
-		filterPitch(false),
-		filterControl(false),
-		defaultInput(false) {}
-};
-
 struct AutoPoint {
 	int			track;
 	int			kind;
@@ -456,18 +416,17 @@ public:
 				clockMode(0) {}
 	};
 	EditorView	views[12];
-	bool		beatTime;
 	int			beatUnit;
 	int			lengthBars;
 	BString		keySignature;
 
+	BString		title;
 	BString		artist;
 	BString		album;
 	BString		genre;
 	BString		year;
 	BString		copyright;
 
-	BString		audioDevice;
 	// Console bus. Not an arrange lane. hardwareOutputs are display names
 	// read from the machine; picking one does not open a card.
 	bool		hasMaster;
@@ -476,32 +435,6 @@ public:
 	std::vector<BString>	hardwareOutputs;
 	std::vector<BString>	hardwareIds;
 	int			sampleRate;
-	int			blockSize;
-	int			inputLatency;
-	int			outputLatency;
-	int			periods;
-	bool		deviceReleased;
-	bool		autostartEngine;
-	bool		copyImports;
-	int			recentCount;
-	int			undoDepth;
-	bool		periodicBackup;
-	bool		bufferedIo;
-	int			monitorModel;
-	bool		metroEmphasis;
-	bool		metroRecordOnly;
-	bool		scanPlugins;
-	int			guiScale;
-	BString		sessionParent;
-	BString		audioSearch;
-	BString		midiSearch;
-	BString		vstPath;
-
-	std::vector<IoRow>		inputs;
-	std::vector<IoRow>		outputs;
-	std::vector<IoRow>		defaultInputs;
-	std::vector<IoRow>		defaultOutputs;
-	std::vector<MidiDevice>	devices;
 	std::vector<MidiNote>	notes;
 	std::vector<AutoPoint>	autos;
 	std::vector<Mark>		marks;
@@ -509,8 +442,6 @@ public:
 	std::shared_ptr<const EngineHeld>		held;
 	std::shared_ptr<const EngineTimeline>	timeline;
 
-	void		ResetIo();
-	void		ScanMidiPorts();
 	void		LoadHardwareOutputs();
 	void		ScanPlugins();
 	const Effect*	FindEffect(const char* name) const;

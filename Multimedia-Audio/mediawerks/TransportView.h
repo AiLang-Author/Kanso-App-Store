@@ -16,6 +16,7 @@ public:
 	virtual	void				Draw(BRect updateRect);
 	virtual	void				MessageReceived(BMessage* message);
 	virtual	void				MouseDown(BPoint where);
+	virtual void				WindowActivated(bool active);
 	virtual	void				MouseMoved(BPoint where, uint32 transit,
 									const BMessage* drag);
 

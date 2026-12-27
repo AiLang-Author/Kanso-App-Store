@@ -554,4 +554,12 @@ bool engine_lua_routes();
 bool engine_paint(const char* track, double beat, double beats,
 	EnginePlacement* out);
 
+// Gives the engine what options() says.
+void engine_apply_options();
+// Title, artist, album, genre, year, copyright, key and length in bars. They
+// are saved with the session. bars is only stored when it is not 0; reading
+// gives 0 when the session has none.
+void engine_song_info(Song* song);
+void engine_set_song_info(const Song& song, int bars = 0);
+
 #endif
