@@ -1,4 +1,4 @@
-# KMyMoney 5.2.2.1 on Kanso
+# KMyMoney 5.2.2.2 on Kanso
 
 Unknown quality. Do not treat this package as finished.
 
@@ -49,7 +49,23 @@ because their libraries are not in that set. The GTK platform theme and
 the evdev input plugins are left out for the same reason. The haiku
 platform stays.
 
-## What was run
+## Why 5.2.2.1 did not start
+
+It was only run with `QT_QPA_PLATFORM=offscreen`. On a Kanso desktop
+`libqhaiku.so` could not load: `undefined symbol:
+BGLView::GetGLProcAddress`. No system library defines the four `BGLView`
+functions it uses. 5.2.2.2 ships `libbglstub.so`, and `pack-kpac.sh` adds
+it to the plugin's NEEDED list.
+
+The window also had no menu bar, because `kmymoneyui.rc` and the plugin
+menu files were not in the package. `menus/` holds them unchanged from
+the KMyMoney 5.2.2 source, and they install to `share/kxmlgui5/kmymoney`.
+
+5.2.2.2 was run on Kanso R4.1 in a VM: installed through the installer,
+new-file wizard finished, file saved, and the file opened again with the
+right balance.
+
+## What was run on 5.2.2.1
 
 On the host, `QT_QPA_PLATFORM=offscreen` kept the process up for the
 12 second timeout (exit 124). stderr showed csvimporter, csvexporter,
@@ -65,7 +81,11 @@ the guest.
 
 ## Stand-in holes
 
-- Menu XML merge is incomplete.
+- Settings are not kept: after a normal Quit the next start shows the
+  new-file wizard again instead of the last file. Cause not found.
+- Menu XML merge is incomplete: import and export show up more than once
+  in the File menu, some titles are raw names ("kmmtools"), and the
+  context menus appear in the menu bar.
 - Online quotes do not fetch prices. `AlkOnlineQuote::launch` reports
   failure, and the HTTP POST helper does not POST. The details page has
   an Accept button so Preferences Apply can call `animateClick()` on it.

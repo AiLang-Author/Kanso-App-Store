@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stage KMyMoney 5.2.2.1 and write an unsigned .kpac.
+# Stage KMyMoney 5.2.2.2 and write an unsigned .kpac.
 # Does not sign and does not publish.
 #
 #   KMM_TREE=/path/to/app QT_TREE=/path/to/qt6 ./pack-kpac.sh
@@ -19,7 +19,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 KMM_TREE=${KMM_TREE:?set KMM_TREE to the KMyMoney runtime}
 QT_TREE=${QT_TREE:?set QT_TREE to the Qt 6 runtime}
 STAGE=${STAGE:-$KPAC_OUT/work/kmymoney-stage}
-OUT=${OUT:-$KPAC_OUT/r4/kmymoney-5.2.2.1-x86_64.kpac}
+OUT=${OUT:-$KPAC_OUT/r4/kmymoney-5.2.2.2-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 if [ -z "${CC:-}" ] && [ -x "$HOME/kanso-br/host/bin/x86_64-buildroot-linux-gnu-gcc" ]; then
 	CC=$HOME/kanso-br/host/bin/x86_64-buildroot-linux-gnu-gcc
@@ -116,10 +116,17 @@ for name in \
 	libgcrypt20-1.10.3 \
 	libgpg-error-1.47 \
 	liblz4-1.9.4 \
-	liblzma-5.4.5
+	liblzma-5.4.5 \
+	bglstub-1.0.0
 do
 	vendor_kpac "$KPAC_OUT/r4/${name}-x86_64.kpac"
 done
+
+# Without kmymoneyui.rc the window has no menu bar. These files are
+# unchanged from the KMyMoney 5.2.2 source.
+mkdir -p "$STAGE/usr/lib/kanso/kmymoney/share/kxmlgui5/kmymoney"
+install -m 644 "$ROOT"/menus/*.rc \
+	"$STAGE/usr/lib/kanso/kmymoney/share/kxmlgui5/kmymoney/"
 
 find "$STAGE" -perm /7000 -exec chmod a-s,a-t {} +
 
@@ -147,6 +154,17 @@ for dirpath, dirnames, filenames in os.walk(root):
         subprocess.check_call([patchelf, "--set-rpath", lib, path])
 PY
 
+# The haiku platform plugin uses four BGLView functions that no system
+# library has. Without libbglstub.so it cannot load and KMyMoney exits
+# before its first window. Name it in the plugin so the loader finds it.
+QHAIKU=$STAGE/usr/lib/kanso/kmymoney/plugins/platforms/libqhaiku.so
+"$PATCHELF" --remove-needed libbglstub.so "$QHAIKU"
+"$PATCHELF" --add-needed libbglstub.so "$QHAIKU"
+[ -f "$STAGE/usr/lib/kanso/kmymoney/lib/libbglstub.so" ] || {
+	echo "pack-kpac: libbglstub.so is not in the stage" >&2
+	exit 1
+}
+
 "$CC" -O2 -s -march=x86-64 -mtune=generic \
 	-o "$STAGE/usr/bin/KMyMoney" "$ROOT/launcher.c"
 chmod 755 "$STAGE/usr/bin/KMyMoney" "$STAGE/usr/lib/kanso/kmymoney/bin/kmymoney"
@@ -156,12 +174,12 @@ meta=$(mktemp)
 trap 'rm -f "$meta"' EXIT
 cat > "$meta" << 'EOF'
 name kmymoney
-version 5.2.2.1
+version 5.2.2.2
 architecture x86_64
 summary Personal finance manager (unknown quality)
 kind app
 net yes
-provides kmymoney = 5.2.2.1
+provides kmymoney = 5.2.2.2
 requires kanso_base >= 2026.4
 applet	Productivity	KMyMoney	/usr/bin/KMyMoney
 EOF
