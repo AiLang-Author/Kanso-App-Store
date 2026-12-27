@@ -89,6 +89,8 @@ struct AutoLane {
 
 struct Track {
 	BString		name;
+	// The engine's number for this track. It outlives a remove and an undo.
+	int			key;
 	rgb_color	color;
 	float		fader;
 	float		pan;
@@ -119,6 +121,7 @@ struct Track {
 
 	Track()
 		:
+		key(0),
 		fader(0.78f),
 		pan(0),
 		mute(false),

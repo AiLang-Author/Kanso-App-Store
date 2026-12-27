@@ -285,6 +285,43 @@ arrange_route(const std::shared_ptr<ARDOUR::Route>& route, int* midi, int* bus)
 	return true;
 }
 
+// ---- tracks that undo can bring back ----
+
+// A number for each track that stays the same when undo makes it anew.
+std::map<std::string, int> gKeys;
+int gNextKey = 1;
+
+int
+stripable_key(const std::string& id)
+{
+	int& key = gKeys[id];
+	if (key == 0)
+		key = gNextKey++;
+	return key;
+}
+
+// What is needed to make a removed track again.
+struct GoneTrack {
+	std::unique_ptr<XMLNode>	state;
+	std::string					id;
+	bool						vca;
+	double						gain;
+	double						mute;
+	bool						armed;
+	bool						solo;
+};
+std::map<int, GoneTrack> gGone;
+
+// A send, or a track in the hands of a VCA, that went with a removed track.
+// It is made again as soon as both ends are back.
+struct GoneLink {
+	int		from;
+	int		to;
+	bool	vca;
+	float	gain;
+};
+std::vector<GoneLink> gGoneLinks;
+
 void
 collect_arrangement(ARDOUR::Session* session, int rate)
 {
@@ -345,6 +382,7 @@ collect_arrangement(ARDOUR::Session* session, int rate)
 			copy_text(info.name, sizeof(info.name), ordered[t].vca->name());
 			info.bus = 1;
 			info.channels = 0;
+			info.key = stripable_key(ordered[t].vca->id().to_s());
 			gTracks.push_back(info);
 			continue;
 		}
@@ -360,6 +398,7 @@ collect_arrangement(ARDOUR::Session* session, int rate)
 		copy_text(info.name, sizeof(info.name), route->name());
 		info.midi = midi;
 		info.bus = bus;
+		info.key = stripable_key(route->id().to_s());
 		int channels = (int)route->n_outputs().n_audio();
 		if (channels < 1)
 			channels = 1;
@@ -2561,6 +2600,8 @@ exchange_session(Make make, const char* tag)
 	std::string oldSnap = gSession->snap_name();
 	gPhase.store(kStarting);
 	gInserts.clear();
+	gGone.clear();
+	gGoneLinks.clear();
 	delete gSession;
 	gSession = NULL;
 	try {
@@ -3392,9 +3433,15 @@ sync_track_order(ARDOUR::Session* session, const Song& song)
 		rows.push_back(row);
 		orders.push_back(row->presentation_info().order());
 	}
-	if (std::is_sorted(orders.begin(), orders.end()))
+	// A track that undo made again can have the same number as another one.
+	bool right = true;
+	for (size_t i = 1; i < orders.size(); i++)
+		right = right && orders[i - 1] < orders[i];
+	if (right)
 		return;
 	std::sort(orders.begin(), orders.end());
+	for (size_t i = 1; i < orders.size(); i++)
+		orders[i] = std::max(orders[i], orders[i - 1] + 1);
 	ARDOUR::PresentationInfo::ChangeSuspender hold;
 	for (size_t i = 0; i < rows.size(); i++)
 		rows[i]->set_presentation_order(orders[i]);
@@ -4356,39 +4403,340 @@ engine_add_audio_route(const char* name, int channels, int count, int bus,
 	}
 }
 
+// The audio thread tells a track about its cables a little later than they
+// are pulled. A track deleted before that is a crash, so wait a few rounds.
+static void
+let_go(ARDOUR::Session* session, std::shared_ptr<ARDOUR::Route>& route)
+{
+	ARDOUR::AudioEngine& engine = session->engine();
+	if (engine.running()) {
+		ARDOUR::samplecnt_t until = engine.processed_samples()
+			+ 4 * (ARDOUR::samplecnt_t)engine.samples_per_cycle();
+		for (int i = 0; i < 300 && engine.processed_samples() < until; i++)
+			usleep(1000);
+	}
+	route.reset();
+}
+
+// Keeps the links of one track that begin or end at the one being removed.
+static void
+note_links(ARDOUR::Session* session,
+	const std::shared_ptr<ARDOUR::Route>& route, int removed)
+{
+	GoneLink link;
+	link.from = stripable_key(route->id().to_s());
+	std::shared_ptr<ARDOUR::InternalSend> sends[2];
+	fill_aux_sends(route, sends, 2);
+	for (int slot = 0; slot < 2; slot++) {
+		if (!sends[slot] || !sends[slot]->target_route())
+			continue;
+		link.to = stripable_key(sends[slot]->target_route()->id().to_s());
+		link.vca = false;
+		link.gain = (float)sends[slot]->gain_control()->get_value();
+		if (link.from == removed || link.to == removed)
+			gGoneLinks.push_back(link);
+	}
+	ARDOUR::VCAList vcas = session->vca_manager().vcas();
+	for (auto const& vca : vcas) {
+		link.to = stripable_key(vca->id().to_s());
+		link.vca = true;
+		link.gain = 1;
+		if ((link.from == removed || link.to == removed)
+			&& route->assigned_to(&session->vca_manager(), vca))
+			gGoneLinks.push_back(link);
+	}
+}
+
+// Makes the kept links whose two ends are both there.
+static void
+restore_links(ARDOUR::Session* session)
+{
+	std::map<int, std::shared_ptr<ARDOUR::Route> > routes;
+	std::map<int, std::shared_ptr<ARDOUR::VCA> > vcas;
+	std::shared_ptr<ARDOUR::RouteList const> all = session->get_routes();
+	for (auto const& route : *all)
+		routes[stripable_key(route->id().to_s())] = route;
+	ARDOUR::VCAList masters = session->vca_manager().vcas();
+	for (auto const& vca : masters)
+		vcas[stripable_key(vca->id().to_s())] = vca;
+	std::vector<GoneLink> later;
+	for (size_t i = 0; i < gGoneLinks.size(); i++) {
+		const GoneLink& link = gGoneLinks[i];
+		if (routes.count(link.from) == 0
+			|| (link.vca ? vcas.count(link.to) : routes.count(link.to)) == 0) {
+			later.push_back(link);
+			continue;
+		}
+		std::shared_ptr<ARDOUR::Route> from = routes[link.from];
+		if (link.vca) {
+			if (!from->assigned_to(&session->vca_manager(), vcas[link.to]))
+				from->assign(vcas[link.to]);
+			continue;
+		}
+		std::shared_ptr<ARDOUR::Route> to = routes[link.to];
+		std::shared_ptr<ARDOUR::InternalSend> sends[2];
+		fill_aux_sends(from, sends, 2);
+		bool there = false;
+		for (int slot = 0; slot < 2; slot++)
+			there = there || (sends[slot] && sends[slot]->target_route() == to);
+		if (there)
+			continue;
+		session->add_internal_send(to,
+			from->before_processor_for_placement(ARDOUR::PreFader), from);
+		fill_aux_sends(from, sends, 2);
+		for (int slot = 0; slot < 2; slot++) {
+			if (sends[slot] && sends[slot]->target_route() == to)
+				sends[slot]->gain_control()->set_value(link.gain,
+					PBD::Controllable::NoGroup);
+		}
+	}
+	gGoneLinks.swap(later);
+}
+
+// The state of a removed track names the tracks it sends to by their old
+// ids. One that was made anew has another id, one that is gone has none.
+static void
+point_sends(ARDOUR::Session* session, XMLNode& state)
+{
+	std::map<int, std::string> ids;
+	std::shared_ptr<ARDOUR::RouteList const> routes = session->get_routes();
+	for (auto const& route : *routes) {
+		std::string id = route->id().to_s();
+		ids[stripable_key(id)] = id;
+	}
+	XMLNodeList nodes = state.children();
+	for (XMLNode* node : nodes) {
+		std::string target;
+		if (node->name() != "Processor" || !node->get_property("target", target))
+			continue;
+		std::map<int, std::string>::iterator found
+			= ids.find(stripable_key(target));
+		if (found != ids.end())
+			node->set_property("target", found->second);
+		else
+			state.remove_node_and_delete("Processor", "target", target);
+	}
+}
+
+static void
+remove_stripable(ARDOUR::Session* session,
+	std::shared_ptr<ARDOUR::Route> route, std::shared_ptr<ARDOUR::VCA> vca)
+{
+	std::string id = vca ? vca->id().to_s() : route->id().to_s();
+	GoneTrack& gone = gGone[stripable_key(id)];
+	gone = GoneTrack();
+	gone.id = id;
+	gone.vca = vca != NULL;
+	gone.gain = 1;
+	gone.mute = 0;
+	std::shared_ptr<ARDOUR::Track> track
+		= std::dynamic_pointer_cast<ARDOUR::Track>(route);
+	gone.armed = track && track->rec_enable_control()->get_value() != 0;
+	gone.solo = route && route->solo_control()->self_soloed();
+	track.reset();
+	int key = stripable_key(id);
+	{
+		std::shared_ptr<ARDOUR::RouteList const> routes = session->get_routes();
+		for (auto const& other : *routes)
+			note_links(session, other, key);
+	}
+	if (vca) {
+		gone.gain = vca->gain_control()->get_value();
+		gone.mute = vca->mute_control()->get_value();
+		gone.state.reset(new XMLNode("VCA"));
+		session->vca_manager().remove_vca(vca);
+		return;
+	}
+	gone.state.reset(&route->get_state());
+	drop_bound_inserts(route->name().c_str());
+	session->remove_route(route);
+	let_go(session, route);
+}
+
+// The audio thread arms or solos a track, a moment after it is asked to.
+static bool
+wait_for(const std::shared_ptr<ARDOUR::AutomationControl>& control, bool on)
+{
+	for (int i = 0; i < 300; i++) {
+		if ((control->get_value() != 0) == on)
+			return true;
+		usleep(1000);
+	}
+	return false;
+}
+
+// The engine does not rename a track that is armed, so disarm it meanwhile.
+static bool
+put_name(const std::shared_ptr<ARDOUR::Stripable>& row, const std::string& name)
+{
+	if (row->name() == name)
+		return true;
+	std::shared_ptr<ARDOUR::Track> track
+		= std::dynamic_pointer_cast<ARDOUR::Track>(row);
+	bool armed = track && track->rec_enable_control()->get_value() != 0;
+	if (armed) {
+		track->rec_enable_control()->set_value(0, PBD::Controllable::NoGroup);
+		wait_for(track->rec_enable_control(), false);
+	}
+	row->set_name(name);
+	if (armed) {
+		track->rec_enable_control()->set_value(1, PBD::Controllable::NoGroup);
+		wait_for(track->rec_enable_control(), true);
+	}
+	if (row->name() == name)
+		return true;
+	fprintf(stderr, "engine: route name failed %s\n", name.c_str());
+	return false;
+}
+
+static bool
+bring_back(ARDOUR::Session* session, int key, const std::string& name)
+{
+	std::map<int, GoneTrack>::iterator found = gGone.find(key);
+	if (found == gGone.end() || !found->second.state)
+		return false;
+	GoneTrack& gone = found->second;
+	std::shared_ptr<ARDOUR::Route> route;
+	std::shared_ptr<ARDOUR::VCA> vca;
+	if (gone.vca) {
+		ARDOUR::VCAList made = session->vca_manager().create_vca(1, name);
+		if (made.empty())
+			return false;
+		vca = made.front();
+		vca->gain_control()->set_value(gone.gain, PBD::Controllable::NoGroup);
+		vca->mute_control()->set_value(gone.mute, PBD::Controllable::NoGroup);
+		gKeys[vca->id().to_s()] = key;
+	} else {
+		XMLNode state(*gone.state);
+		state.set_property("version", PBD::Stateful::current_state_version);
+		state.set_property("name", name);
+		point_sends(session, state);
+		// Its own name again, not the next free one.
+		state.set_property("definitely-add-number", false);
+		ARDOUR::RouteList made = session->new_route_from_template(1,
+			ARDOUR::PresentationInfo::max_order, state, std::string(),
+			ARDOUR::SharePlaylist);
+		if (made.empty())
+			return false;
+		route = made.front();
+		gKeys[route->id().to_s()] = key;
+		std::shared_ptr<ARDOUR::Track> track
+			= std::dynamic_pointer_cast<ARDOUR::Track>(route);
+		if (track && gone.armed)
+			wait_for(track->rec_enable_control(), true);
+		// The engine does not give "Drums" out while there is a "Drums 1".
+		put_name(route, name);
+		// The state has the solo button, but the engine leaves it off.
+		if (gone.solo) {
+			route->solo_control()->set_value(1, PBD::Controllable::NoGroup);
+			wait_for(route->solo_control(), true);
+		}
+		// Its playlists follow it, also those it was not using.
+		std::vector<std::shared_ptr<ARDOUR::Playlist> > lists;
+		session->playlists()->get(lists);
+		PBD::ID was(gone.id);
+		for (auto const& list : lists) {
+			if (list->get_orig_track_id() == was)
+				list->set_orig_track_id(route->id());
+			if (list->shared_with(was))
+				list->unshare_with(was);
+			if (list->shared_with(route->id()))
+				list->unshare_with(route->id());
+		}
+	}
+	gGone.erase(found);
+	fprintf(stderr, "engine: route %s back\n", name.c_str());
+	return true;
+}
+
+void
+engine_put_back_tracks(const Song& song)
+{
+	ARDOUR::Session* session = engine_ok() ? borrow_session() : NULL;
+	if (session == NULL)
+		return;
+	ensure_pool();
+	Temporal::TempoMap::fetch();
+	std::set<int> wanted;
+	for (size_t i = 0; i < song.tracks.size(); i++)
+		wanted.insert(song.tracks[i].key);
+	try {
+		std::map<int, std::shared_ptr<ARDOUR::Stripable> > live;
+		std::vector<std::shared_ptr<ARDOUR::Route> > spare;
+		std::shared_ptr<ARDOUR::RouteList const> routes
+			= session->get_routes();
+		for (auto const& route : *routes) {
+			if (route->is_master() || route->is_auditioner()
+				|| route->is_monitor() || !arrange_route(route, NULL, NULL))
+				continue;
+			int key = stripable_key(route->id().to_s());
+			if (wanted.count(key) != 0)
+				live[key] = route;
+			else
+				spare.push_back(route);
+		}
+		routes.reset();
+		gInserts.clear();
+		while (!spare.empty()) {
+			std::shared_ptr<ARDOUR::Route> route = spare.back();
+			spare.pop_back();
+			remove_stripable(session, std::move(route),
+				std::shared_ptr<ARDOUR::VCA>());
+		}
+		ARDOUR::VCAList vcas = session->vca_manager().vcas();
+		for (auto const& vca : vcas) {
+			int key = stripable_key(vca->id().to_s());
+			if (wanted.count(key) != 0) {
+				live[key] = vca;
+				continue;
+			}
+			remove_stripable(session, std::shared_ptr<ARDOUR::Route>(), vca);
+		}
+		for (size_t i = 0; i < song.tracks.size(); i++) {
+			const Track& track = song.tracks[i];
+			std::string name = track.name.String();
+			if (live.count(track.key) == 0)
+				bring_back(session, track.key, name);
+			else
+				put_name(live[track.key], name);
+			if (track.playlist.Length() == 0)
+				continue;
+			std::shared_ptr<ARDOUR::Playlist> list
+				= session->playlists()->by_id(
+					PBD::ID(std::string(track.playlist.String())));
+			if (list && list->name() != track.playlistName.String())
+				list->set_name(track.playlistName.String());
+		}
+		restore_links(session);
+		sync_track_order(session, song);
+		collect_arrangement(session, gRate);
+	} catch (const std::exception& error) {
+		fprintf(stderr, "engine: tracks back failed %s\n", error.what());
+	} catch (...) {
+		fprintf(stderr, "engine: tracks back failed\n");
+	}
+}
+
 bool
 engine_remove_route(const char* name)
 {
-	if (name == NULL || name[0] == '\0' || !engine_ok()) {
+	ARDOUR::Session* session = engine_ok() ? borrow_session() : NULL;
+	if (name == NULL || name[0] == '\0' || session == NULL) {
 		fprintf(stderr, "engine: route remove refused\n");
 		return false;
 	}
 	ensure_pool();
-	ARDOUR::Session* session = NULL;
-	{
-		std::lock_guard<std::mutex> lock(gMu);
-		if (gPhase.load() != kReady || gSession == NULL) {
-			fprintf(stderr, "engine: route remove refused\n");
-			return false;
-		}
-		session = gSession;
-	}
+	Temporal::TempoMap::fetch();
 	try {
 		std::shared_ptr<ARDOUR::Route> route = route_named(session, name);
-		if (!route) {
-			std::shared_ptr<ARDOUR::VCA> vca
-				= session->vca_manager().vca_by_name(name);
-			if (!vca) {
-				fprintf(stderr, "engine: route remove refused %s\n", name);
-				return false;
-			}
-			std::string kept = vca->name();
-			session->vca_manager().remove_vca(vca);
-			collect_arrangement(session, gRate);
-			fprintf(stderr, "engine: route %s remove\n", kept.c_str());
-			return true;
+		std::shared_ptr<ARDOUR::VCA> vca;
+		if (!route)
+			vca = session->vca_manager().vca_by_name(name);
+		if (!route && !vca) {
+			fprintf(stderr, "engine: route remove refused %s\n", name);
+			return false;
 		}
-		session->remove_route(route);
+		remove_stripable(session, std::move(route), vca);
 		collect_arrangement(session, gRate);
 		fprintf(stderr, "engine: route %s remove\n", name);
 		return true;
@@ -4400,6 +4748,37 @@ engine_remove_route(const char* name)
 		return false;
 	}
 }
+
+bool
+engine_rename_route(const char* name, const char* now)
+{
+	ARDOUR::Session* session = engine_ok() ? borrow_session() : NULL;
+	if (session == NULL || name == NULL || now == NULL || now[0] == '\0')
+		return false;
+	ensure_pool();
+	Temporal::TempoMap::fetch();
+	std::shared_ptr<ARDOUR::Stripable> row = route_named(session, name);
+	if (!row)
+		row = session->vca_manager().vca_by_name(name);
+	if (!row || route_named(session, now)
+		|| session->vca_manager().vca_by_name(now)
+		|| !session->io_name_is_legal(now))
+		return false;
+	try {
+		if (!put_name(row, now)) {
+			put_name(row, name);
+			return false;
+		}
+		drop_bound_inserts(name);
+	} catch (...) {
+		return false;
+	}
+	session->set_dirty();
+	collect_arrangement(session, gRate);
+	fprintf(stderr, "engine: route %s is now %s\n", name, now);
+	return true;
+}
+
 static ARDOUR::Session*
 ready_session()
 {
@@ -5010,11 +5389,10 @@ engine_ensure_midi_track(const char* name)
 			channels = 2;
 		order = route->presentation_info().order();
 		kept = route->name();
-		drop_bound_inserts(kept.c_str());
-		session->remove_route(route);
-		removed = true;
-		route.reset();
 		asTrack.reset();
+		remove_stripable(session, std::move(route),
+			std::shared_ptr<ARDOUR::VCA>());
+		removed = true;
 		Temporal::TempoMap::fetch();
 		std::shared_ptr<ARDOUR::RouteGroup> group;
 		std::shared_ptr<ARDOUR::PluginInfo> plug;
@@ -6736,6 +7114,7 @@ engine_duplicate_route(const char* name)
 		if (!route || route->is_singleton())
 			return false;
 		std::unique_ptr<XMLNode> state(&route->get_state());
+		state->set_property("version", PBD::Stateful::current_state_version);
 		ARDOUR::RouteList made = session->new_route_from_template(1,
 			route_order(session, 2, name), *state, std::string(),
 			ARDOUR::CopyPlaylist);

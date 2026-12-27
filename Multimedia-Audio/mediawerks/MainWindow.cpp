@@ -20,6 +20,7 @@
 #include <Screen.h>
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <set>
 #include <Invoker.h>
 #include <PopUpMenu.h>
@@ -386,6 +387,7 @@ MainWindow::MainWindow()
 	fOptionsDialog(NULL),
 	fMidiDialog(NULL),
 	fMidiTrack(-1),
+	fMidiKey(0),
 	fConnectionDialog(NULL),
 	fClipboardTrack(0),
 	fPlaylistMenu(NULL),
@@ -596,6 +598,7 @@ struct AskFirst {
 
 static const AskFirst kAskFirst[] = {
 	{ "rename-region", "Rename Region", "New name:", NULL, 0, 0 },
+	{ "rename-track", "Rename Track", "New name:", NULL, 0, 0 },
 	{ "rename-playlist", "Rename Playlist", "New name:", NULL, 0, 0 },
 	{ "pitch-shift-region", "Pitch Shift",
 		"Semitones, up or down (-24 to 24):", "1", -24, 24 },
@@ -900,8 +903,10 @@ same_tracks(const Song& a, const Song& b)
 	if (a.tracks.size() != b.tracks.size())
 		return false;
 	for (size_t i = 0; i < a.tracks.size(); i++) {
-		if (a.tracks[i].name != b.tracks[i].name
-			|| a.tracks[i].midi != b.tracks[i].midi)
+		if (a.tracks[i].key != b.tracks[i].key
+			|| a.tracks[i].name != b.tracks[i].name
+			|| a.tracks[i].midi != b.tracks[i].midi
+			|| a.tracks[i].playlistName != b.tracks[i].playlistName)
 			return false;
 	}
 	return true;
@@ -915,75 +920,47 @@ MainWindow::TakeClips(const Song& before)
 	std::shared_ptr<const EngineTimeline> timeline = fSong.timeline;
 	ReloadKept();
 	fSong.timeline = timeline;
-	if (!same_tracks(before, fSong)) {
-		// A track became a MIDI track. The steps before do not fit it.
-		fUndo.clear();
-		fRedo.clear();
-		NoteDirty();
-		return;
-	}
-	if (before.timeline != fSong.timeline || !same_clips(before, fSong)
+	if (!same_tracks(before, fSong) || before.timeline != fSong.timeline || !same_clips(before, fSong)
 		|| !same_autos(before, fSong)
 		|| !engine_held_same(before.held, fSong.held))
 		ApplyEdit(before);
 }
 
-// Puts the tracks that are new since before into the undo steps too.
-// Without that, going back would lose their clips.
+// Undo and redo leave the mixer as it is, so show what the engine has.
 void
-MainWindow::KeepHistory(const Song& before)
+MainWindow::TakeMixer()
 {
-	for (int i = 0; i < (int)fSong.tracks.size(); i++) {
-		const Track& track = fSong.tracks[(size_t)i];
-		if (track_named(before, track.name.String()) >= 0)
+	for (int i = 0; i < engine_track_count(); i++) {
+		EngineTrack info;
+		EngineStrip strip;
+		if (!engine_track(i, &info) || !engine_strip(i, &strip))
 			continue;
-		for (size_t n = 0; n < fUndo.size() + fRedo.size(); n++) {
-			Song& song = n < fUndo.size() ? fUndo[n] : fRedo[n - fUndo.size()];
-			int at = std::min(i, (int)song.tracks.size());
-			song.tracks.insert(song.tracks.begin() + at, track);
-			for (size_t k = 0; k < song.clips.size(); k++)
-				song.clips[k].track += song.clips[k].track >= at ? 1 : 0;
-			for (size_t k = 0; k < song.notes.size(); k++)
-				song.notes[k].track += song.notes[k].track >= at ? 1 : 0;
-			for (size_t k = 0; k < song.autos.size(); k++)
-				song.autos[k].track += song.autos[k].track >= at ? 1 : 0;
-			if (song.selectedTrack >= at)
-				song.selectedTrack++;
-			for (size_t k = 0; k < fSong.clips.size(); k++) {
-				if (fSong.clips[k].track != i)
-					continue;
-				song.clips.push_back(fSong.clips[k]);
-				song.clips.back().track = at;
-				song.clips.back().selected = false;
-			}
-			for (size_t k = 0; k < fSong.notes.size(); k++) {
-				if (fSong.notes[k].track != i)
-					continue;
-				song.notes.push_back(fSong.notes[k]);
-				song.notes.back().track = at;
-			}
-			for (size_t k = 0; k < fSong.autos.size(); k++) {
-				if (fSong.autos[k].track != i)
-					continue;
-				song.autos.push_back(fSong.autos[k]);
-				song.autos.back().track = at;
-			}
+		for (size_t k = 0; k < fSong.tracks.size(); k++) {
+			Track& track = fSong.tracks[k];
+			if (track.key != info.key)
+				continue;
+			track.fader = strip.fader;
+			track.pan = strip.pan;
+			track.mute = strip.mute != 0;
+			track.solo = strip.solo != 0;
+			track.rec = strip.rec != 0;
+			track.input = strip.input != 0;
+			for (int slot = 0; slot < 2; slot++)
+				track.send[slot] = info.send[slot];
+			char wired[32];
+			wired[0] = '\0';
+			engine_output_label(track.name.String(), wired,
+				(int)sizeof(wired));
+			track.output = wired[0] != '\0' ? wired : "Master";
 		}
 	}
-}
-
-// After the engine made new tracks.
-void
-MainWindow::TakeNewTracks()
-{
-	if (fSong.tracks.empty()) {
-		LoadArrangement();
-		return;
+	EngineStrip master;
+	if (fSong.hasMaster && engine_master(&master)) {
+		fSong.master.fader = master.fader;
+		fSong.master.pan = master.pan;
+		fSong.master.mute = master.mute != 0;
+		fSong.master.solo = master.solo != 0;
 	}
-	Song before = fSong;
-	LoadArrangement(true);
-	KeepHistory(before);
-	NoteDirty();
 }
 
 // The timeline of the song now, for the song and every step that shares it.
@@ -1111,7 +1088,11 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		if (value != NULL || strcmp(action, ask.action) != 0)
 			continue;
 		const char* initial = ask.initial;
-		if (strcmp(action, "rename-playlist") == 0) {
+		if (strcmp(action, "rename-track") == 0) {
+			initial = selected_track_name(fSong);
+			if (initial == NULL)
+				return;
+		} else if (strcmp(action, "rename-playlist") == 0) {
 			if (selected_track_name(fSong) == NULL)
 				return;
 			initial = fSong.tracks[(size_t)fSong.selectedTrack]
@@ -1280,9 +1261,10 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 	if (strcmp(action, "new-midi-track") == 0) {
 		if (fPlaying)
 			Stop();
+		Song before = Before();
 		if (!engine_add_midi_track("MIDI", 1, 3, NULL))
 			return;
-		TakeNewTracks();
+		TakeClips(before);
 		for (int i = 0; i < (int)fSong.tracks.size(); i++) {
 			if (fSong.tracks[(size_t)i].midi)
 				fSong.selectedTrack = i;
@@ -1559,38 +1541,17 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		std::vector<int> which = fSong.SelectedTracks();
 		if (which.empty())
 			return;
-		// Undo does not bring a track back, so several at once need a yes.
-		int32 sure = -1;
-		if (message == NULL || message->FindInt32("which", &sure) != B_OK)
-			sure = -1;
-		if (which.size() > 1 && sure < 0) {
-			BString text;
-			text.SetToFormat("Remove %d tracks and the clips on them? "
-				"This cannot be undone. The audio files stay in the session.",
-				(int)which.size());
-			BMessage yes(kMsgMenuAction);
-			yes.AddString("action", action);
-			BAlert* alert = new BAlert("Remove Tracks", text.String(), "Cancel",
-				"Remove", NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
-			alert->SetShortcut(0, B_ESCAPE);
-			alert->Go(new BInvoker(new BMessage(yes), this));
-			return;
-		}
-		if (sure == 0)
-			return;
 		if (fPlaying)
 			Stop();
 		std::vector<BString> names;
 		for (size_t i = 0; i < which.size(); i++)
 			names.push_back(fSong.tracks[(size_t)which[i]].name);
+		Song before = Before();
 		bool removed = false;
 		for (size_t i = 0; i < names.size(); i++)
 			removed = engine_remove_route(names[i].String()) || removed;
-		if (!removed)
-			return;
-		LoadArrangement(true);
-		fUndo.clear();
-		fRedo.clear();
+		if (removed)
+			TakeClips(before);
 		InvalidateSong();
 		return;
 	}
@@ -1694,14 +1655,12 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 		std::vector<BString> names;
 		for (size_t i = 0; i < which.size(); i++)
 			names.push_back(fSong.tracks[(size_t)which[i]].name);
-		Song before = fSong;
+		Song before = Before();
 		bool made = false;
 		for (size_t i = 0; i < names.size(); i++)
 			made = engine_duplicate_route(names[i].String()) || made;
 		if (made) {
-			ReloadKept();
-			KeepHistory(before);
-			NoteDirty();
+			TakeClips(before);
 			RevealTrack(fSong.selectedTrack);
 		}
 		return;
@@ -1731,9 +1690,25 @@ MainWindow::HandleMenuAction(const char* action, BMessage* message)
 			TakePlaylists(before);
 		return;
 	}
+	if (strcmp(action, "rename-track") == 0) {
+		const char* name = selected_track_name(fSong);
+		if (name == NULL || value == NULL || strcmp(name, value) == 0)
+			return;
+		Song before = Before();
+		if (engine_rename_route(name, value)) {
+			// The reload finds the selected track by name.
+			fSong.tracks[(size_t)fSong.selectedTrack].name = value;
+			TakeClips(before);
+		} else {
+			(new BAlert("Rename Track", "That name is taken, or has a letter "
+				"a track name cannot have, such as : or /.", "OK"))->Go(NULL);
+		}
+		return;
+	}
 	if (strcmp(action, "rename-playlist") == 0) {
+		Song before = Before();
 		if (engine_rename_playlist(selected_track_name(fSong), value))
-			ReloadKept();
+			TakeClips(before);
 		else {
 			(new BAlert("Rename Playlist",
 				"Another playlist already has that name.", "OK"))->Go(NULL);
@@ -2828,6 +2803,7 @@ MainWindow::BuildMenus()
 	BMenu* track = new BMenu("Track");
 	add_action(track, "Add Track or Bus...", "AddTrackBus",
 		kMsgAddTrackBus);
+	add_action(track, "Rename Track...", "rename-track", kMsgMenuAction);
 	add_action(track, "Duplicate Selected Tracks", "duplicate-routes",
 		kMsgMenuAction);
 	fPlaylistMenu = new BMenu("Playlist");
@@ -3450,6 +3426,7 @@ MainWindow::MessageReceived(BMessage* message)
 			fMidiDialog = show_midi_editor(BMessenger(this), Frame(), fSong,
 				(int)track, width, view, fSong.playhead);
 			fMidiTrack = fMidiDialog != NULL ? (int)track : -1;
+			fMidiKey = fSong.tracks[(size_t)track].key;
 			InvalidateSong();
 			break;
 		}
@@ -4411,6 +4388,15 @@ MainWindow::InvalidateSong()
 		return;
 	}
 
+	// The piano roll knows its track by place. Close it when another track
+	// is there now, or notes would go to that one.
+	if (fMidiDialog != NULL && fMidiTrack >= 0
+		&& (fMidiTrack >= (int)fSong.tracks.size()
+			|| fSong.tracks[(size_t)fMidiTrack].key != fMidiKey)) {
+		fMidiTrack = -1;
+		fMidiDialog->PostMessage(B_QUIT_REQUESTED);
+	}
+
 	fSong.TidySelection();
 	if (IsHidden())
 		return;
@@ -5048,6 +5034,7 @@ MainWindow::ApplyHistory(const Song& state)
 	fSong = state;
 	if (timeline)
 		engine_put_back_timeline(fSong.timeline);
+	engine_put_back_tracks(fSong);
 	engine_put_back(held, false);
 	if (fSong.sessionName.Length() > 0)
 		fSessionName = fSong.sessionName;
@@ -5060,6 +5047,7 @@ MainWindow::ApplyHistory(const Song& state)
 		ReloadRegionBeats();
 	SyncEngine();
 	engine_put_back(held, true);
+	TakeMixer();
 	ApplyLoop();
 	reload_marks(fSong);
 	SyncDirty();
@@ -5346,6 +5334,9 @@ MainWindow::LoadArrangement(bool keep)
 		fUndo.clear();
 		fRedo.clear();
 	}
+	std::map<int, std::vector<AutoLane> > heldLanes;
+	for (size_t i = 0; keep && i < fSong.tracks.size(); i++)
+		heldLanes[fSong.tracks[i].key] = fSong.tracks[i].lanes;
 	fSong.tracks.clear();
 	fSong.clips.clear();
 	fSong.sections.clear();
@@ -5394,6 +5385,9 @@ MainWindow::LoadArrangement(bool keep)
 			continue;
 		Track track;
 		track.name = info.name[0] != '\0' ? info.name : "Audio";
+		track.key = info.key;
+		if (heldLanes.count(track.key) > 0)
+			track.lanes = heldLanes[track.key];
 		track.color = colors[i % 5];
 		track.fader = kFaderUnity;
 		track.pan = 0;
@@ -5490,7 +5484,8 @@ MainWindow::LoadArrangement(bool keep)
 	if (bars < 1)
 		bars = 1;
 	fSong.lengthBars = bars;
-	fSong.cutBeat = fSong.Snap(8);
+	if (!keep)
+		fSong.cutBeat = fSong.Snap(8);
 	fSong.master = Track();
 	fSong.master.name = "Master";
 	fSong.master.bus = true;
@@ -6456,6 +6451,7 @@ MainWindow::InsertTracks(int position, int count, const char* name, int type,
 	if (fSong.selectedTrack >= 0
 		&& fSong.selectedTrack < (int)fSong.tracks.size())
 		relative = fSong.tracks[(size_t)fSong.selectedTrack].name.String();
+	Song before = Before();
 	bool added = false;
 	if (type == 1)
 		added = engine_add_midi_track(name, count, position, relative, instrument);
@@ -6470,7 +6466,10 @@ MainWindow::InsertTracks(int position, int count, const char* name, int type,
 			position, relative);
 	if (!added)
 		return;
-	TakeNewTracks();
+	TakeClips(before);
+	if (before.tracks.empty() && !fSong.tracks.empty()
+		&& fSong.tracks[0].channels == 2)
+		fSong.trackHeight = 72.f;
 	int picked = track_named(fSong, name);
 	const char* stem = name;
 	char stemBuf[96];

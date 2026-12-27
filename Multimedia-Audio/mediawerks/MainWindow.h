@@ -110,8 +110,7 @@ private:
 			void				SyncEngine();
 			Song				Before();
 			void				TakeClips(const Song& before);
-			void				KeepHistory(const Song& before);
-			void				TakeNewTracks();
+			void				TakeMixer();
 			void				HoldTimeline();
 			void				TakePlaylists(const Song& before);
 			void				FillPlaylistMenu(BMenu* menu);
@@ -239,6 +238,7 @@ private:
 			BWindow*			fOptionsDialog;
 			BWindow*			fMidiDialog;
 			int					fMidiTrack;
+			int					fMidiKey;
 			BWindow*			fConnectionDialog;
 			std::vector<Clip>	fClipboard;
 			// The track of the clip clicked last when they were copied.

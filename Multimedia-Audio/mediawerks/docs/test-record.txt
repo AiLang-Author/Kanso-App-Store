@@ -32,10 +32,13 @@ Undo         40 edits, each undone and redone twice with the whole state
              a marker and a second playlist, clip name, Lock, Opaque, layers,
              groups, sync point, fade length. Adding a track keeps the steps
              before it.
-No undo yet  Adding, removing and renaming a track; renaming a playlist.
-Known crash  Once in about 14 runs of one list of actions, while removing a
-             track (F-023). Not in about 200 rounds of only duplicating and
-             removing tracks.
+Track undo   Add, duplicate, remove and rename a track, rename a playlist.
+             Each undone and redone twice with the same engine state. A
+             removed track comes back with its clips, place, name, fader,
+             mute, solo, record arm, plug-ins and sends. Eleven steps
+             undone and redone in one go. Saved and opened again after.
+Crash F-023  Removing a track could crash. A build made to provoke it
+             crashed in round 1 before the fix, and ran 25 rounds after.
 
 Not tested   A real sound card, real MIDI hardware, NAMp-rations (does not
              load), more than 9 tracks, clips longer than 5 minutes.

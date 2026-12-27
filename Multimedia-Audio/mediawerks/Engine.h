@@ -50,6 +50,8 @@ bool engine_pipeline(float* cpu, int* latency_us, int* xruns);
 // when the session is ready. Master is not an arrange lane.
 
 struct EngineTrack {
+	// Stays the same when undo makes the track anew.
+	int		key;
 	char	name[256];
 	int		channels;
 	int		midi;
@@ -400,6 +402,11 @@ bool engine_add_audio_route(const char* name, int channels, int count,
 	int bus, int position, const char* relative);
 // Removes that track, bus, or VCA. Master is refused.
 bool engine_remove_route(const char* name);
+// Not when the name is taken or the engine cannot use it.
+bool engine_rename_route(const char* name, const char* now);
+// Removes, brings back and renames tracks and playlists until they are those
+// of the song. A removed track comes back with its plug-ins, sends and lines.
+void engine_put_back_tracks(const Song& song);
 // Puts a copy, with its clips and effects, after that track or bus.
 bool engine_duplicate_route(const char* name);
 

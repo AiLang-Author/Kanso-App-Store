@@ -38,9 +38,9 @@ Have: `engine_mark_count()`, `engine_mark()`, `engine_add_mark(beat)`, `engine_g
 
 ## Lane C — More than one selected clip and track (done 2026-12-26)
 
-For the lanes that build on it: `Song::selectedClip` and `selectedTrack` are what was clicked last. Ask `ClipSelected()`, `TrackSelected()`, `SelectedClips()` and `SelectedTracks()` for the whole selection, and set it with `PickClip()`, `PickClips()`, `ToggleClip()` and the same for tracks. In `MainWindow`, `EditClips()` changes every selected clip as one undo step, and `EngineClips()` runs an engine call on each, also as one undo step when clips changed. For another engine call that changes clips, notes or automation, start with `Song before = Before()` and end with `TakeClips(before)`. That also covers what only the engine knows (`EngineHeld` in `Engine.h`: names, lock, opaque, layers, sync point, fades, notes). After making tracks, call `TakeNewTracks()`.
+For the lanes that build on it: `Song::selectedClip` and `selectedTrack` are what was clicked last. Ask `ClipSelected()`, `TrackSelected()`, `SelectedClips()` and `SelectedTracks()` for the whole selection, and set it with `PickClip()`, `PickClips()`, `ToggleClip()` and the same for tracks. In `MainWindow`, `EditClips()` changes every selected clip as one undo step, and `EngineClips()` runs an engine call on each, also as one undo step when clips changed. For another engine call that changes clips, notes or automation, start with `Song before = Before()` and end with `TakeClips(before)`. That also covers what only the engine knows (`EngineHeld` in `Engine.h`: names, lock, opaque, layers, sync point, fades, notes). The same pair covers calls that add, remove or rename tracks. Each track has a `key` that stays the same when undo makes the track anew, so compare tracks by `key`, not by name or place.
 
-Not undoable yet (F-022 in the Kanso OS fix list): adding, removing and renaming a track, and renaming a playlist.
+Not undo steps, on purpose: fader, pan, mute, solo, record, input, output and sends. Undo leaves them as they are.
 
 ## Lane D — Playlists you can come back to (done 2026-12-26)
 
