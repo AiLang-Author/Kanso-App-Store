@@ -284,8 +284,11 @@ int32 QHaikuIntegration::haikuApplicationThread(void *data)
 
 bool QHaikuIntegration::platformAppQuit()
 {
-	if (QGuiApplicationPrivate::instance()->threadData.loadRelaxed()->eventLoops.isEmpty())
-		return true;
+	// Kanso: always ask the program. An empty eventLoops only means that it
+	// does not use QEventLoop: LibreOffice runs its own loop and calls
+	// processEvents(). Answering true here without asking ended the
+	// BApplication's loop while the program went on, and every later quit
+	// or scripting message was lost.
 	return QWindowSystemInterface::handleApplicationTermination<QWindowSystemInterface::SynchronousDelivery>();
 }
 

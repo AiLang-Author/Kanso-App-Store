@@ -18,7 +18,7 @@ KPAC=/path/to/kpac ./build.sh qt6-base     # one of them
 
 | Package | Version | What it is |
 |---|---|---|
-| `qt6-base` | 6.10.3 | Qt 6 base libraries |
+| `qt6-base` | 6.10.3.1 | Qt 6 base libraries |
 | `qt6-svg` | 6.10.3 | Qt 6 SVG libraries |
 | `qt6-imageformats` | 6.10.3 | Qt 6 image format plug-ins |
 | `bglstub` | 1.0.0 | BGLView preload stub |
@@ -44,3 +44,5 @@ KMyMoney or any other Qt app: it should open its window and draw text and icons.
 ## Notes
 
 `qt6/` is Kanso's own part: the platform plug-in `libqhaiku.so`, the style, the icon loader and `build-qtbase.sh`, which builds stock Qt 6.10.3. The other libraries here are what Qt needs.
+
+`qt6-base` 6.10.3.1 is the published 6.10.3 with a rebuilt `libqhaiku.so`; `qt6/repack-plugin.sh` makes it. The old plug-in answered a quit request itself when a program ran its own event loop, as LibreOffice does, and the program then never got another one.
