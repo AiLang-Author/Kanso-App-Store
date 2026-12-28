@@ -1,0 +1,46 @@
+visibility = [ "//ui/ozone/*" ]
+
+source_set("kanso") {
+  sources = [
+    "client_native_pixmap_factory_kanso.cc",
+    "client_native_pixmap_factory_kanso.h",
+    "kanso_canvas.cc",
+    "kanso_canvas.h",
+    "kanso_event_source.cc",
+    "kanso_event_source.h",
+    "kanso_keys.cc",
+    "kanso_keys.h",
+    "kanso_library.cc",
+    "kanso_library.h",
+    "kanso_ozone.h",
+    "kanso_screen.cc",
+    "kanso_screen.h",
+    "kanso_window.cc",
+    "kanso_window.h",
+    "ozone_platform_kanso.cc",
+    "ozone_platform_kanso.h",
+  ]
+
+  defines = [ "OZONE_IMPLEMENTATION" ]
+
+  public_deps = [ "//ui/ozone:platform_headers" ]
+
+  deps = [
+    "//base",
+    "//skia",
+    "//ui/base",
+    "//ui/base/cursor",
+    "//ui/base/ime",
+    "//ui/display",
+    "//ui/events",
+    "//ui/events:dom_keycode_converter",
+    "//ui/events/ozone/layout",
+    "//ui/events/platform",
+    "//ui/gfx",
+    "//ui/gfx/geometry",
+    "//ui/ozone:ozone_base",
+    "//ui/ozone/common",
+    "//ui/ozone/platform/headless",
+    "//ui/platform_window",
+  ]
+}

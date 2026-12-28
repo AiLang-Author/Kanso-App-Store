@@ -8,7 +8,8 @@ display module.
 - Licence: Chromium is BSD 3-Clause (`LICENSE` in the Chromium source).
   The patches and `kanso-ozone/` are MIT, like the rest of this repository.
 - Store category: none until it is finished
-- Status: links and starts headless. No window yet.
+- Status: runs in a native window, started by hand with the flags under Test.
+  Not packaged.
 
 ## What is here
 
@@ -17,6 +18,8 @@ display module.
 | `REVISION` | The Chromium commit the patch applies to |
 | `kanso-args.gn` | The `gn` arguments of the Kanso build (`out/Kanso/args.gn`) |
 | `patches/kanso-chrome.patch` | Every Kanso change to the Chromium tree; its header says what each part does |
+| `ozone-platform/` | The Chromium half of the Kanso Ozone platform. Goes in `src/ui/ozone/platform/kanso/` |
+| `sdk-view.py` | Runs a command with the unpacked kanso-sdk laid over `/usr` |
 | `kanso-ozone/` | `libkanso_ozone.so`, the native half of a Kanso Ozone platform, with its tests and `PLAN.md` |
 
 These came from the Kanso-Ports repository (`www-client/chromium` and
@@ -38,10 +41,29 @@ about 20 hours on that machine.
 4. `gn gen out/Kanso`, with `kanso-args.gn` as `out/Kanso/args.gn`, then
    `autoninja -C out/Kanso chrome`.
 
-The build output of that run, objects included, is meant to be attached
-to a release of this repository, so a build can continue from it instead
-of starting again. Unpack it at the same path, `/var/tmp/chromium/src/out/Kanso`:
-ninja's records hold absolute paths.
+### Continue from the saved build
+
+Do not start again. The tree of that run, objects included, is the archive
+`chromium-04f0d865-20261226` (13 GB packed, 37 GB unpacked). On 2026-12-28 the
+window platform was added to it with 34 build steps, in under a minute.
+
+1. Unpack it at `/`, so it lands in `/var/tmp/chromium`. Ninja's records hold
+   absolute paths.
+2. Kanso's `tar` does not restore folder dates, and ninja checks some of them:
+   `find src -type d -newermt <unpack day> -exec touch -d "2026-12-24 12:00" {} +`
+3. `kpac extract --dest /var/tmp/chromium/sdkroot kanso-sdk-<version>.kpac`,
+   then date every file in it before 2026-12-24. Newer headers rebuild
+   everything.
+4. In `sdkroot/usr/lib/gcc/x86_64-buildroot-linux-gnu`, link `12.3.0` to
+   `13.2.0`, and keep `12.3.0` in this tree's `args.gn`. It is only the name
+   the saved build used, the files are GCC 13.2. Changing the name relinks the
+   code generators and causes about 12,600 compiles.
+5. Copy `ozone-platform/*` and `kanso-ozone/kanso_ozone.h` to
+   `src/ui/ozone/platform/kanso/`, and add the last block of `kanso-args.gn`
+   to `args.gn`.
+6. As root, through `sdk-view.py /var/tmp/chromium/sdkroot`: `gn gen out/Kanso`,
+   then `ninja.kanso -C out/Kanso -n chrome`. Read the step count before
+   building without `-n`.
 
 The Ozone module builds on its own:
 `cmake -S kanso-ozone -B build -DKANSO_OS_DIR=<Kanso OS checkout>`.
@@ -53,17 +75,29 @@ and the Kanso gcc directory for `crtbeginS.o` and libgcc.
 
 ## Test
 
-`chrome --headless` starts on Kanso after the shortcut-listener fix
-(194eda713). No page load, window or input test has been recorded.
+2026-12-28, R4.1 in QEMU, as the signed-in user, with `libkanso_ozone.so` on
+the library path:
+
+`chrome --in-process-gpu --disable-gpu --no-sandbox`
+
+A window opened, example.com and Wikipedia loaded, and the address bar took a
+mouse click, typed text and Enter. Cursor changes and window moves worked.
+Not tested: menus, dialogs, scrolling, resize, maximize, full screen, several
+windows, closing, sound, video, a real PC.
+
+`--in-process-gpu` is required. The window belongs to the browser process, and
+a separate GPU process cannot draw in it.
 
 ## What does not work
 
-- **Built against GCC 12.** `kanso-args.gn` points `kanso_gcc_lib_dir` at
-  `/usr/lib/gcc/x86_64-buildroot-linux-gnu/12.3.0`. Kanso is on GCC 13.2
-  now, so the store's signing check refuses this build. Change the
-  directory to `13.2.0` and relink before packing.
-- **Headless only.** The Ozone platform subclass that calls
-  `libkanso_ozone.so` is not written yet (`kanso-ozone/PLAN.md`, lane 4).
+- **Compiled by Chromium's clang.** `kpac-sign.sh` refuses any ELF that the
+  Kanso GCC did not build, so this cannot be signed yet.
+- **Runs with `--no-sandbox`.** The sandbox has not been tried on Kanso.
+- **No GPU drawing.** Frames are drawn in software.
+- **No system clipboard.** Copy and paste stay inside Chromium.
+- **No input method text.** Composed text is dropped.
+- **No sound.** `headless.gn` turns ALSA off.
+- Some scripts have no font and show as boxes.
 - **No NSS, no D-Bus.** The link uses stubs; real NSS comes after chrome
   links.
 - No package, no launcher, no menu entry.

@@ -1,0 +1,7 @@
+# Named by ozone_extra_path in kanso-args.gn. Adds this folder to ui/ozone.
+ozone_external_platforms = [ "kanso" ]
+ozone_external_platform_deps = [ "//ui/ozone/platform/kanso" ]
+ozone_external_platform_test_deps = []
+ozone_external_platform_integration_test_deps = []
+ozone_external_platform_ui_test_support_deps = []
+ozone_external_interactive_ui_tests_deps = []

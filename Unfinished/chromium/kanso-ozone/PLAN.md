@@ -64,9 +64,9 @@ MINIMIZED. Close marks the window dead.
 omitted even when the opening tag has attributes, and a `<` inside the
 script does not end it. Links keep their href and label. The browser
 paints those links and follows a click. Widevine stays on the Firefox
-build. The Chromium subclass is still blocked.
+build.
 
-Needs a Chromium tree for the subclass. The platform is a thin forwarder:
+The Chromium subclass is `../ozone-platform/`. It is a thin forwarder:
 
 - `OzonePlatform::InitializeUI` calls the lane 1 sequence
 - `PlatformEventSource` waits on the event fd and calls lane 3
@@ -74,7 +74,6 @@ Needs a Chromium tree for the subclass. The platform is a thin forwarder:
 - `PlatformScreen` reads `struct kanso_ozone_screen`
 - `PlatformWindow` forwards bounds, state, cursor, capture, and title
 
-No file in this lane includes a Chromium header until that tree exists.
 The surface is the software canvas. This module has no GL surface.
 
 ## Lane 5: build Chromium on the SSE2 floor (blocked)

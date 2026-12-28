@@ -22,7 +22,7 @@ use_system_minigbm = false
 
 # Bundled clang needs Kanso's gcc startup files. This is the Buildroot gcc
 # directory on the Kanso root, not the Debian sysroot.
-kanso_gcc_lib_dir = "/usr/lib/gcc/x86_64-buildroot-linux-gnu/12.3.0"
+kanso_gcc_lib_dir = "/usr/lib/gcc/x86_64-buildroot-linux-gnu/13.2.0"
 
 # Unversioned names for Kanso libraries that exist only as libfoo.so.N.
 kanso_link_dir = "/var/tmp/chromium/kanso-link"
@@ -33,3 +33,8 @@ treat_warnings_as_errors = false
 chrome_pgo_phase = 0
 use_remoteexec = false
 use_siso = false
+
+# Native windows. ui/ozone/platform/kanso is ozone-platform/ from the store
+# repository, and it opens libkanso_ozone.so at run time.
+ozone_extra_path = "//ui/ozone/platform/kanso/ozone_extra.gni"
+ozone_platform = "kanso"
