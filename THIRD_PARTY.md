@@ -135,6 +135,7 @@ author can claim the work at any time, and that claim controls.
 | zl-equalizer | 1.4.2 | AGPL-3.0. The text is `Multimedia-Audio/zl-equalizer/LICENSE`. Highway: Apache 2.0 or BSD 3-Clause. zldsp_fft: Apache 2.0. https://github.com/ZL-Audio/ZLEqualizer |
 | byod | 1.3.1 | GPL-3.0. The text is `Multimedia-Audio/byod/LICENSE`. JUCE and some modules of chowdsp_utils: GPL 3. The other modules, RTNeural, xsimd, chowdsp_wdf and math_approx: BSD 3-Clause. magic_enum and sst-cpputils: MIT. ea_variant: Boost 1.0. https://github.com/Chowdhury-DSP/BYOD |
 | dexed | 1.1.1 | GPL-3.0. The text is `Multimedia-Audio/dexed/LICENSE`. The FM engine (msfa): Apache 2.0, text in `LICENSE.msfa` there. The library for scales: MIT. https://github.com/asb2m10/dexed |
+| surge-xt | 1.4.2 | GPL-3.0. The text is `Multimedia-Audio/surge-xt/LICENSE`. Most libraries are GPL-3.0 or MIT, PFFFT has its own BSD-like terms; the texts are in the package. The Voxengo impulses may only be passed on complete, unaltered and free of charge. https://github.com/surge-synthesizer/surge |
 | nightandday | 0.1.2 | GNU GPL v2. The text is `Desktop-Input/nightandday/License`. https://github.com/HaikuArchives/NightAndDay |
 | niue | 20140701 | Non-commercial use and redistribution only. The text is `Development-Engineering/niue/licenses/Niue`. https://github.com/HaikuArchives/Niue |
 | openoriginpackage | 1.1.3 | MIT. The text is `Files-Backup/openoriginpackage/LICENSE`. https://github.com/humdingerb/OpenOriginPackage |

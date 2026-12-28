@@ -1,0 +1,28 @@
+date: 2026-12-28
+commit: the one that adds this file
+version: 1.4.2
+machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.9
+result: OK, with the gaps in README.md
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from a MIDI track. Tried: the menus of
+             sounds, oscillators, wavetables, scales and slider options, making
+             the window smaller and larger, routing a source to a slider, the
+             step sequencer. MSEG: points added and dragged, the menu of a line.
+             Formula: a good one is used and drawn, a faulty one and one that
+             never ends are refused with the reason. Taken away with its window
+             open, and back with undo. MediaWerks quits with the window open.
+             About 250 random clicks, drags and keys: no crash.
+Files        A sound saved under My sounds. A scale from the library.
+Sound        A melody: the mixdown is not silent. A vocoder with another track
+             as its side input: the same to the bit after save, quit and open.
+
+On the build machine
+Settings     Six sounds with a scale, a drawn curve and a formula, and six
+             without, saved and opened again: none of 766 settings differ. The
+             sound is the same to the bit, except for three sounds with random
+             parts.
+
+Not tested   A real sound card, a MIDI keyboard, an MPE controller, .scl and
+             .kbm files opened from the window, address checks (sanitizers) on
+             the window.
