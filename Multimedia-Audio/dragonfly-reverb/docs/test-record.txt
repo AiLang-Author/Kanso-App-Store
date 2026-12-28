@@ -1,0 +1,25 @@
+date: 2026-12-27
+commit: the one that adds this file
+version: 3.2.11
+machine: QEMU, Kanso OS V1 Beta R4.1, the MediaWerks 9.11.0.6 sources
+result: OK
+screenshot: docs/screenshot.png
+
+Window       All four open in a native window from the FX panel of a track and
+             close again. Tried in Hall, which shares its window code with the
+             others: groups and presets, knobs by drag, by a fine drag with
+             Shift, by wheel and by double-click, a level bar by click, the
+             credits, Tab and the arrow keys, making the window smaller.
+Sound        Each of the four changes the sound of the track in a mixdown.
+             On the build machine: like the original in all presets (README),
+             the same for any block size apart from the random modulation of
+             Room, a jump of any setting from end to end stays 61 dB down in
+             clicks, 8 to 384 kHz, bad samples, address and undefined
+             behaviour sanitizers clean.
+Load         Hall and Room about 5% of a core of the build machine, Plate and
+             Early Reflections 1%.
+Song         Saved, quit and opened again: Plate and Early Reflections give the
+             same mixdown to the sample. Hall has its settings and its preset
+             back.
+
+Not tested   An instrument played live, a real sound card, mono tracks.
