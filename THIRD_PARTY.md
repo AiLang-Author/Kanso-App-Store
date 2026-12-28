@@ -139,6 +139,7 @@ author can claim the work at any time, and that claim controls.
 | openoriginpackage | 1.1.3 | MIT. The text is `Files-Backup/openoriginpackage/LICENSE`. https://github.com/humdingerb/OpenOriginPackage |
 | peek | 20140206 | BSD (3-clause). The text is `Graphics-Design/peek/license`. https://github.com/HaikuArchives/Peek |
 | peggy | 0.7.5 | MIT. The text is `Games/peggy/LICENSE`. https://codeberg.org/andimachovec/Peggy |
+| peptidedose | 1.0.0 | MIT. Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Productivity-Office/peptidedose/LICENSE`. Native Kanso app. |
 | ponpokodiff | 0.5.2 | MIT. The text is `Development-Engineering/ponpokodiff/LICENSE`. https://github.com/HaikuArchives/PonpokoDiff |
 | qemu | 8.2.2 | GNU GPL v2, the text comes with the upstream source. https://www.qemu.org/ |
 | quicklaunch | 1.9 | MIT. The text is `Desktop-Input/quicklaunch/LICENSE`. https://codeberg.org/humdinger/quicklaunch |

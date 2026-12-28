@@ -1,0 +1,676 @@
+/*
+ * Copyright 2026 Sean Collins, 2 Paws Machine and Engineering
+ * MIT License, see LICENSE.
+ */
+#include "DoseWindow.h"
+
+#include <Alert.h>
+#include <Application.h>
+#include <LayoutBuilder.h>
+#include <MenuBar.h>
+#include <MenuField.h>
+#include <MenuItem.h>
+#include <PopUpMenu.h>
+#include <Screen.h>
+#include <SeparatorView.h>
+#include <StringView.h>
+#include <TextControl.h>
+#include <TextView.h>
+
+#include <cstring>
+
+#include "Settings.h"
+#include "SyringeView.h"
+
+using namespace dose;
+
+enum {
+	kMsgChanged = 'chng',
+	kMsgMode = 'mode',
+	kMsgSyringe = 'syrg',
+	kMsgDoseUnit = 'dunt',
+	kMsgReset = 'rset',
+	kMsgAbout = 'abut'
+};
+
+static const char* kNote = "Peptide Dose does arithmetic only. Check every "
+	"dose against the product's label and your clinician's instructions "
+	"before you draw it.";
+
+
+// "250 mcg" under 1 mg, "2.5 mg" from 1 mg up.
+static void
+AppendMass(BString& text, int64_t ng)
+{
+	char number[32];
+	if (ng >= kNgPerMg) {
+		FormatFixed(MulDivRound(ng, 1, kNgPerMcg), 3, number, sizeof(number));
+		text << number << " mg";
+		return;
+	}
+	FormatFixed(MulDivRound(ng, 1, 10), 2, number, sizeof(number));
+	text << number << " mcg";
+}
+
+
+static void
+AppendMl(BString& text, int64_t nl)
+{
+	char number[32];
+	FormatFixed(MulDivRound(nl, 1, 1000), 3, number, sizeof(number));
+	text << number << " mL";
+}
+
+
+static void
+AppendReading(BString& text, const Syringe& syringe, int64_t nl)
+{
+	char reading[64];
+	FormatOnSyringe(syringe, nl, reading, sizeof(reading));
+	text << reading;
+}
+
+
+DoseWindow::DoseWindow(const BMessage& settings)
+	:
+	BWindow(BRect(0, 0, 0, 0), "Peptide Dose", B_TITLED_WINDOW,
+		B_AUTO_UPDATE_SIZE_LIMITS | B_QUIT_ON_WINDOW_CLOSE
+			| B_ASYNCHRONOUS_CONTROLS),
+	fMode(kSolveDraw),
+	fSyringe(2),
+	fDoseInMg(false)
+{
+	if (settings.FindInt32("mode") == kSolveWater)
+		fMode = kSolveWater;
+	int32 syringe;
+	if (settings.FindInt32("syringe", &syringe) == B_OK
+		&& syringe >= 0 && syringe < kSyringeCount)
+		fSyringe = syringe;
+	settings.FindBool("dose_mg", &fDoseInMg);
+
+	fModeField = new BMenuField("mode", "Work out:", _BuildModeMenu());
+	fSyringeField = new BMenuField("syringe", "Syringe:", _BuildSyringeMenu());
+	fVialControl = _BuildNumberField("vial", "Peptide in the vial:");
+	fWaterControl = _BuildNumberField("water", "Bacteriostatic water:");
+	fDoseControl = _BuildNumberField("dose", "Dose:");
+	fDoseUnitField = new BMenuField("dose_unit", NULL, _BuildDoseUnitMenu());
+	fTargetControl = _BuildNumberField("target", "Draw for each dose:");
+	fTargetUnit = new BStringView("target_unit", "units");
+
+	fVialControl->SetToolTip("The amount printed on the vial, in mg.");
+	fWaterControl->SetToolTip("The water you add to the vial, in mL.");
+	fTargetControl->SetToolTip(
+		"How much each dose should fill the syringe.");
+
+	fSyringeView = new SyringeView();
+
+	fAnswer = new BTextView("answer");
+	fAnswer->MakeEditable(false);
+	fAnswer->SetWordWrap(true);
+	fAnswer->SetStylable(true);
+	fAnswer->AdoptSystemColors();
+	font_height height;
+	be_plain_font->GetHeight(&height);
+	const float line = height.ascent + height.descent + height.leading;
+	fAnswer->SetExplicitMinSize(BSize(be_plain_font->StringWidth("m") * 40,
+		line * 12));
+
+	// The mix ratio for each common amount of water, beside the answer.
+	fMixTable = new BTextView("mix_table");
+	fMixTable->MakeEditable(false);
+	fMixTable->SetWordWrap(false);
+	fMixTable->SetStylable(true);
+	fMixTable->AdoptSystemColors();
+	fMixTable->SetTabWidth(be_plain_font->StringWidth("1 unit holds  "));
+	fMixTable->SetExplicitMinSize(BSize(
+		be_plain_font->StringWidth("m") * 26, line * 9));
+
+	BLayoutBuilder::Group<>(this, B_VERTICAL, 0)
+		.Add(_BuildMenuBar())
+		.AddGroup(B_VERTICAL, B_USE_DEFAULT_SPACING)
+			.SetInsets(B_USE_WINDOW_SPACING)
+			.AddGrid(B_USE_DEFAULT_SPACING, B_USE_SMALL_SPACING)
+				.AddMenuField(fModeField, 0, 0, B_ALIGN_HORIZONTAL_UNSET, 2)
+				.AddMenuField(fSyringeField, 0, 1, B_ALIGN_HORIZONTAL_UNSET, 2)
+				.AddTextControl(fVialControl, 0, 2)
+				.Add(new BStringView("vial_unit", "mg"), 2, 2)
+				.AddTextControl(fWaterControl, 0, 3)
+				.Add(new BStringView("water_unit", "mL"), 2, 3)
+				.AddTextControl(fDoseControl, 0, 4)
+				.Add(fDoseUnitField, 2, 4)
+				.AddTextControl(fTargetControl, 0, 5)
+				.Add(fTargetUnit, 2, 5)
+			.End()
+			.Add(new BSeparatorView(B_HORIZONTAL))
+			.Add(fSyringeView)
+			.AddGroup(B_HORIZONTAL, B_USE_DEFAULT_SPACING)
+				.Add(fAnswer, 3)
+				.Add(fMixTable, 2)
+			.End()
+		.End();
+
+	_Restore(settings);
+	_UpdateModeControls();
+	_UpdateUnitLabels();
+	_Recalculate();
+	fVialControl->MakeFocus(true);
+}
+
+
+BMenuBar*
+DoseWindow::_BuildMenuBar()
+{
+	BMenuBar* bar = new BMenuBar("menu");
+	BMenu* file = new BMenu("File");
+	file->AddItem(new BMenuItem("Clear values", new BMessage(kMsgReset)));
+	file->AddSeparatorItem();
+	file->AddItem(new BMenuItem("About Peptide Dose" B_UTF8_ELLIPSIS,
+		new BMessage(kMsgAbout)));
+	file->AddSeparatorItem();
+	file->AddItem(new BMenuItem("Close", new BMessage(B_QUIT_REQUESTED),
+		'W'));
+	BMenuItem* quit = new BMenuItem("Quit", new BMessage(B_QUIT_REQUESTED),
+		'Q');
+	quit->SetTarget(be_app);
+	file->AddItem(quit);
+	bar->AddItem(file);
+	return bar;
+}
+
+
+BPopUpMenu*
+DoseWindow::_BuildModeMenu()
+{
+	BPopUpMenu* menu = new BPopUpMenu("mode");
+	const char* labels[] = {
+		"How much to draw (I know the water)",
+		"How much water to mix (I know the draw)"
+	};
+	for (int32 i = 0; i < 2; i++) {
+		BMessage* message = new BMessage(kMsgMode);
+		message->AddInt32("mode", i);
+		BMenuItem* item = new BMenuItem(labels[i], message);
+		item->SetMarked(i == fMode);
+		menu->AddItem(item);
+	}
+	return menu;
+}
+
+
+BPopUpMenu*
+DoseWindow::_BuildSyringeMenu()
+{
+	BPopUpMenu* menu = new BPopUpMenu("syringe");
+	for (int32 i = 0; i < kSyringeCount; i++) {
+		BMessage* message = new BMessage(kMsgSyringe);
+		message->AddInt32("syringe", i);
+		BMenuItem* item = new BMenuItem(kSyringes[i].name, message);
+		item->SetMarked(i == fSyringe);
+		menu->AddItem(item);
+	}
+	return menu;
+}
+
+
+BPopUpMenu*
+DoseWindow::_BuildDoseUnitMenu()
+{
+	BPopUpMenu* menu = new BPopUpMenu("dose_unit");
+	BMessage* mcg = new BMessage(kMsgDoseUnit);
+	mcg->AddBool("mg", false);
+	BMessage* mg = new BMessage(kMsgDoseUnit);
+	mg->AddBool("mg", true);
+	BMenuItem* mcgItem = new BMenuItem("mcg", mcg);
+	BMenuItem* mgItem = new BMenuItem("mg", mg);
+	mcgItem->SetMarked(!fDoseInMg);
+	mgItem->SetMarked(fDoseInMg);
+	menu->AddItem(mcgItem);
+	menu->AddItem(mgItem);
+	return menu;
+}
+
+
+BTextControl*
+DoseWindow::_BuildNumberField(const char* name, const char* label)
+{
+	BTextControl* control = new BTextControl(name, label, "",
+		new BMessage(kMsgChanged));
+	control->SetModificationMessage(new BMessage(kMsgChanged));
+	control->SetAlignment(B_ALIGN_LEFT, B_ALIGN_RIGHT);
+	BTextView* text = control->TextView();
+	const char* allowed = "0123456789.,";
+	for (int32 c = 0; c < 256; c++) {
+		if (c >= ' ' && strchr(allowed, c) == NULL)
+			text->DisallowChar(c);
+	}
+	return control;
+}
+
+
+void
+DoseWindow::_Restore(const BMessage& settings)
+{
+	BRect frame;
+	if (settings.FindRect("frame", &frame) == B_OK
+		&& BScreen(this).Frame().Contains(frame.LeftTop())) {
+		MoveTo(frame.LeftTop());
+		ResizeTo(frame.Width(), frame.Height());
+	} else {
+		ResizeToPreferred();
+		CenterOnScreen();
+	}
+
+	const char* text;
+	if (settings.FindString("vial", &text) == B_OK)
+		fVialControl->SetText(text);
+	else
+		fVialControl->SetText("5");
+	if (settings.FindString("water", &text) == B_OK)
+		fWaterControl->SetText(text);
+	else
+		fWaterControl->SetText("2");
+	if (settings.FindString("dose", &text) == B_OK)
+		fDoseControl->SetText(text);
+	else
+		fDoseControl->SetText("250");
+	if (settings.FindString("target", &text) == B_OK)
+		fTargetControl->SetText(text);
+	else
+		fTargetControl->SetText("10");
+}
+
+
+void
+DoseWindow::_ResetValues()
+{
+	fVialControl->SetText("");
+	fWaterControl->SetText("");
+	fDoseControl->SetText("");
+	fTargetControl->SetText("");
+	fVialControl->MakeFocus(true);
+	_Recalculate();
+}
+
+
+void
+DoseWindow::SaveTo(BMessage& settings) const
+{
+	settings.MakeEmpty();
+	settings.AddRect("frame", Frame());
+	settings.AddInt32("mode", fMode);
+	settings.AddInt32("syringe", fSyringe);
+	settings.AddBool("dose_mg", fDoseInMg);
+	settings.AddString("vial", fVialControl->Text());
+	settings.AddString("water", fWaterControl->Text());
+	settings.AddString("dose", fDoseControl->Text());
+	settings.AddString("target", fTargetControl->Text());
+}
+
+
+bool
+DoseWindow::QuitRequested()
+{
+	BMessage settings;
+	SaveTo(settings);
+	SaveSettings(settings);
+	return true;
+}
+
+
+void
+DoseWindow::MessageReceived(BMessage* message)
+{
+	switch (message->what) {
+		case kMsgChanged:
+			_Recalculate();
+			break;
+
+		case kMsgMode:
+		{
+			int32 mode;
+			if (message->FindInt32("mode", &mode) == B_OK)
+				fMode = mode == kSolveWater ? kSolveWater : kSolveDraw;
+			_UpdateModeControls();
+			_Recalculate();
+			break;
+		}
+
+		case kMsgSyringe:
+		{
+			int32 syringe;
+			if (message->FindInt32("syringe", &syringe) == B_OK
+				&& syringe >= 0 && syringe < kSyringeCount)
+				fSyringe = syringe;
+			_UpdateUnitLabels();
+			_Recalculate();
+			break;
+		}
+
+		case kMsgDoseUnit:
+			message->FindBool("mg", &fDoseInMg);
+			_Recalculate();
+			break;
+
+		case kMsgReset:
+			_ResetValues();
+			break;
+
+		case kMsgAbout:
+			_ShowAbout();
+			break;
+
+		default:
+			BWindow::MessageReceived(message);
+			break;
+	}
+}
+
+
+void
+DoseWindow::_UpdateModeControls()
+{
+	fWaterControl->SetEnabled(fMode == kSolveDraw);
+	fTargetControl->SetEnabled(fMode == kSolveWater);
+}
+
+
+void
+DoseWindow::_UpdateUnitLabels()
+{
+	fTargetUnit->SetText(kSyringes[fSyringe].unitsPerMl > 0 ? "units" : "mL");
+}
+
+
+bool
+DoseWindow::_ReadInput(Input& input, BString& error)
+{
+	const Syringe& syringe = kSyringes[fSyringe];
+	input.mode = fMode;
+	input.syringe = fSyringe;
+
+	if (!ParseFixed(fVialControl->Text(), 6, kMaxMassNg, input.vialNg)
+		|| input.vialNg == 0) {
+		error = "Enter the peptide in the vial, in mg (up to 1000).";
+		return false;
+	}
+	if (!ParseFixed(fDoseControl->Text(), fDoseInMg ? 6 : 3, kMaxMassNg,
+			input.doseNg)
+		|| input.doseNg == 0) {
+		error = fDoseInMg ? "Enter the dose in mg." : "Enter the dose in mcg.";
+		return false;
+	}
+
+	if (fMode == kSolveDraw) {
+		if (!ParseFixed(fWaterControl->Text(), 3, kMaxVolumeNl / 1000,
+				input.waterNl)
+			|| input.waterNl == 0) {
+			error = "Enter the bacteriostatic water in mL (up to 100).";
+			return false;
+		}
+		// Thousandths of a mL to nanolitres.
+		input.waterNl *= 1000;
+		return true;
+	}
+
+	if (syringe.unitsPerMl > 0) {
+		// Hundredths of a unit; the limit is 100 mL of units.
+		int64_t centiUnits;
+		if (!ParseFixed(fTargetControl->Text(), 2,
+				100 * syringe.unitsPerMl * 100, centiUnits)
+			|| centiUnits == 0) {
+			error = "Enter how many units each dose should be.";
+			return false;
+		}
+		input.targetNl = MulDivRound(centiUnits, kNlPerMl,
+			syringe.unitsPerMl * 100);
+		return true;
+	}
+	if (!ParseFixed(fTargetControl->Text(), 3, kMaxVolumeNl / 1000,
+			input.targetNl)
+		|| input.targetNl == 0) {
+		error = "Enter how many mL each dose should be.";
+		return false;
+	}
+	input.targetNl *= 1000;
+	return true;
+}
+
+
+void
+DoseWindow::_Recalculate()
+{
+	Input input = {};
+	BString error;
+	if (!_ReadInput(input, error)) {
+		_ClearMixTable();
+		fSyringeView->SetFill(fSyringe, 0, false);
+		_Show(error.String(), "");
+		return;
+	}
+
+	Result result = Solve(input);
+	if (result.problem == kNoProblem)
+		_ShowMixTable(input, result.waterNl);
+	else
+		_ClearMixTable();
+	switch (result.problem) {
+		case kDoseOverVial:
+			fSyringeView->SetFill(fSyringe, 0, false);
+			_Show("The dose is more than the whole vial.",
+				"Check the dose unit (mcg or mg) and the vial amount.");
+			return;
+		case kWaterTooMuch:
+			fSyringeView->SetFill(fSyringe, 0, false);
+			_Show("That needs more than 100 mL of water.",
+				"Choose a larger draw for each dose, or a smaller vial.");
+			return;
+		case kZeroInput:
+			fSyringeView->SetFill(fSyringe, 0, false);
+			_Show("Enter the values above.", "");
+			return;
+		case kNoProblem:
+			break;
+	}
+
+	fSyringeView->SetFill(fSyringe, result.perDrawNl, result.draws > 1);
+	BString heading;
+	BString body;
+	_DescribeResult(input, result, heading, body);
+	_Show(heading.String(), body.String());
+}
+
+
+void
+DoseWindow::_DescribeResult(const Input& input, const Result& result,
+	BString& heading, BString& body) const
+{
+	const Syringe& syringe = kSyringes[fSyringe];
+
+	if (input.mode == kSolveWater) {
+		heading << "Mix ";
+		AppendMl(heading, result.waterNl);
+		heading << " of bacteriostatic water into the ";
+		AppendMass(heading, input.vialNg);
+		heading << " vial.";
+		body << "Then draw ";
+		AppendReading(body, syringe, result.drawNl);
+		body << " for each ";
+		AppendMass(body, input.doseNg);
+		body << " dose.\n";
+	} else {
+		heading << "Draw ";
+		AppendReading(heading, syringe, result.drawNl);
+		if (syringe.unitsPerMl > 0) {
+			heading << " (";
+			AppendMl(heading, result.drawNl);
+			heading << ")";
+		}
+		heading << " for ";
+		AppendMass(heading, input.doseNg);
+		heading << ".";
+	}
+
+	body << "Mix ratio: ";
+	AppendMass(body, input.vialNg);
+	body << " in ";
+	AppendMl(body, result.waterNl);
+	body << " of water, " << (syringe.unitsPerMl > 0 ? "1 unit" : "0.01 mL")
+		<< " holds ";
+	AppendMass(body, MulDivRound(input.vialNg, UnitNl(syringe),
+		result.waterNl));
+	body << ".\n";
+
+	if (result.draws > 1) {
+		body << "That is more than one full syringe: draw " << result.draws
+			<< " times, ";
+		AppendReading(body, syringe, result.perDrawNl);
+		body << " each, or choose a larger syringe.\n";
+	}
+	if (result.offMark) {
+		AppendReading(body, syringe, result.perDrawNl);
+		body << " falls between marks. The nearest mark, ";
+		AppendReading(body, syringe, result.markDrawNl);
+		body << ", gives ";
+		AppendMass(body, result.markDoseNg);
+		body << ".\n";
+	}
+	if (result.tooSmall) {
+		body << "The dose is under two marks on this syringe, too small to "
+			"measure well.";
+		if (result.suggestWaterNl > 0) {
+			body << " Mixing the vial with ";
+			AppendMl(body, result.suggestWaterNl);
+			body << " of water makes it larger.";
+		}
+		body << "\n";
+	}
+
+	body << "\nStrength: ";
+	AppendMass(body, result.concentrationNgPerMl);
+	body << " per mL. Each mark (";
+	AppendReading(body, syringe, syringe.markNl);
+	body << ") holds ";
+	AppendMass(body, result.ngPerMark);
+	body << ".\n";
+
+	body << "The vial holds " << result.dosesPerVial
+		<< (result.dosesPerVial == 1 ? " dose" : " doses");
+	if (result.leftoverNg > 0) {
+		body << " and ";
+		AppendMass(body, result.leftoverNg);
+		body << " left over";
+	}
+	body << ".\n";
+
+	// Measuring the water with the same syringe.
+	body << "To measure ";
+	AppendMl(body, result.waterNl);
+	body << " of water with this syringe: ";
+	if (result.waterFills > 0) {
+		body << result.waterFills
+			<< (result.waterFills == 1 ? " full syringe" : " full syringes");
+		if (result.waterRestNl > 0)
+			body << " and ";
+	}
+	if (result.waterRestNl > 0)
+		AppendReading(body, syringe, result.waterRestNl);
+	body << ".";
+}
+
+
+void
+DoseWindow::_ClearMixTable()
+{
+	fMixTable->SetText("Mix ratio\n\nEnter the vial and the dose to "
+		"see what each amount of water gives.");
+	fMixTable->SetFontAndColor(0, 9, be_bold_font);
+}
+
+
+void
+DoseWindow::_ShowMixTable(const Input& input, int64_t yourWaterNl)
+{
+	const Syringe& syringe = kSyringes[fSyringe];
+	const bool units = syringe.unitsPerMl > 0;
+	const int64_t unitNl = UnitNl(syringe);
+
+	BString heading("Mix ratio for a ");
+	AppendMass(heading, input.vialNg);
+	heading << " vial";
+	BString text(heading);
+	text << "\nWater\t" << (units ? "1 unit holds" : "0.01 mL holds")
+		<< "\tYour dose\n";
+
+	// The common amounts, with yours in its place when it is not one.
+	int64_t waters[kMixWaterCount + 1];
+	int32 count = 0;
+	int32 yours = -1;
+	for (int32 i = 0; i < kMixWaterCount; i++) {
+		if (yours < 0 && yourWaterNl <= kMixWaterNl[i]) {
+			yours = count;
+			waters[count++] = yourWaterNl;
+			if (kMixWaterNl[i] == yourWaterNl)
+				continue;
+		}
+		waters[count++] = kMixWaterNl[i];
+	}
+	if (yours < 0) {
+		yours = count;
+		waters[count++] = yourWaterNl;
+	}
+
+	for (int32 i = 0; i < count; i++) {
+		AppendMl(text, waters[i]);
+		text << "\t";
+		AppendMass(text, MulDivRound(input.vialNg, unitNl, waters[i]));
+		text << "\t";
+		AppendReading(text, syringe, DrawNl(input.vialNg, waters[i],
+			input.doseNg));
+		text << "\n";
+	}
+	fMixTable->SetText(text.String());
+
+	rgb_color color = ui_color(B_DOCUMENT_TEXT_COLOR);
+	fMixTable->SetFontAndColor(0, text.Length(), be_plain_font, B_FONT_ALL,
+		&color);
+	fMixTable->SetFontAndColor(0, heading.Length(), be_bold_font, B_FONT_ALL,
+		&color);
+	// Your mix in bold. Lines 0 and 1 are the headings.
+	const int32 start = fMixTable->OffsetAt(2 + yours);
+	const int32 end = fMixTable->OffsetAt(3 + yours);
+	fMixTable->SetFontAndColor(start, end, be_bold_font, B_FONT_ALL, &color);
+}
+
+
+void
+DoseWindow::_Show(const char* heading, const char* body)
+{
+	BString text(heading);
+	text << "\n" << body << "\n\n" << kNote;
+	fAnswer->SetText(text.String());
+
+	// The heading in bold, the rest plain. The whole text is set plain
+	// first: new text takes the style last used.
+	rgb_color color = ui_color(B_DOCUMENT_TEXT_COLOR);
+	fAnswer->SetFontAndColor(0, text.Length(), be_plain_font, B_FONT_ALL,
+		&color);
+	fAnswer->SetFontAndColor(0, strlen(heading), be_bold_font, B_FONT_ALL,
+		&color);
+}
+
+
+void
+DoseWindow::_ShowAbout()
+{
+	BAlert* alert = new BAlert("About Peptide Dose",
+		"Peptide Dose\n\n"
+		"Works out how much to draw into a syringe for a dose from a vial "
+		"of powder mixed with bacteriostatic water, or how much water to mix "
+		"so a dose fills a chosen amount of the syringe.\n\n"
+		"Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. "
+		"MIT License.\n\n"
+		"Peptide Dose does arithmetic only. It is not medical advice.",
+		"OK");
+	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+	alert->Go(NULL);
+}
