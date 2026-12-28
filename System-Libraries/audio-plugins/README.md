@@ -1,6 +1,6 @@
 # Audio plug-in kits
 
-The VST3 and LV2 kits that Kanso's plug-ins are built with. DRUMku, NAMku, namp, rations-pedals, big-bubble-muff, byod, chow-tape, chowcentaur, dexed, dragonfly-reverb, noise-suppression, surge-xt, zl-equalizer, Kasen and rktuner name them in their `SOURCES` files.
+The VST3 and LV2 kits that Kanso's plug-ins are built with. DRUMku, NAMku, namp, rations-pedals, big-bubble-muff, byod, chow-tape, chowcentaur, dexed, dragonfly-reverb, neural-amp-modeler, noise-suppression, surge-xt, zl-equalizer, Kasen and rktuner name them in their `SOURCES` files.
 
 - Upstream: https://github.com/rations/VST3-renku, https://github.com/rations/LV2-renku, at the commits in each `SOURCES`
 - Licence: the text is in each folder's `LICENSE`

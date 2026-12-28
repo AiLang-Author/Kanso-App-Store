@@ -1,0 +1,37 @@
+date: 2026-12-28
+commit: the one that adds this file
+version: 0.8.2
+machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.9
+result: OK
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from an audio track. Tried: the menu of
+             files, next and previous, the file dialog, files dropped from
+             Tracker on both rows, taking a file out, a knob by mouse, the
+             switches, the settings page. A damaged file is named in the
+             window, the amp from before stays, and "next" goes on past it.
+             119 random clicks, drags and keys during playback: no crash.
+             MediaWerks quits during playback.
+Sound        A dry guitar through four captures (A2, standard, LSTM, slimmable),
+             without gate, EQ and cab, against the render tool of the makers:
+             the A2 one differs by -149 dB, apart from the fades of the clip.
+             The standard one differs by -68 dB, as the plug-in uses the faster
+             tanh of the original and the tool does not.
+Songs        The mixdown is the same to the bit after save, quit and open, after
+             undo and redo of the plug-in, and after a missing file came back.
+             While it is missing the window says so, and the song keeps its name.
+
+On the build machine
+Original     test_resampling_nam, test_cabinet_model and test_stereo_plugin pass:
+             180 routes, gate and EQ, long cabs, 44.1, 48 and 96 kHz, cabs that
+             change during playback. In that last one the saved states name the
+             amp, see README.md.
+Delay        A short click comes out within 0.05 ms of the delay it reports, at
+             44.1, 48, 88.2 and 96 kHz.
+Power        AMD FX-8320, one core: standard captures 22 to 31 %, A2 at full size 17
+             to 19 %, A2 at the smallest size 4 %, LSTM 2 %. In playback the
+             standard one took about half of a block of 256 frames, as the
+             processor goes slower between the blocks.
+
+Not tested   A guitar at the input, a track with one channel, a song with
+             44100 Hz in MediaWerks.

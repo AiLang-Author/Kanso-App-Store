@@ -1,0 +1,4 @@
+# The amp, its tone controls and the libraries, version 0.8.2. The libraries are submodules,
+# so their versions belong to the commit.
+git nam-plugin https://github.com/sdatkinson/NeuralAmpModelerPlugin.git 698c4e2f8ebb20da65229d3ebdcbd54efb4e6561
+use System-Libraries/audio-plugins/vst3-renku

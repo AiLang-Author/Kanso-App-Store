@@ -138,6 +138,7 @@ author can claim the work at any time, and that claim controls.
 | dexed | 1.1.1 | GPL-3.0. The text is `Multimedia-Audio/dexed/LICENSE`. The FM engine (msfa): Apache 2.0, text in `LICENSE.msfa` there. The library for scales: MIT. https://github.com/asb2m10/dexed |
 | surge-xt | 1.4.2 | GPL-3.0. The text is `Multimedia-Audio/surge-xt/LICENSE`. Most libraries are GPL-3.0 or MIT, PFFFT has its own BSD-like terms; the texts are in the package. The Voxengo impulses may only be passed on complete, unaltered and free of charge. https://github.com/surge-synthesizer/surge |
 | noise-suppression | 1.22 | GPL-3.0. The text is `Multimedia-Audio/noise-suppression/LICENSE`. RNNoise: BSD 3-Clause, the text is in the package. https://github.com/werman/noise-suppression-for-voice |
+| neural-amp-modeler | 0.8.2 | MIT. The text is `Multimedia-Audio/neural-amp-modeler/LICENSE`. NeuralAmpModelerCore, AudioDSPTools, nlohmann/json: MIT. Eigen: MPL 2.0. Parts of iPlug2 and WDL: zlib-like. The texts are in the package. https://github.com/sdatkinson/NeuralAmpModelerPlugin |
 | nightandday | 0.1.2 | GNU GPL v2. The text is `Desktop-Input/nightandday/License`. https://github.com/HaikuArchives/NightAndDay |
 | niue | 20140701 | Non-commercial use and redistribution only. The text is `Development-Engineering/niue/licenses/Niue`. https://github.com/HaikuArchives/Niue |
 | openoriginpackage | 1.1.3 | MIT. The text is `Files-Backup/openoriginpackage/LICENSE`. https://github.com/humdingerb/OpenOriginPackage |
