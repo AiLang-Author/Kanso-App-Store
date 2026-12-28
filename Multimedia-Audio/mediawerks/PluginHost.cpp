@@ -11,6 +11,7 @@
 #include <Application.h>
 #include <Directory.h>
 #include <Entry.h>
+#include <MenuBar.h>
 #include <MessageFilter.h>
 #include <MessageRunner.h>
 #include <Messenger.h>
@@ -1557,12 +1558,61 @@ destroy_backend(Voice* voice)
 	voice->backend = false;
 }
 
+static BMenu*
+find_menu(BView* view)
+{
+	for (; view != NULL; view = view->NextSibling()) {
+		BMenu* menu = dynamic_cast<BMenu*>(view);
+		if (menu != NULL && dynamic_cast<BMenuBar*>(view) == NULL)
+			return menu;
+		menu = find_menu(view->ChildAt(0));
+		if (menu != NULL)
+			return menu;
+	}
+	return NULL;
+}
+
+// A window that goes waits for its open menu, and the menu waits for the user:
+// Escape goes to every open menu, until none is left or a second is over.
+static void
+close_menus()
+{
+	const bigtime_t end = system_time() + 1000000;
+	bool open = true;
+	while (open && system_time() < end) {
+		open = false;
+		for (int32 i = 0; i < be_app->CountLoopers(); i++) {
+			BLooper* looper = be_app->LooperAt(i);
+			// The time limit is for windows that wait for this thread.
+			if (looper == NULL || looper == be_app
+				|| looper->LockWithTimeout(20000) != B_OK)
+				continue;
+			BWindow* window = dynamic_cast<BWindow*>(looper);
+			BMenu* menu = window != NULL ? find_menu(window->ChildAt(0)) : NULL;
+			if (menu != NULL) {
+				const char escape[] = { B_ESCAPE, 0 };
+				BMessage key(B_KEY_DOWN);
+				key.AddInt32("raw_char", B_ESCAPE);
+				key.AddInt32("modifiers", 0);
+				key.AddInt8("byte", B_ESCAPE);
+				key.AddString("bytes", escape);
+				BMessenger(menu).SendMessage(&key, (BHandler*)NULL, 0);
+				open = true;
+			}
+			looper->Unlock();
+		}
+		if (open)
+			snooze(25000);
+	}
+}
+
 static void
 destroy_window(Voice* voice)
 {
 	if (voice == NULL)
 		return;
 	if (voice->native != NULL) {
+		close_menus();
 		if (voice->native->Lock()) {
 			if (voice->live != NULL)
 				vst3_live_detach(voice->live);
@@ -2599,6 +2649,7 @@ void
 plugin_editors_shutdown()
 {
 	stop_audio();
+	close_menus();
 	for (int i = 0; i < kVoiceCap; i++) {
 		Voice* voice = gVoice[i];
 		gVoice[i] = NULL;
