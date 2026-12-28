@@ -97,6 +97,8 @@ DoseWindow::DoseWindow(const BMessage& settings)
 	fDoseUnitField = new BMenuField("dose_unit", NULL, _BuildDoseUnitMenu());
 	fTargetControl = _BuildNumberField("target", "Draw for each dose:");
 	fTargetUnit = new BStringView("target_unit", "units");
+	fWaterUnit = new BStringView("water_unit", "mL");
+	fWaterUnit->SetToolTip("The water as the chosen syringe measures it.");
 	fStrengthControl = _BuildNumberField("strength", "Each unit holds:");
 	fStrengthUnit = new BStringView("strength_unit", "mcg");
 	fStrengthControl->SetToolTip("How much peptide one unit of the syringe "
@@ -140,7 +142,7 @@ DoseWindow::DoseWindow(const BMessage& settings)
 				.AddTextControl(fVialControl, 0, 2)
 				.Add(new BStringView("vial_unit", "mg"), 2, 2)
 				.AddTextControl(fWaterControl, 0, 3)
-				.Add(new BStringView("water_unit", "mL"), 2, 3)
+				.Add(fWaterUnit, 2, 3)
 				.AddTextControl(fDoseControl, 0, 4)
 				.Add(fDoseUnitField, 2, 4)
 				.AddTextControl(fTargetControl, 0, 5)
@@ -472,6 +474,16 @@ DoseWindow::_Recalculate()
 {
 	Input input = {};
 	BString error;
+	if (fMode == kSolveDraw) {
+		// The water in units shows as soon as it is typed, before the
+		// other fields are filled in.
+		int64_t thousandths = 0;
+		if (ParseFixed(fWaterControl->Text(), 3, kMaxVolumeNl / 1000,
+				thousandths))
+			_ShowWater(thousandths * 1000);
+		else
+			_ShowWater(0);
+	}
 	if (!_ReadInput(input, error)) {
 		_ClearMixTable();
 		fSyringeView->SetFill(fSyringe, 0, false);
@@ -511,6 +523,8 @@ DoseWindow::_Recalculate()
 			break;
 	}
 
+	if (fMode != kSolveDraw)
+		_ShowWater(result.waterNl);
 	fSyringeView->SetFill(fSyringe, result.perDrawNl, result.draws > 1);
 	BString heading;
 	BString body;
@@ -609,6 +623,11 @@ DoseWindow::_DescribeResult(const Input& input, const Result& result,
 	// Measuring the water with the same syringe.
 	body << "To measure ";
 	AppendMl(body, result.waterNl);
+	if (syringe.unitsPerMl > 0) {
+		body << " (";
+		AppendReading(body, syringe, result.waterNl);
+		body << ")";
+	}
 	body << " of water with this syringe: ";
 	if (result.waterFills > 0) {
 		body << result.waterFills
@@ -619,6 +638,30 @@ DoseWindow::_DescribeResult(const Input& input, const Result& result,
 	if (result.waterRestNl > 0)
 		AppendReading(body, syringe, result.waterRestNl);
 	body << ".";
+}
+
+
+// Shows waterNl beside the water field in the chosen syringe's units:
+// "mL = 200 units". When the water is worked out, it also goes in the
+// field. The field sends a change message when its text changes, so the
+// text is set only when it differs: the next pass finds it equal and stops.
+void
+DoseWindow::_ShowWater(int64_t waterNl)
+{
+	const Syringe& syringe = kSyringes[fSyringe];
+	BString label("mL");
+	if (waterNl > 0 && syringe.unitsPerMl > 0) {
+		label << " = ";
+		AppendReading(label, syringe, waterNl);
+	}
+	fWaterUnit->SetText(label.String());
+
+	if (fMode == kSolveDraw || waterNl <= 0)
+		return;
+	char number[32];
+	FormatFixed(MulDivRound(waterNl, 1, 1000), 3, number, sizeof(number));
+	if (strcmp(fWaterControl->Text(), number) != 0)
+		fWaterControl->SetText(number);
 }
 
 

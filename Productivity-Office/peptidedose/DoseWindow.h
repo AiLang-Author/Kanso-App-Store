@@ -50,6 +50,7 @@ private:
 			void			_ShowMixTable(const dose::Input& input,
 								int64_t yourWaterNl);
 			void			_ClearMixTable();
+			void			_ShowWater(int64_t waterNl);
 			void			_ShowAbout();
 
 			dose::Mode		fMode;
@@ -60,6 +61,7 @@ private:
 			BMenuField*		fSyringeField;
 			BTextControl*	fVialControl;
 			BTextControl*	fWaterControl;
+			BStringView*	fWaterUnit;
 			BTextControl*	fDoseControl;
 			BMenuField*		fDoseUnitField;
 			BTextControl*	fTargetControl;

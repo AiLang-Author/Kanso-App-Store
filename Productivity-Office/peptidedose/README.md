@@ -15,7 +15,7 @@ Pick what to work out:
 - **How much water to mix (I know the units per dose).** Enter the vial, the dose and how much each dose should fill the syringe. It tells you the water to add.
 - **How much water to mix (I know the mcg per unit).** Enter the vial and how much peptide one unit of the syringe should hold (0.01 mL on a syringe marked in mL). It tells you the water to add, for example 10 mg at 50 mcg per unit is 2 mL (200 units).
 
-Both water answers give the water in mL and, on an insulin syringe, in units.
+Beside the water field, the water shows in the chosen syringe's units as you type: on a U-100 syringe "mL = 200 units" for 2 mL. When the app works the water out, it fills the field with it. Every water amount in the answer and the table is given in mL and, on an insulin syringe, in units.
 
 Syringes: U-100 insulin 0.3, 0.5 and 1 mL; U-40 insulin 1 mL; tuberculin 1 mL (0.01 mL marks); Luer 3 mL and 5 mL. The window draws the chosen syringe with its marks, filled to the dose.
 
