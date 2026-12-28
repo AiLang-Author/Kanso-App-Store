@@ -14,15 +14,19 @@ target_link_libraries(assistant-api PRIVATE CURL::libcurl)
 
 # The program that calls the model. assistant-api starts it. KansoShared
 # does not know this target, so the output folder is named here.
-find_library(ASSISTANT_PQ_LIBRARY pq REQUIRED)
-find_path(ASSISTANT_PQ_INCLUDE libpq-fe.h PATH_SUFFIXES postgresql REQUIRED)
-add_executable(assistant-host ../desk/host/assistant-host.c)
-target_compile_definitions(assistant-host PRIVATE _GNU_SOURCE)
-target_include_directories(assistant-host PRIVATE ${ASSISTANT_PQ_INCLUDE})
-target_link_libraries(assistant-host PRIVATE CURL::libcurl ${ASSISTANT_PQ_LIBRARY})
-target_link_options(assistant-host PRIVATE "-Wl,-z,defs")
-set_target_properties(assistant-host PROPERTIES
-	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/kanso-bin")
+find_library(ASSISTANT_PQ_LIBRARY pq)
+find_path(ASSISTANT_PQ_INCLUDE libpq-fe.h PATH_SUFFIXES postgresql)
+if(ASSISTANT_PQ_LIBRARY AND ASSISTANT_PQ_INCLUDE)
+	add_executable(assistant-host ../desk/host/assistant-host.c)
+	target_compile_definitions(assistant-host PRIVATE _GNU_SOURCE)
+	target_include_directories(assistant-host PRIVATE ${ASSISTANT_PQ_INCLUDE})
+	target_link_libraries(assistant-host PRIVATE CURL::libcurl ${ASSISTANT_PQ_LIBRARY})
+	target_link_options(assistant-host PRIVATE "-Wl,-z,defs")
+	set_target_properties(assistant-host PROPERTIES
+		RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/kanso-bin")
+else()
+	message(STATUS "assistant-host: libpq not found, skipping")
+endif()
 
 # KansoShared places assistant-api in kanso-bin. KANSO_BIN_DIR does not exist
 # until after the app directories are added.
@@ -66,11 +70,19 @@ add_custom_target(assistant-face ALL DEPENDS "${ASSISTANT_FACE}")
 # The package carries everything the image does: the door, the host, the
 # renderer, and the data folder with the stills, strips and update script.
 set(ASSISTANT_KPAC COMPONENT kpac-assistant EXCLUDE_FROM_ALL)
-install(TARGETS assistant-api assistant-host
+set(_ASSISTANT_INSTALL_TARGETS assistant-api)
+if(TARGET assistant-host)
+	list(APPEND _ASSISTANT_INSTALL_TARGETS assistant-host)
+endif()
+install(TARGETS ${_ASSISTANT_INSTALL_TARGETS}
 	RUNTIME DESTINATION usr/bin ${ASSISTANT_KPAC})
 install(PROGRAMS "${ASSISTANT_FACE}" DESTINATION usr/bin ${ASSISTANT_KPAC})
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../data/"
 	DESTINATION usr/share/kanso/assistant ${ASSISTANT_KPAC})
 if(TARGET kpac-assistant)
-	add_dependencies(kpac-assistant assistant-api assistant-host assistant-face)
+	set(_ASSISTANT_DEPS assistant-api assistant-face)
+	if(TARGET assistant-host)
+		list(APPEND _ASSISTANT_DEPS assistant-host)
+	endif()
+	add_dependencies(kpac-assistant ${_ASSISTANT_DEPS})
 endif()
