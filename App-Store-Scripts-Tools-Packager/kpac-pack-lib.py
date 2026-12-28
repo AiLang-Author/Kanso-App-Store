@@ -44,8 +44,7 @@ PLACES = {
     "KANSO_OS_DIR": OS_DIR,
     "KANSO_QT_WORK": "~/kanso-qt",
     "KANSO_QT_PREFIX": "~/kanso-qt/install",
-    "KANSO_QT_EXTRA": "~/kanso-telegram/qt-extra",
-    "KANSO_TELEGRAM_WORK": "~/kanso-telegram",
+    "KANSO_QT_EXTRA": "~/kanso-qt/modules/extra",
 }
 
 
