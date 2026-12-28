@@ -1,0 +1,19 @@
+kanso-sdk 2.0.1 test record
+2026-12-27
+
+Built with: OUT=/dev/shm/kanso-sdk-out build-sdk.sh
+Tested on:  Kanso R4.1 VM (QEMU, port 2225)
+Installed:  tar from pack stage into VM root
+
+Test 1: make default $(CXX)
+  Bare Makefile with a .cpp rule and no CXX= override.
+  make expanded $(CXX) to g++ and compiled hello.cpp.
+  PASS
+
+Test 2: perl XS module build
+  Makefile.PL generated a Makefile; cc='gcc', ld='gcc'.
+  gcc compiled TestXS.xs, linked TestXS.so.
+  perl loaded the module; TestXS::add(3, 4) returned 7.
+  PASS
+
+Gate: grep -rlI '/home/bob' on the stage found nothing.
