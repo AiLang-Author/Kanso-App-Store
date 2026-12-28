@@ -22,6 +22,7 @@ class BStringView;
 class BTabView;
 class LogView;
 class MedsView;
+class ReadingsView;
 class ScheduleView;
 class BTextControl;
 class BTextView;
@@ -41,6 +42,7 @@ public:
 	virtual	dose::MedBook&	Meds();
 	virtual	bool			CalculatorMix(dose::Mix& mix,
 								BString& problem);
+	virtual	void			TakeDose(int64_t medId);
 	virtual	void			BookChanged();
 	virtual	void			ShowError(const char* what,
 								const std::string& error);
@@ -69,6 +71,7 @@ private:
 			void			_ClearMixTable();
 			void			_ShowWater(int64_t waterNl);
 			void			_ShowAbout();
+			void			_TakeAmount(BMessage* message);
 
 			dose::Mode		fMode;
 			int32_t			fSyringe;
@@ -95,6 +98,7 @@ private:
 			MedsView*		fMedsView;
 			ScheduleView*	fScheduleView;
 			LogView*		fLogView;
+			ReadingsView*	fReadingsView;
 };
 
 #endif	// PEPTIDE_DOSE_WINDOW_H

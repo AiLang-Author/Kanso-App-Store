@@ -45,10 +45,14 @@ private:
 			void			_ShowStatus(const dose::Med& med);
 			void			_SetField(BTextControl* field, const char* text);
 			void			_EnableEditor(const dose::Med* med);
+			void			_ShowIf(BView* view, bool show);
 			bool			_Selected(dose::Med& med) const;
 			void			_Apply(const dose::Med& med);
 			void			_AddFromCalculator();
 			void			_AddOther();
+			void			_AddInsulin();
+			bool			_ReadAmount(BTextControl* field,
+								const char* what, int64_t& amount);
 			void			_AskDelete();
 			void			_Delete(int64_t medId);
 			void			_ApplyField(uint32 what);
@@ -65,11 +69,17 @@ private:
 			BListView*		fList;
 			BButton*		fAddVial;
 			BButton*		fAddOther;
+			BButton*		fAddInsulin;
 			BButton*		fDelete;
 
 			BTextControl*	fName;
 			BTextControl*	fDoseLabel;
 			BTextControl*	fParts;
+			BTextControl*	fAmount;
+			BCheckBox*		fAskAmount;
+			BMenuField*		fDevice;
+			BTextControl*	fConcentration;
+			BTextControl*	fClock;
 			BButton*		fUseCalculator;
 			BMenuField*		fRepeat;
 			BTextControl*	fEveryDays;

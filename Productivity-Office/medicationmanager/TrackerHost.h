@@ -23,6 +23,9 @@ public:
 	// with the reason in problem, when the calculator has no answer.
 	virtual	bool			CalculatorMix(dose::Mix& mix,
 								BString& problem) = 0;
+	// Records a dose of the medication now. Insulin that asks its units
+	// asks them first, in a small window.
+	virtual	void			TakeDose(int64_t medId) = 0;
 	// The book changed: every tab shows it again.
 	virtual	void			BookChanged() = 0;
 	// Tells the user a change was not saved, and why.

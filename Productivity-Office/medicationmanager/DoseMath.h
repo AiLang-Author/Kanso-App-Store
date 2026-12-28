@@ -2,7 +2,7 @@
  * Copyright 2026 Sean Collins, 2 Paws Machine and Engineering
  * MIT License, see LICENSE.
  *
- * Reconstitution and syringe arithmetic for Peptide Dose. No kit code:
+ * Reconstitution and syringe arithmetic for Medication Manager. No kit code:
  * the tests build this file on its own.
  *
  * Every quantity is a whole number in a fixed unit for its whole life:

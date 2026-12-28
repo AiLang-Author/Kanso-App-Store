@@ -58,6 +58,20 @@ MedBook::AddCountMed(const std::string& name, const std::string& doseLabel,
 
 
 bool
+MedBook::AddInsulinMed(const std::string& name, int64_t now, int64_t& id,
+	std::string& error)
+{
+	if (!IsOpen()) {
+		error = "The database is not open.";
+		return false;
+	}
+	const Med& med = dose::AddInsulinMed(fBook, name, now);
+	id = med.id;
+	return _Reload(fStore.SaveMed(med, error));
+}
+
+
+bool
 MedBook::UpdateMed(const Med& med, std::string& error)
 {
 	Med* stored = FindMed(fBook, med.id);
@@ -92,10 +106,46 @@ MedBook::TakeDose(int64_t medId, int64_t now, std::string& error)
 
 
 bool
+MedBook::TakeDoseOf(int64_t medId, int64_t amount, int64_t now,
+	std::string& error)
+{
+	const Med* med = FindMed(fBook, medId);
+	if (med == NULL) {
+		error = "That medication is gone.";
+		return false;
+	}
+	const Dose& dose = AddDoseOf(fBook, *med, amount, now);
+	return _Reload(fStore.SaveDose(dose, error));
+}
+
+
+bool
 MedBook::RemoveDose(int64_t id, std::string& error)
 {
 	dose::RemoveDose(fBook, id);
 	return _Reload(fStore.DeleteDose(id, error));
+}
+
+
+bool
+MedBook::AddReading(int64_t time, int32_t deciMgDl, int32_t tag,
+	const std::string& note, std::string& error)
+{
+	if (!IsOpen()) {
+		error = "The database is not open.";
+		return false;
+	}
+	const Reading& reading = dose::AddReading(fBook, time, deciMgDl, tag,
+		note);
+	return _Reload(fStore.SaveReading(reading, error));
+}
+
+
+bool
+MedBook::RemoveReading(int64_t id, std::string& error)
+{
+	dose::RemoveReading(fBook, id);
+	return _Reload(fStore.DeleteReading(id, error));
 }
 
 }	// namespace dose

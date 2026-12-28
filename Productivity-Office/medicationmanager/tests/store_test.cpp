@@ -73,13 +73,20 @@ main(int argc, char** argv)
 	vial.endDay = 20815 + 59;
 	ParseParts("BPC-157 3, TB-500 2", vial.parts);
 	Med& counted = AddCountMed(book, "Vitamin D", "1 capsule, 2000 IU", now);
-	counted.supply = 90;
+	counted.supply = 9000;
+	counted.amount = 50;
+	ParseTimes("08:00, 20:00", counted.times);
+	counted.timesPerDay = 2;
 	counted.active = false;
+	Med& insulin = AddInsulinMed(book, "Rapid", now);
+	insulin.unitsPerMl = 200;
+	AddReading(book, now, 1040, kTagFasting, "before run");
 	const int64_t vialId = book.meds[0].id;
 	const int64_t countedId = book.meds[1].id;
 	AddDose(book, book.meds[0], now);
 	AddDose(book, book.meds[0], now + 3600);
 	AddDose(book, book.meds[1], now + 60);
+	AddDoseOf(book, book.meds[2], 450, now + 120);
 
 	{
 		TrackerStore store;
@@ -88,6 +95,8 @@ main(int argc, char** argv)
 			CheckOk("save med", store.SaveMed(med, error), error);
 		for (const Dose& dose : book.doses)
 			CheckOk("save dose", store.SaveDose(dose, error), error);
+		for (const Reading& reading : book.readings)
+			CheckOk("save reading", store.SaveReading(reading, error), error);
 	}
 
 	Book loaded = {};
@@ -96,8 +105,25 @@ main(int argc, char** argv)
 		CheckOk("open again", store.Open(path, error), error);
 		CheckOk("load", store.Load(loaded, error), error);
 	}
-	CheckInt("meds back", loaded.meds.size(), 2);
-	CheckInt("doses back", loaded.doses.size(), 3);
+	CheckInt("meds back", loaded.meds.size(), 3);
+	CheckInt("doses back", loaded.doses.size(), 4);
+	CheckInt("readings back", loaded.readings.size(), 1);
+	if (!loaded.readings.empty()) {
+		CheckInt("reading value", loaded.readings[0].deciMgDl, 1040);
+		CheckInt("reading tag", loaded.readings[0].tag, kTagFasting);
+		CheckText("reading note", loaded.readings[0].note, "before run");
+	}
+	const Med* pen = FindMed(loaded, book.meds[2].id);
+	CheckInt("insulin back", pen != NULL, 1);
+	if (pen != NULL) {
+		CheckInt("insulin kind", pen->kind, kInsulinMed);
+		CheckInt("insulin pen", pen->mix.syringe, kPenDevice);
+		CheckInt("insulin U-200", pen->unitsPerMl, 200);
+		CheckInt("insulin asks", pen->askAmount, 1);
+	}
+	// Doses load by time: vial, counted, insulin, vial.
+	CheckInt("insulin dose amount", loaded.doses[2].amount, 450);
+	CheckInt("insulin dose draw", loaded.doses[2].drawNl, 22500);
 	CheckInt("next id", loaded.nextId, book.nextId);
 	const Med* back = FindMed(loaded, vialId);
 	CheckInt("vial found", back != NULL, 1);
@@ -118,7 +144,9 @@ main(int argc, char** argv)
 	if (back != NULL) {
 		CheckInt("counted no end", back->endDay, -1);
 		CheckText("counted label", back->doseLabel, "1 capsule, 2000 IU");
-		CheckInt("counted supply", back->supply, 90);
+		CheckInt("counted supply", back->supply, 9000);
+		CheckInt("counted amount", back->amount, 50);
+		CheckText("counted times", FormatTimes(back->times), "08:00, 20:00");
 		CheckInt("counted paused", back->active, 0);
 	}
 	CheckInt("dose order", loaded.doses[1].medId, countedId);
@@ -135,16 +163,20 @@ main(int argc, char** argv)
 		store.Load(after, error);
 		CheckText("renamed", FindMed(after, vialId)->name,
 			"BPC-157 (new vial)");
-		CheckInt("doses kept", after.doses.size(), 3);
+		CheckInt("doses kept", after.doses.size(), 4);
 
 		CheckOk("delete dose", store.DeleteDose(loaded.doses[0].id, error),
 			error);
 		CheckOk("delete med", store.DeleteMed(countedId, error), error);
 		store.Load(after, error);
-		CheckInt("one med left", after.meds.size(), 1);
+		CheckInt("two meds left", after.meds.size(), 2);
 		// One of the vial's two doses was deleted, the counted one cascaded.
-		CheckInt("one dose left", after.doses.size(), 1);
-		CheckInt("dose of vial", after.doses[0].medId, vialId);
+		CheckInt("two doses left", after.doses.size(), 2);
+		CheckInt("dose of vial", after.doses[1].medId, vialId);
+		CheckOk("delete reading", store.DeleteReading(
+			loaded.readings[0].id, error), error);
+		store.Load(after, error);
+		CheckInt("no readings", after.readings.size(), 0);
 
 		// A dose for a medication that does not exist is refused.
 		Dose orphan = {};
@@ -169,6 +201,10 @@ main(int argc, char** argv)
 			" weekdays INTEGER NOT NULL, times_per_day INTEGER NOT NULL,"
 			" start_day INTEGER NOT NULL, vial_time INTEGER NOT NULL,"
 			" active INTEGER NOT NULL, parts TEXT NOT NULL DEFAULT '');"
+			" CREATE TABLE doses (id INTEGER PRIMARY KEY,"
+			" med_id INTEGER NOT NULL REFERENCES meds(id) ON DELETE CASCADE,"
+			" time INTEGER NOT NULL, dose_ng INTEGER NOT NULL,"
+			" draw_nl INTEGER NOT NULL);"
 			" INSERT INTO meds VALUES (7, 'Old', 0, 2, 5000000, 2000000,"
 			" 250000, '', 0, 0, 2, 127, 1, 20815, 0, 1, '');"
 			" PRAGMA user_version = 1;", NULL, NULL, NULL);
@@ -182,9 +218,61 @@ main(int argc, char** argv)
 			CheckText("v1 name", migrated.meds[0].name, "Old");
 			CheckInt("v1 no end", migrated.meds[0].endDay, -1);
 		}
-		Med changed = migrated.meds[0];
-		changed.endDay = 20900;
-		CheckOk("v1 save end", store.SaveMed(changed, error), error);
+		if (!migrated.meds.empty()) {
+			Med changed = migrated.meds[0];
+			changed.endDay = 20900;
+			CheckOk("v1 save end", store.SaveMed(changed, error), error);
+		}
+		store.Close();
+		remove(old.c_str());
+	}
+
+	// A version 2 database: a counted supply of 30 doses becomes 3000
+	// hundredths, its doses one each, and the readings table appears.
+	{
+		const std::string old = std::string(path) + ".v2";
+		sqlite3* db = NULL;
+		sqlite3_open(old.c_str(), &db);
+		sqlite3_exec(db, "CREATE TABLE meds (id INTEGER PRIMARY KEY,"
+			" name TEXT NOT NULL, kind INTEGER NOT NULL,"
+			" syringe INTEGER NOT NULL, vial_ng INTEGER NOT NULL,"
+			" water_nl INTEGER NOT NULL, dose_ng INTEGER NOT NULL,"
+			" dose_label TEXT NOT NULL, supply INTEGER NOT NULL,"
+			" repeat INTEGER NOT NULL, every_days INTEGER NOT NULL,"
+			" weekdays INTEGER NOT NULL, times_per_day INTEGER NOT NULL,"
+			" start_day INTEGER NOT NULL, vial_time INTEGER NOT NULL,"
+			" active INTEGER NOT NULL, parts TEXT NOT NULL DEFAULT '',"
+			" end_day INTEGER NOT NULL DEFAULT -1);"
+			" CREATE TABLE doses (id INTEGER PRIMARY KEY,"
+			" med_id INTEGER NOT NULL REFERENCES meds(id) ON DELETE CASCADE,"
+			" time INTEGER NOT NULL, dose_ng INTEGER NOT NULL,"
+			" draw_nl INTEGER NOT NULL);"
+			" INSERT INTO meds VALUES (1, 'Vial', 0, 1, 10000000, 2000000,"
+			" 250000, '', 0, 0, 2, 127, 1, 20815, 0, 1, '', 20874);"
+			" INSERT INTO meds VALUES (2, 'Pill', 1, 0, 0, 0, 0, '1 tablet',"
+			" 30, 0, 2, 127, 1, 20815, 0, 1, '', -1);"
+			" INSERT INTO doses VALUES (3, 1, 100, 250000, 50000);"
+			" INSERT INTO doses VALUES (4, 2, 100, 0, 0);"
+			" PRAGMA user_version = 2;", NULL, NULL, NULL);
+		sqlite3_close(db);
+		TrackerStore store;
+		CheckOk("open v2", store.Open(old.c_str(), error), error);
+		Book migrated = {};
+		CheckOk("load v2", store.Load(migrated, error), error);
+		CheckInt("v2 meds", migrated.meds.size(), 2);
+		CheckInt("v2 doses", migrated.doses.size(), 2);
+		if (migrated.meds.size() == 2 && migrated.doses.size() == 2) {
+			CheckInt("v2 vial end", migrated.meds[0].endDay, 20874);
+			CheckInt("v2 vial supply", migrated.meds[0].supply, 0);
+			CheckInt("v2 pill supply", migrated.meds[1].supply, 3000);
+			CheckInt("v2 pill amount", migrated.meds[1].amount, 100);
+			CheckInt("v2 pill left", DosesLeft(migrated, migrated.meds[1]),
+				29);
+			CheckInt("v2 vial dose amount", migrated.doses[0].amount, 0);
+			CheckInt("v2 pill dose amount", migrated.doses[1].amount, 100);
+		}
+		CheckOk("v2 reading", store.SaveReading(Reading{50, 100, 900, 0, ""},
+			error), error);
 		store.Close();
 		remove(old.c_str());
 	}
@@ -193,7 +281,7 @@ main(int argc, char** argv)
 	{
 		sqlite3* db = NULL;
 		sqlite3_open(path, &db);
-		sqlite3_exec(db, "PRAGMA user_version = 3", NULL, NULL, NULL);
+		sqlite3_exec(db, "PRAGMA user_version = 4", NULL, NULL, NULL);
 		sqlite3_close(db);
 		TrackerStore store;
 		CheckInt("newer refused", store.Open(path, error), 0);

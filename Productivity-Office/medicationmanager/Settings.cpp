@@ -8,8 +8,15 @@
 #include <FindDirectory.h>
 #include <Path.h>
 
-static const char* kSettingsName = "PeptideDose_settings";
-static const char* kDatabaseName = "PeptideDose.sqlite";
+#include <cstdio>
+#include <sys/stat.h>
+
+static const char* kSettingsName = "MedicationManager_settings";
+static const char* kDatabaseName = "MedicationManager.sqlite";
+// The names before the app was renamed from Peptide Dose. MoveOldFiles
+// renames them once.
+static const char* kOldSettingsName = "PeptideDose_settings";
+static const char* kOldDatabaseName = "PeptideDose.sqlite";
 
 
 static status_t
@@ -59,4 +66,30 @@ DatabasePath(BPath& path)
 	if (status != B_OK)
 		return status;
 	return path.Append(kDatabaseName);
+}
+
+
+// Renames one file of the settings folder when the new name is free.
+static void
+MoveOne(const BPath& folder, const char* oldName, const char* newName)
+{
+	BPath from(folder);
+	BPath to(folder);
+	if (from.Append(oldName) != B_OK || to.Append(newName) != B_OK)
+		return;
+	struct stat info;
+	if (stat(to.Path(), &info) == 0 || stat(from.Path(), &info) != 0)
+		return;
+	rename(from.Path(), to.Path());
+}
+
+
+void
+MoveOldFiles()
+{
+	BPath folder;
+	if (find_directory(B_USER_SETTINGS_DIRECTORY, &folder, true) != B_OK)
+		return;
+	MoveOne(folder, kOldSettingsName, kSettingsName);
+	MoveOne(folder, kOldDatabaseName, kDatabaseName);
 }

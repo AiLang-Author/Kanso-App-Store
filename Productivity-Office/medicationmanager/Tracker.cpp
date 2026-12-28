@@ -4,11 +4,25 @@
  */
 #include "Tracker.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 
 namespace dose {
+
+static std::string
+Trim(const std::string& text)
+{
+	size_t start = 0;
+	size_t end = text.size();
+	while (start < end && (text[start] == ' ' || text[start] == '\t'))
+		start++;
+	while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t'))
+		end--;
+	return text.substr(start, end - start);
+}
+
 
 // Howard Hinnant's days_from_civil: exact for every Gregorian date.
 int64_t
@@ -109,6 +123,71 @@ ParseDay(const char* text, int64_t& dayNumber)
 }
 
 
+int64_t
+PeriodStart(int32_t period, int64_t dayNumber)
+{
+	if (period == kPeriodDay)
+		return dayNumber;
+	if (period == kPeriodMonth) {
+		int64_t year;
+		int32_t month;
+		int32_t day;
+		CivilFromDay(dayNumber, year, month, day);
+		return DayFromCivil(year, month, 1);
+	}
+	return dayNumber - Weekday(dayNumber);
+}
+
+
+int64_t
+PeriodMove(int32_t period, int64_t firstDay, int32_t steps)
+{
+	if (period == kPeriodDay)
+		return firstDay + steps;
+	if (period == kPeriodMonth) {
+		int64_t year;
+		int32_t month;
+		int32_t day;
+		CivilFromDay(firstDay, year, month, day);
+		const int64_t index = year * 12 + (month - 1) + steps;
+		return DayFromCivil(index / 12, static_cast<int32_t>(index % 12) + 1,
+			1);
+	}
+	return firstDay + 7 * steps;
+}
+
+
+int64_t
+PeriodEnd(int32_t period, int64_t firstDay)
+{
+	return PeriodMove(period, firstDay, 1);
+}
+
+
+static bool ParseMinute(const std::string& text, int32_t& minute);
+
+
+bool
+ParseLocalTime(const char* text, int64_t today, int64_t& time)
+{
+	const std::string all = Trim(text != NULL ? text : "");
+	int64_t dayNumber = today;
+	std::string clock = all;
+	const size_t space = all.find(' ');
+	if (space != std::string::npos) {
+		if (!ParseDay(all.substr(0, space).c_str(), dayNumber))
+			return false;
+		clock = all.substr(space + 1);
+	}
+	int32_t minute;
+	if (!ParseMinute(clock, minute))
+		return false;
+	// Local midnight, then the clock; mktime would also fix a DST gap.
+	time = LocalMidnight(dayNumber) + minute * 60;
+	return true;
+}
+
+
 void
 FormatDay(int64_t dayNumber, char* buffer, size_t size)
 {
@@ -121,17 +200,6 @@ FormatDay(int64_t dayNumber, char* buffer, size_t size)
 }
 
 
-static std::string
-Trim(const std::string& text)
-{
-	size_t start = 0;
-	size_t end = text.size();
-	while (start < end && (text[start] == ' ' || text[start] == '\t'))
-		start++;
-	while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t'))
-		end--;
-	return text.substr(start, end - start);
-}
 
 
 // "CJC-1295 5" or "CJC-1295 5mg" or "CJC-1295 5 mg": the name, then mg.
@@ -265,6 +333,95 @@ DrawNlFor(const Mix& mix)
 }
 
 
+int64_t
+InsulinNl(int64_t amount, int32_t unitsPerMl)
+{
+	if (amount <= 0 || unitsPerMl <= 0)
+		return 0;
+	// amount / 100 units, / unitsPerMl mL, * 1000000 nL.
+	return MulDivRound(amount, 10000, unitsPerMl);
+}
+
+
+// "8", "08:00" or "21:30".
+static bool
+ParseMinute(const std::string& text, int32_t& minute)
+{
+	const std::string trimmed = Trim(text);
+	int hours;
+	int minutes = 0;
+	char extra;
+	const int got = sscanf(trimmed.c_str(), "%2d:%2d%c", &hours, &minutes,
+		&extra);
+	if (got == 1) {
+		if (sscanf(trimmed.c_str(), "%2d%c", &hours, &extra) != 1)
+			return false;
+	} else if (got != 2) {
+		return false;
+	}
+	if (trimmed.empty() || trimmed[0] < '0' || trimmed[0] > '9')
+		return false;
+	if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59)
+		return false;
+	minute = hours * 60 + minutes;
+	return true;
+}
+
+
+bool
+ParseTimes(const char* text, std::vector<int32_t>& times)
+{
+	std::vector<int32_t> result;
+	const std::string all = text != NULL ? text : "";
+	if (Trim(all).empty()) {
+		times.clear();
+		return true;
+	}
+	size_t start = 0;
+	while (start <= all.size()) {
+		size_t comma = all.find(',', start);
+		if (comma == std::string::npos)
+			comma = all.size();
+		int32_t minute;
+		if (!ParseMinute(all.substr(start, comma - start), minute))
+			return false;
+		result.push_back(minute);
+		start = comma + 1;
+	}
+	if (result.size() > static_cast<size_t>(kMaxTimesPerDay))
+		return false;
+	std::sort(result.begin(), result.end());
+	for (size_t i = 1; i < result.size(); i++) {
+		if (result[i] == result[i - 1])
+			return false;
+	}
+	times.swap(result);
+	return true;
+}
+
+
+void
+FormatMinute(int32_t minute, char* buffer, size_t size)
+{
+	snprintf(buffer, size, "%02d:%02d", minute / 60, minute % 60);
+}
+
+
+std::string
+FormatTimes(const std::vector<int32_t>& times)
+{
+	std::string text;
+	for (int32_t minute : times) {
+		char buffer[16];
+		FormatMinute(minute, buffer, sizeof(buffer));
+		if (!text.empty())
+			text += ", ";
+		text += buffer;
+	}
+	return text;
+}
+
+
 int32_t
 DosesOn(const Med& med, int64_t dayNumber)
 {
@@ -272,7 +429,8 @@ DosesOn(const Med& med, int64_t dayNumber)
 		return 0;
 	if (med.endDay >= 0 && dayNumber > med.endDay)
 		return 0;
-	int32_t times = med.timesPerDay;
+	int32_t times = med.times.empty() ? med.timesPerDay
+		: static_cast<int32_t>(med.times.size());
 	if (times < 1)
 		times = 1;
 	if (times > kMaxTimesPerDay)
@@ -331,6 +489,18 @@ VialLeftNg(const Book& book, const Med& med)
 
 
 int64_t
+SupplyLeft(const Book& book, const Med& med)
+{
+	int64_t left = med.supply;
+	for (const Dose& dose : book.doses) {
+		if (dose.medId == med.id && dose.time >= med.vialTime)
+			left -= dose.amount;
+	}
+	return left > 0 ? left : 0;
+}
+
+
+int64_t
 DosesLeft(const Book& book, const Med& med)
 {
 	if (med.kind == kVialMed) {
@@ -338,12 +508,9 @@ DosesLeft(const Book& book, const Med& med)
 			return 0;
 		return VialLeftNg(book, med) / med.mix.doseNg;
 	}
-	int64_t left = med.supply;
-	for (const Dose& dose : book.doses) {
-		if (dose.medId == med.id && dose.time >= med.vialTime)
-			left--;
-	}
-	return left > 0 ? left : 0;
+	if (med.amount <= 0)
+		return 0;
+	return SupplyLeft(book, med) / med.amount;
 }
 
 
@@ -403,6 +570,8 @@ AddMed(Book& book, const std::string& name, int64_t now)
 	med.everyDays = 2;
 	med.weekdays = kAllWeekdays;
 	med.timesPerDay = 1;
+	med.amount = kAmountScale;
+	med.unitsPerMl = kDefaultUnitsPerMl;
 	med.startDay = LocalDay(now);
 	med.endDay = -1;
 	med.vialTime = now;
@@ -433,6 +602,17 @@ AddCountMed(Book& book, const std::string& name,
 }
 
 
+Med&
+AddInsulinMed(Book& book, const std::string& name, int64_t now)
+{
+	Med& med = AddMed(book, name, now);
+	med.kind = kInsulinMed;
+	med.mix.syringe = kPenDevice;
+	med.askAmount = true;
+	return med;
+}
+
+
 void
 RemoveMed(Book& book, int64_t id)
 {
@@ -452,8 +632,8 @@ RemoveMed(Book& book, int64_t id)
 }
 
 
-Dose&
-AddDose(Book& book, const Med& med, int64_t now)
+static Dose&
+NewDose(Book& book, const Med& med, int64_t now)
 {
 	if (book.nextId < 1)
 		book.nextId = 1;
@@ -461,12 +641,31 @@ AddDose(Book& book, const Med& med, int64_t now)
 	dose.id = book.nextId++;
 	dose.medId = med.id;
 	dose.time = now;
-	if (med.kind == kVialMed) {
-		dose.doseNg = med.mix.doseNg;
-		dose.drawNl = DrawNlFor(med.mix);
-	}
 	book.doses.push_back(dose);
 	return book.doses.back();
+}
+
+
+Dose&
+AddDose(Book& book, const Med& med, int64_t now)
+{
+	if (med.kind != kVialMed)
+		return AddDoseOf(book, med, med.amount, now);
+	Dose& dose = NewDose(book, med, now);
+	dose.doseNg = med.mix.doseNg;
+	dose.drawNl = DrawNlFor(med.mix);
+	return dose;
+}
+
+
+Dose&
+AddDoseOf(Book& book, const Med& med, int64_t amount, int64_t now)
+{
+	Dose& dose = NewDose(book, med, now);
+	dose.amount = amount;
+	if (med.kind == kInsulinMed)
+		dose.drawNl = InsulinNl(amount, med.unitsPerMl);
+	return dose;
 }
 
 
@@ -479,6 +678,201 @@ RemoveDose(Book& book, int64_t id)
 			return;
 		}
 	}
+}
+
+bool
+ParseGlucose(const char* text, bool mmol, int32_t& deciMgDl)
+{
+	int64_t value;
+	if (mmol) {
+		// Hundredths of mmol/L, then tenths of mg/dL: x 18.0182 / 10.
+		if (!ParseFixed(text, 2, 100000, value))
+			return false;
+		value = MulDivRound(value, 180182, 100000);
+	} else if (!ParseFixed(text, 1, kMaxGlucoseDeci, value)) {
+		return false;
+	}
+	if (value <= 0 || value > kMaxGlucoseDeci)
+		return false;
+	deciMgDl = static_cast<int32_t>(value);
+	return true;
+}
+
+
+void
+FormatGlucose(int32_t deciMgDl, bool mmol, char* buffer, size_t size)
+{
+	if (mmol) {
+		// Tenths of mmol/L: x 10 / 18.0182.
+		FormatFixed(MulDivRound(deciMgDl, 10000, 180182), 1, buffer, size);
+		return;
+	}
+	FormatFixed(MulDivRound(deciMgDl, 1, 10), 0, buffer, size);
+}
+
+
+const char*
+TagName(int32_t tag)
+{
+	switch (tag) {
+		case kTagFasting:
+			return "Fasting";
+		case kTagBeforeMeal:
+			return "Before a meal";
+		case kTagAfterMeal:
+			return "After a meal";
+		case kTagBedtime:
+			return "Bedtime";
+		default:
+			return "Other";
+	}
+}
+
+
+Reading&
+AddReading(Book& book, int64_t time, int32_t deciMgDl, int32_t tag,
+	const std::string& note)
+{
+	if (book.nextId < 1)
+		book.nextId = 1;
+	Reading reading = {};
+	reading.id = book.nextId++;
+	reading.time = time;
+	reading.deciMgDl = deciMgDl;
+	reading.tag = tag >= 0 && tag < kTagCount ? tag : kTagOther;
+	reading.note = note;
+	book.readings.push_back(reading);
+	return book.readings.back();
+}
+
+
+void
+RemoveReading(Book& book, int64_t id)
+{
+	for (size_t i = 0; i < book.readings.size(); i++) {
+		if (book.readings[i].id == id) {
+			book.readings.erase(book.readings.begin() + i);
+			return;
+		}
+	}
+}
+
+
+ReadingStats
+StatsBetween(const Book& book, int64_t fromTime, int64_t toTime,
+	int32_t lowDeci, int32_t highDeci)
+{
+	ReadingStats stats = {};
+	for (const Reading& reading : book.readings) {
+		if (reading.time < fromTime || reading.time >= toTime)
+			continue;
+		const int32_t value = reading.deciMgDl;
+		if (stats.count == 0 || value < stats.minDeci)
+			stats.minDeci = value;
+		if (stats.count == 0 || value > stats.maxDeci)
+			stats.maxDeci = value;
+		stats.count++;
+		stats.sumDeci += value;
+		if (value < lowDeci)
+			stats.below++;
+		else if (value > highDeci)
+			stats.above++;
+		else
+			stats.inRange++;
+	}
+	return stats;
+}
+
+
+int32_t
+AverageDeci(const ReadingStats& stats)
+{
+	if (stats.count == 0)
+		return 0;
+	return static_cast<int32_t>(MulDivRound(stats.sumDeci, 1, stats.count));
+}
+
+
+std::string
+CsvField(const std::string& text)
+{
+	if (text.find_first_of(",\"\r\n") == std::string::npos)
+		return text;
+	std::string quoted = "\"";
+	for (char c : text) {
+		if (c == '"')
+			quoted += '"';
+		quoted += c;
+	}
+	return quoted + "\"";
+}
+
+
+static std::string
+CsvTime(int64_t time)
+{
+	const time_t seconds = static_cast<time_t>(time);
+	struct tm local;
+	if (localtime_r(&seconds, &local) == NULL)
+		return std::to_string(time);
+	char buffer[32];
+	strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M", &local);
+	return buffer;
+}
+
+
+struct CsvRow {
+	int64_t		time;
+	std::string	line;
+};
+
+
+static std::string
+DoseCsvLine(const Med& med, const Dose& dose)
+{
+	char amount[32];
+	std::string unit;
+	if (med.kind == kVialMed) {
+		FormatFixed(MulDivRound(dose.doseNg, 1, kNgPerMcg), 3, amount,
+			sizeof(amount));
+		unit = "mg";
+	} else {
+		FormatFixed(dose.amount, 2, amount, sizeof(amount));
+		unit = med.kind == kInsulinMed ? "units" : med.doseLabel;
+	}
+	return CsvTime(dose.time) + ",dose," + CsvField(med.name) + ","
+		+ amount + "," + CsvField(unit) + ",,";
+}
+
+
+static std::string
+ReadingCsvLine(const Reading& reading, bool mmol)
+{
+	char value[32];
+	FormatGlucose(reading.deciMgDl, mmol, value, sizeof(value));
+	return CsvTime(reading.time) + ",glucose,," + value + ","
+		+ (mmol ? "mmol/L" : "mg/dL") + "," + CsvField(TagName(reading.tag))
+		+ "," + CsvField(reading.note);
+}
+
+
+std::string
+ExportCsv(const Book& book, bool mmol)
+{
+	std::vector<CsvRow> rows;
+	for (const Dose& dose : book.doses) {
+		const Med* med = FindMed(book, dose.medId);
+		if (med != NULL)
+			rows.push_back({dose.time, DoseCsvLine(*med, dose)});
+	}
+	for (const Reading& reading : book.readings)
+		rows.push_back({reading.time, ReadingCsvLine(reading, mmol)});
+	std::stable_sort(rows.begin(), rows.end(),
+		[](const CsvRow& a, const CsvRow& b) { return a.time < b.time; });
+	std::string text = "time,what,name,amount,unit,tag,note\n";
+	for (const CsvRow& row : rows)
+		text += row.line + "\n";
+	return text;
 }
 
 }	// namespace dose

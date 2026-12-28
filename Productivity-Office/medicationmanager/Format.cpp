@@ -79,16 +79,104 @@ SyringeOf(const Mix& mix)
 
 
 void
+AppendAmount(BString& text, int64_t amount)
+{
+	char number[32];
+	FormatFixed(amount < 0 ? 0 : amount, 2, number, sizeof(number));
+	text << number;
+}
+
+
+const char*
+DeviceName(const Med& med)
+{
+	if (med.mix.syringe == kPenDevice)
+		return "Pen";
+	return SyringeOf(med.mix).name;
+}
+
+
+void
+AppendInsulinDraw(BString& text, const Med& med, int64_t amount)
+{
+	if (med.mix.syringe == kPenDevice)
+		return;
+	const Syringe& syringe = SyringeOf(med.mix);
+	// An insulin syringe made for this strength reads the units as they
+	// are: nothing to add.
+	if (syringe.unitsPerMl == med.unitsPerMl)
+		return;
+	const int64_t nl = InsulinNl(amount, med.unitsPerMl);
+	text << " = ";
+	AppendMl(text, nl);
+	if (syringe.unitsPerMl > 0) {
+		text << ", ";
+		AppendReading(text, syringe, nl);
+		text << " on the syringe";
+	}
+}
+
+
+static void
+AppendCount(BString& text, const Med& med, int64_t amount)
+{
+	AppendAmount(text, amount);
+	if (!med.doseLabel.empty())
+		text << " x " << med.doseLabel.c_str();
+}
+
+
+static void
+AppendUnits(BString& text, int64_t amount)
+{
+	AppendAmount(text, amount);
+	text << (amount == kAmountScale ? " unit" : " units");
+}
+
+
+void
 AppendMedDose(BString& text, const Med& med)
 {
-	if (med.kind != kVialMed) {
-		text << (med.doseLabel.empty() ? "1 dose" : med.doseLabel.c_str());
+	if (med.kind == kCountMed) {
+		AppendCount(text, med, med.amount);
+		return;
+	}
+	if (med.kind == kInsulinMed) {
+		if (med.askAmount) {
+			text << "units asked each time";
+			if (med.amount > 0) {
+				text << ", usually ";
+				AppendUnits(text, med.amount);
+			}
+			return;
+		}
+		AppendUnits(text, med.amount);
+		AppendInsulinDraw(text, med, med.amount);
 		return;
 	}
 	AppendReading(text, SyringeOf(med.mix), DrawNlFor(med.mix));
 	text << " (";
 	AppendMass(text, med.mix.doseNg);
 	AppendParts(text, med, med.mix.doseNg);
+	text << ")";
+}
+
+
+void
+AppendTakenDose(BString& text, const Med& med, const Dose& dose)
+{
+	if (med.kind == kCountMed) {
+		AppendCount(text, med, dose.amount);
+		return;
+	}
+	if (med.kind == kInsulinMed) {
+		AppendUnits(text, dose.amount);
+		return;
+	}
+	AppendReading(text, SyringeOf(med.mix), dose.drawNl);
+	text << " (";
+	AppendMass(text, dose.doseNg);
+	AppendParts(text, med, dose.doseNg);
 	text << ")";
 }
 
@@ -147,6 +235,8 @@ AppendRepeat(BString& text, const Med& med)
 			text << "Every day";
 			break;
 	}
-	if (med.timesPerDay > 1)
+	if (!med.times.empty())
+		text << " at " << FormatTimes(med.times).c_str();
+	else if (med.timesPerDay > 1)
 		text << " (" << med.timesPerDay << " a day)";
 }

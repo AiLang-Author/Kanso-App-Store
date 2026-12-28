@@ -28,11 +28,20 @@ public:
 			bool		AddCountMed(const std::string& name,
 							const std::string& doseLabel, int64_t now,
 							int64_t& id, std::string& error);
+			bool		AddInsulinMed(const std::string& name, int64_t now,
+							int64_t& id, std::string& error);
 			bool		UpdateMed(const Med& med, std::string& error);
 			bool		RemoveMed(int64_t id, std::string& error);
 			bool		TakeDose(int64_t medId, int64_t now,
 							std::string& error);
+			// A dose of a given amount, in hundredths: pills or units.
+			bool		TakeDoseOf(int64_t medId, int64_t amount,
+							int64_t now, std::string& error);
 			bool		RemoveDose(int64_t id, std::string& error);
+			bool		AddReading(int64_t time, int32_t deciMgDl,
+							int32_t tag, const std::string& note,
+							std::string& error);
+			bool		RemoveReading(int64_t id, std::string& error);
 
 private:
 			bool		_Reload(bool saved);

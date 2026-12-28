@@ -164,15 +164,8 @@ LogView::_RefreshList()
 		BString text;
 		AppendTime(text, dose.time);
 		text << "    " << (med != NULL ? med->name.c_str() : "?") << "    ";
-		if (med != NULL && med->kind == kVialMed) {
-			AppendReading(text, kSyringes[med->mix.syringe], dose.drawNl);
-			text << " (";
-			AppendMass(text, dose.doseNg);
-			AppendParts(text, *med, dose.doseNg);
-			text << ")";
-		} else if (med != NULL) {
-			AppendMedDose(text, *med);
-		}
+		if (med != NULL)
+			AppendTakenDose(text, *med, dose);
 		fList->AddItem(new BStringItem(text.String()));
 		fListIds.push_back(dose.id);
 	}
@@ -185,11 +178,7 @@ LogView::_TakeDose()
 {
 	if (fMedId < 0)
 		return;
-	std::string error;
-	if (!fHost->Meds().TakeDose(fMedId, static_cast<int64_t>(time(NULL)),
-			error))
-		fHost->ShowError("The dose was not recorded.", error);
-	fHost->BookChanged();
+	fHost->TakeDose(fMedId);
 }
 
 

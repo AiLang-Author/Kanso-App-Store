@@ -36,12 +36,17 @@ public:
 			bool		DeleteMed(int64_t id, std::string& error);
 			bool		SaveDose(const Dose& dose, std::string& error);
 			bool		DeleteDose(int64_t id, std::string& error);
+			bool		SaveReading(const Reading& reading,
+							std::string& error);
+			bool		DeleteReading(int64_t id, std::string& error);
 
 private:
 			bool		_Exec(const char* sql, std::string& error);
 			bool		_CreateTables(std::string& error);
+			bool		_Upgrade(int version, std::string& error);
 			bool		_LoadMeds(Book& book, std::string& error);
 			bool		_LoadDoses(Book& book, std::string& error);
+			bool		_LoadReadings(Book& book, std::string& error);
 			bool		_DeleteById(const char* sql, int64_t id,
 							std::string& error);
 			void		_Fail(const char* what, std::string& error) const;

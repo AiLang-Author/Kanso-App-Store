@@ -119,6 +119,7 @@ author can claim the work at any time, and that claim controls.
 | mailhound | 160.0 | MPL v2, the text comes with the upstream source. https://www.thunderbird.net |
 | matching-columns | 0.1.0~git | MIT. The text is `Games/matching-columns/LICENSE.md`. https://github.com/spiceweasel/matching-columns |
 | mediaplayer | not versioned | MIT, the text comes with the upstream source. |
+| medicationmanager | 1.1.0 | MIT. Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Productivity-Office/medicationmanager/LICENSE`. Native Kanso app (was Peptide Dose). |
 | melt | 1.3.0 | MIT. The text is `Multimedia-Audio/melt/LICENSE.TXT`. https://github.com/matthiasr/melt |
 | midikeyboard | 1.0.0 | GNU LGPL v2. The text is `Multimedia-Audio/midikeyboard/COPYING`. https://github.com/HaikuArchives/MidiKeyboard |
 | minesweeper | 20150109 | MIT. The text is `Games/minesweeper/LICENSE`. https://github.com/HaikuArchives/Minesweeper |
@@ -139,7 +140,6 @@ author can claim the work at any time, and that claim controls.
 | openoriginpackage | 1.1.3 | MIT. The text is `Files-Backup/openoriginpackage/LICENSE`. https://github.com/humdingerb/OpenOriginPackage |
 | peek | 20140206 | BSD (3-clause). The text is `Graphics-Design/peek/license`. https://github.com/HaikuArchives/Peek |
 | peggy | 0.7.5 | MIT. The text is `Games/peggy/LICENSE`. https://codeberg.org/andimachovec/Peggy |
-| peptidedose | 1.0.0 | MIT. Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Productivity-Office/peptidedose/LICENSE`. Native Kanso app. |
 | ponpokodiff | 0.5.2 | MIT. The text is `Development-Engineering/ponpokodiff/LICENSE`. https://github.com/HaikuArchives/PonpokoDiff |
 | qemu | 8.2.2 | GNU GPL v2, the text comes with the upstream source. https://www.qemu.org/ |
 | quicklaunch | 1.9 | MIT. The text is `Desktop-Input/quicklaunch/LICENSE`. https://codeberg.org/humdinger/quicklaunch |

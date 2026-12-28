@@ -20,10 +20,13 @@
 #include <TextView.h>
 
 #include <cstring>
+#include <ctime>
 
+#include "AmountWindow.h"
 #include "Format.h"
 #include "LogView.h"
 #include "MedsView.h"
+#include "ReadingsView.h"
 #include "ScheduleView.h"
 #include "Settings.h"
 #include "SyringeView.h"
@@ -39,14 +42,14 @@ enum {
 	kMsgAbout = 'abut'
 };
 
-static const char* kNote = "Peptide Dose does arithmetic only. Check every "
+static const char* kNote = "Medication Manager does arithmetic only. Check every "
 	"dose against the product's label and your clinician's instructions "
 	"before you draw it.";
 
 
 DoseWindow::DoseWindow(const BMessage& settings)
 	:
-	BWindow(BRect(0, 0, 0, 0), "Peptide Dose", B_TITLED_WINDOW,
+	BWindow(BRect(0, 0, 0, 0), "Medication Manager", B_TITLED_WINDOW,
 		B_AUTO_UPDATE_SIZE_LIMITS | B_QUIT_ON_WINDOW_CLOSE
 			| B_ASYNCHRONOUS_CONTROLS),
 	fMode(kSolveDraw),
@@ -109,12 +112,14 @@ DoseWindow::DoseWindow(const BMessage& settings)
 	fMedsView = new MedsView(this);
 	fScheduleView = new ScheduleView(this);
 	fLogView = new LogView(this);
+	fReadingsView = new ReadingsView(this, settings);
 
 	fTabs = new BTabView("tabs", B_WIDTH_FROM_LABEL);
 	fTabs->AddTab(_BuildCalculator());
 	fTabs->AddTab(fMedsView);
 	fTabs->AddTab(fScheduleView);
 	fTabs->AddTab(fLogView);
+	fTabs->AddTab(fReadingsView);
 	fTabs->SetBorder(B_NO_BORDER);
 
 	BLayoutBuilder::Group<>(this, B_VERTICAL, 0)
@@ -204,7 +209,7 @@ DoseWindow::_BuildMenuBar()
 	BMenu* file = new BMenu("File");
 	file->AddItem(new BMenuItem("Clear values", new BMessage(kMsgReset)));
 	file->AddSeparatorItem();
-	file->AddItem(new BMenuItem("About Peptide Dose" B_UTF8_ELLIPSIS,
+	file->AddItem(new BMenuItem("About Medication Manager" B_UTF8_ELLIPSIS,
 		new BMessage(kMsgAbout)));
 	file->AddSeparatorItem();
 	file->AddItem(new BMenuItem("Close", new BMessage(B_QUIT_REQUESTED),
@@ -353,6 +358,7 @@ DoseWindow::SaveTo(BMessage& settings) const
 	settings.AddString("strength", fStrengthControl->Text());
 	settings.AddInt32("tab", fTabs->Selection());
 	settings.AddInt32("period", fScheduleView->CurrentPeriod());
+	fReadingsView->SaveTo(settings);
 }
 
 
@@ -405,6 +411,9 @@ DoseWindow::MessageReceived(BMessage* message)
 			_ResetValues();
 			break;
 
+		case kMsgAmountTaken:
+			_TakeAmount(message);
+			break;
 		case kMsgAbout:
 			_ShowAbout();
 			break;
@@ -817,6 +826,41 @@ DoseWindow::BookChanged()
 	fMedsView->Refresh();
 	fScheduleView->Refresh();
 	fLogView->Refresh();
+	fReadingsView->Refresh();
+}
+
+
+void
+DoseWindow::TakeDose(int64_t medId)
+{
+	const Med* med = FindMed(fMedBook.Data(), medId);
+	if (med == NULL)
+		return;
+	if (med->kind == kInsulinMed && med->askAmount) {
+		AmountWindow* ask = new AmountWindow(this, *med, BMessenger(this));
+		ask->Show();
+		return;
+	}
+	std::string error;
+	if (!fMedBook.TakeDose(medId, static_cast<int64_t>(time(NULL)), error))
+		ShowError("The dose was not recorded.", error);
+	BookChanged();
+}
+
+
+void
+DoseWindow::_TakeAmount(BMessage* message)
+{
+	int64 medId;
+	int64 amount;
+	if (message->FindInt64("med", &medId) != B_OK
+		|| message->FindInt64("amount", &amount) != B_OK)
+		return;
+	std::string error;
+	if (!fMedBook.TakeDoseOf(medId, amount, static_cast<int64_t>(time(NULL)),
+			error))
+		ShowError("The dose was not recorded.", error);
+	BookChanged();
 }
 
 
@@ -826,7 +870,7 @@ DoseWindow::ShowError(const char* what, const std::string& error)
 	BString text(what);
 	if (!error.empty())
 		text << "\n\n" << error.c_str();
-	BAlert* alert = new BAlert("Peptide Dose", text.String(), "OK", NULL,
+	BAlert* alert = new BAlert("Medication Manager", text.String(), "OK", NULL,
 		NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT);
 	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
 	alert->Go(NULL);
@@ -836,14 +880,19 @@ DoseWindow::ShowError(const char* what, const std::string& error)
 void
 DoseWindow::_ShowAbout()
 {
-	BAlert* alert = new BAlert("About Peptide Dose",
-		"Peptide Dose\n\n"
-		"Works out how much to draw into a syringe for a dose from a vial "
-		"of powder mixed with bacteriostatic water, or how much water to mix "
-		"so a dose fills a chosen amount of the syringe.\n\n"
+	BAlert* alert = new BAlert("About Medication Manager",
+		"Medication Manager\n\n"
+		"Keeps your medications, their schedules and every dose you take: "
+		"pills, insulin, and peptides mixed with bacteriostatic water. "
+		"Records glucose readings and charts them with your insulin "
+		"doses.\n\n"
+		"The calculator works out how much to draw into a syringe for a "
+		"dose from a mixed vial, or how much water to mix so a dose fills a "
+		"chosen amount of the syringe.\n\n"
 		"Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. "
 		"MIT License.\n\n"
-		"Peptide Dose does arithmetic only. It is not medical advice.",
+		"Medication Manager does arithmetic and keeps records only. It is "
+		"not medical advice.",
 		"OK");
 	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
 	alert->Go(NULL);

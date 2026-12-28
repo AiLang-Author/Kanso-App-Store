@@ -191,7 +191,7 @@ TestCounted()
 	Book book = {};
 	Med& med = AddCountMed(book, "Vitamin D", "1 capsule, 2000 IU",
 		Noon(monday) - 60);
-	med.supply = 3;
+	med.supply = 3 * kAmountScale;
 	med.timesPerDay = 2;
 	const int64_t id = med.id;
 	CheckInt("counted left", DosesLeft(book, med), 3);
@@ -211,6 +211,147 @@ TestCounted()
 	CheckInt("one med", book.meds.size(), 1);
 	CheckInt("one dose", book.doses.size(), 1);
 	CheckInt("ids distinct", book.meds[0].id != book.doses[0].id, 1);
+
+	// Half a tablet twice a day from a bottle of 10: 20 doses, 10 days.
+	Book halves = {};
+	Med& half = AddCountMed(halves, "Half", "10 mg tablet", Noon(monday) - 60);
+	half.amount = 50;
+	half.supply = 10 * kAmountScale;
+	half.timesPerDay = 2;
+	CheckInt("half doses", DosesLeft(halves, half), 20);
+	CheckInt("half runs out", RunsOutDay(halves, half, monday), monday + 10);
+	Dose& taken = AddDose(halves, half, Noon(monday));
+	CheckInt("half dose amount", taken.amount, 50);
+	CheckInt("half supply left", SupplyLeft(halves, *FindMed(halves, 1)),
+		950);
+}
+
+
+static void
+TestTimes()
+{
+	std::vector<int32_t> times;
+	CheckInt("times parse", ParseTimes("21:00, 8", times), 1);
+	CheckInt("times count", times.size(), 2);
+	CheckText("times sorted", FormatTimes(times).c_str(), "08:00, 21:00");
+	CheckInt("times empty", ParseTimes(" ", times), 1);
+	CheckInt("times none", times.size(), 0);
+	CheckInt("times 24", ParseTimes("24:00", times), 0);
+	CheckInt("times 60", ParseTimes("8:60", times), 0);
+	CheckInt("times repeat", ParseTimes("8:00, 08:00", times), 0);
+	CheckInt("times junk", ParseTimes("8am", times), 0);
+	CheckInt("times sign", ParseTimes("-1", times), 0);
+	CheckInt("times seven", ParseTimes("1,2,3,4,5,6,7", times), 0);
+	CheckInt("times six", ParseTimes("1,2,3,4,5,6", times), 1);
+
+	// Every 8 hours for 10 days: an antibiotic course.
+	const int64_t monday = 20815;
+	Book book = {};
+	Med& med = AddCountMed(book, "Amoxicillin", "500 mg capsule",
+		Noon(monday));
+	ParseTimes("06:00, 14:00, 22:00", med.times);
+	med.endDay = monday + 9;
+	CheckInt("course a day", DosesOn(med, monday), 3);
+	CheckInt("course total", Scheduled(med, monday, monday + 30).doses, 30);
+}
+
+
+static void
+TestPeriods()
+{
+	// Monday 2026-12-28 is day 20815.
+	const int64_t wednesday = 20817;
+	CheckInt("week start", PeriodStart(kPeriodWeek, wednesday), 20815);
+	CheckInt("day start", PeriodStart(kPeriodDay, wednesday), wednesday);
+	CheckInt("month start", PeriodStart(kPeriodMonth, wednesday),
+		DayFromCivil(2026, 12, 1));
+	CheckInt("month end", PeriodEnd(kPeriodMonth, DayFromCivil(2026, 12, 1)),
+		DayFromCivil(2027, 1, 1));
+	CheckInt("month back", PeriodMove(kPeriodMonth, DayFromCivil(2027, 1, 1),
+		-13), DayFromCivil(2025, 12, 1));
+	CheckInt("week end", PeriodEnd(kPeriodWeek, 20815), 20822);
+	int64_t time;
+	CheckInt("time today", ParseLocalTime("07:30", 20815, time), 1);
+	CheckInt("time today value", time, 20815LL * 86400 + 7 * 3600 + 1800);
+	CheckInt("time dated", ParseLocalTime("2026-12-29 21:05", 20815, time), 1);
+	CheckInt("time dated value", time, 20816LL * 86400 + 21 * 3600 + 300);
+	CheckInt("time junk", ParseLocalTime("soon", 20815, time), 0);
+	CheckInt("time bad day", ParseLocalTime("2026-13-01 08:00", 20815, time),
+		0);
+}
+
+
+static void
+TestInsulin()
+{
+	const int64_t monday = 20815;
+	Book book = {};
+	Med& med = AddInsulinMed(book, "Rapid", Noon(monday) - 60);
+	CheckInt("insulin pen", med.mix.syringe, kPenDevice);
+	CheckInt("insulin asks", med.askAmount, 1);
+	CheckInt("insulin U-100", med.unitsPerMl, 100);
+	// A 3 mL pen of U-100 holds 300 units.
+	med.supply = 300 * kAmountScale;
+	med.amount = 6 * kAmountScale;
+	Dose& dose = AddDoseOf(book, med, 750, Noon(monday));
+	CheckInt("insulin amount", dose.amount, 750);
+	// 7.5 units of U-100 is 75 uL.
+	CheckInt("insulin draw", dose.drawNl, 75000);
+	CheckInt("insulin left", SupplyLeft(book, *FindMed(book, 1)), 29250);
+	CheckInt("insulin doses left", DosesLeft(book, *FindMed(book, 1)), 48);
+	CheckInt("U-500 volume", InsulinNl(1000, 500), 20000);
+}
+
+
+static void
+TestReadings()
+{
+	int32_t deci;
+	CheckInt("mg parse", ParseGlucose("104", false, deci), 1);
+	CheckInt("mg value", deci, 1040);
+	CheckInt("mmol parse", ParseGlucose("5.8", true, deci), 1);
+	CheckInt("mmol value", deci, 1045);
+	char text[32];
+	FormatGlucose(1045, true, text, sizeof(text));
+	CheckText("mmol format", text, "5.8");
+	FormatGlucose(1045, false, text, sizeof(text));
+	CheckText("mg format", text, "105");
+	CheckInt("glucose zero", ParseGlucose("0", false, deci), 0);
+	CheckInt("glucose huge", ParseGlucose("1000", false, deci), 0);
+	CheckInt("glucose word", ParseGlucose("high", false, deci), 0);
+
+	const int64_t noon = Noon(20815);
+	Book book = {};
+	AddReading(book, noon, 650, kTagFasting, "");
+	AddReading(book, noon + 60, 1200, kTagAfterMeal, "pasta, \"big\"");
+	AddReading(book, noon + 120, 2100, kTagBedtime, "");
+	AddReading(book, noon + 86400, 1000, kTagOther, "");
+	ReadingStats stats = StatsBetween(book, noon, noon + 86400,
+		kDefaultLowDeci, kDefaultHighDeci);
+	CheckInt("stats count", stats.count, 3);
+	CheckInt("stats min", stats.minDeci, 650);
+	CheckInt("stats max", stats.maxDeci, 2100);
+	CheckInt("stats average", AverageDeci(stats), 1317);
+	CheckInt("stats below", stats.below, 1);
+	CheckInt("stats in", stats.inRange, 1);
+	CheckInt("stats above", stats.above, 1);
+	CheckInt("stats none", AverageDeci(StatsBetween(book, 0, 1, 700, 1800)),
+		0);
+	RemoveReading(book, book.readings[0].id);
+	CheckInt("reading removed", book.readings.size(), 3);
+
+	CheckText("csv plain", CsvField("abc").c_str(), "abc");
+	CheckText("csv quoted", CsvField("a,\"b\"").c_str(), "\"a,\"\"b\"\"\"");
+	Med& med = AddInsulinMed(book, "Rapid", noon);
+	AddDoseOf(book, med, 450, noon + 30);
+	const std::string csv = ExportCsv(book, false);
+	CheckText("csv", csv.c_str(),
+		"time,what,name,amount,unit,tag,note\n"
+		"2026-12-28 12:00,dose,Rapid,4.5,units,,\n"
+		"2026-12-28 12:01,glucose,,120,mg/dL,After a meal,"
+			"\"pasta, \"\"big\"\"\"\n"
+		"2026-12-28 12:02,glucose,,210,mg/dL,Bedtime,\n"
+		"2026-12-29 12:00,glucose,,100,mg/dL,Other,\n");
 }
 
 
@@ -265,6 +406,10 @@ main()
 	TestVial();
 	TestCounted();
 	TestParts();
+	TestTimes();
+	TestPeriods();
+	TestInsulin();
+	TestReadings();
 	if (sFailures != 0) {
 		printf("%d failures\n", sFailures);
 		return 1;

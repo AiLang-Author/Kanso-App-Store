@@ -35,30 +35,6 @@ Today()
 }
 
 
-static int64_t
-MonthStart(int64_t dayNumber)
-{
-	int64_t year;
-	int32_t month;
-	int32_t day;
-	CivilFromDay(dayNumber, year, month, day);
-	return DayFromCivil(year, month, 1);
-}
-
-
-// The first day of the month steps months after the one dayNumber is in.
-static int64_t
-AddMonths(int64_t dayNumber, int32 steps)
-{
-	int64_t year;
-	int32_t month;
-	int32_t day;
-	CivilFromDay(dayNumber, year, month, day);
-	int64_t index = year * 12 + (month - 1) + steps;
-	return DayFromCivil(index / 12, static_cast<int32_t>(index % 12) + 1, 1);
-}
-
-
 ScheduleView::ScheduleView(TrackerHost* host)
 	:
 	BGroupView("Schedule", B_VERTICAL),
@@ -179,35 +155,14 @@ ScheduleView::SetPeriod(int32 period)
 void
 ScheduleView::_GoToday()
 {
-	const int64_t today = Today();
-	switch (fPeriod) {
-		case kDay:
-			fFirstDay = today;
-			break;
-		case kMonth:
-			fFirstDay = MonthStart(today);
-			break;
-		default:
-			fFirstDay = today - Weekday(today);
-			break;
-	}
+	fFirstDay = PeriodStart(fPeriod, Today());
 }
 
 
 void
 ScheduleView::_Move(int32 steps)
 {
-	switch (fPeriod) {
-		case kDay:
-			fFirstDay += steps;
-			break;
-		case kMonth:
-			fFirstDay = AddMonths(fFirstDay, steps);
-			break;
-		default:
-			fFirstDay += 7 * steps;
-			break;
-	}
+	fFirstDay = PeriodMove(fPeriod, fFirstDay, steps);
 	Refresh();
 }
 
@@ -216,17 +171,7 @@ void
 ScheduleView::_Range(int64_t& from, int64_t& to) const
 {
 	from = fFirstDay;
-	switch (fPeriod) {
-		case kDay:
-			to = from + 1;
-			break;
-		case kMonth:
-			to = AddMonths(from, 1);
-			break;
-		default:
-			to = from + 7;
-			break;
-	}
+	to = PeriodEnd(fPeriod, fFirstDay);
 }
 
 
@@ -266,9 +211,12 @@ ScheduleView::_AppendDay(BString& text, int64_t day, int64_t today)
 		else
 			text << "due";
 		text << "\t";
-		if (due > 1)
-			text << due << " x ";
+		// Clock times say how many; otherwise the count does.
+		if (due > 1 && med.times.empty())
+			text << due << " times: ";
 		AppendMedDose(text, med);
+		if (!med.times.empty())
+			text << " at " << FormatTimes(med.times).c_str();
 		if (day == med.endDay)
 			text << "  (last day of the cycle)";
 		text << "\n";
@@ -294,10 +242,13 @@ ScheduleView::_AppendTotals(BString& text, int64_t from, int64_t to)
 	for (const Med& med : book.meds) {
 		const Totals totals = Scheduled(med, from, to);
 		int64_t taken = 0;
+		int64_t takenAmount = 0;
 		for (const Dose& dose : book.doses) {
 			const int64_t day = LocalDay(dose.time);
-			if (dose.medId == med.id && day >= from && day < to)
+			if (dose.medId == med.id && day >= from && day < to) {
 				taken++;
+				takenAmount += dose.amount;
+			}
 		}
 		if (totals.doses == 0 && taken == 0)
 			continue;
@@ -316,6 +267,20 @@ ScheduleView::_AppendTotals(BString& text, int64_t from, int64_t to)
 			text << ", " << vials << (vials == 1 ? " vial" : " vials");
 			if (med.mix.syringe >= 0 && med.mix.syringe < kSyringeCount)
 				syringeNl[med.mix.syringe] += totals.nl;
+		} else if (med.kind == kCountMed && totals.doses > 0) {
+			text << ", ";
+			AppendAmount(text, totals.doses * med.amount);
+			if (!med.doseLabel.empty())
+				text << " x " << med.doseLabel.c_str();
+		} else if (med.kind == kInsulinMed) {
+			if (!med.askAmount && totals.doses > 0) {
+				text << ", ";
+				AppendAmount(text, totals.doses * med.amount);
+				text << " units due";
+			}
+			text << ", ";
+			AppendAmount(text, takenAmount);
+			text << " units taken";
 		}
 		text << "\n";
 	}

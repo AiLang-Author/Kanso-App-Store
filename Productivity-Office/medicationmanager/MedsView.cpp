@@ -45,7 +45,13 @@ enum {
 	kMsgSupply = 'msup',
 	kMsgActive = 'mact',
 	kMsgNewVial = 'mvia',
-	kMsgTake = 'mtak'
+	kMsgTake = 'mtak',
+	kMsgAddInsulin = 'mins',
+	kMsgAmount = 'mamt',
+	kMsgAskAmount = 'mask',
+	kMsgDevice = 'mdev',
+	kMsgConcentration = 'mcon',
+	kMsgClock = 'mclk'
 };
 
 static const char* kWeekdayLetters[] = {
@@ -94,15 +100,42 @@ MedsView::_BuildLayout()
 	fAddVial = _Button("Add from calculator", kMsgAddVial);
 	fAddVial->SetToolTip("Adds a peptide with the vial, water, dose and "
 		"syringe now in the Calculator tab.");
-	fAddOther = _Button("Add other medication", kMsgAddOther);
-	fAddOther->SetToolTip("Adds a tablet, capsule or other medication "
-		"counted in doses.");
+	fAddOther = _Button("Add pills or other", kMsgAddOther);
+	fAddOther->SetToolTip("Adds tablets, capsules, drops or any other "
+		"medication you count: an antibiotic course, a daily vitamin.");
+	fAddInsulin = _Button("Add insulin", kMsgAddInsulin);
+	fAddInsulin->SetToolTip("Adds an insulin taken by units, from a pen or "
+		"with a syringe.");
 	fDelete = _Button("Delete" B_UTF8_ELLIPSIS, kMsgDelete);
 
 	fName = _Field("name", "Name:", kMsgName);
-	fDoseLabel = _Field("label", "Dose:", kMsgDoseLabel);
-	fDoseLabel->SetToolTip("What one dose is, for example "
-		"\"1 tablet, 50 mg\".");
+	fDoseLabel = _Field("label", "Each one:", kMsgDoseLabel);
+	fDoseLabel->SetToolTip("What one of them is, as the label says, for "
+		"example \"500 mg capsule\".");
+	fAmount = _Field("amount", "Per dose:", kMsgAmount);
+	fAmount->SetToolTip("How many to take each time: 2, or 0.5 for half a "
+		"tablet. For insulin, the units.");
+	fAskAmount = new BCheckBox("ask", "Ask the units each time",
+		new BMessage(kMsgAskAmount));
+	fAskAmount->SetToolTip("Take dose now asks how many units you took. "
+		"Per dose is then the usual amount, filled in for you.");
+	BPopUpMenu* deviceMenu = new BPopUpMenu("device");
+	BMessage* penMessage = new BMessage(kMsgDevice);
+	penMessage->AddInt32("device", kPenDevice);
+	deviceMenu->AddItem(new BMenuItem("Pen", penMessage));
+	for (int32 i = 0; i < kSyringeCount; i++) {
+		BMessage* message = new BMessage(kMsgDevice);
+		message->AddInt32("device", i);
+		deviceMenu->AddItem(new BMenuItem(kSyringes[i].name, message));
+	}
+	fDevice = new BMenuField("device", "Taken with:", deviceMenu);
+	fConcentration = _Field("concentration", "Units per mL:",
+		kMsgConcentration);
+	fConcentration->SetToolTip("The insulin's strength: 100 for U-100, "
+		"200 for U-200, 500 for U-500.");
+	fClock = _Field("clock", "At:", kMsgClock);
+	fClock->SetToolTip("Times of day, for example \"08:00, 21:00\" or "
+		"\"6, 14, 22\" for every 8 hours. Empty for any time.");
 	fParts = _Field("parts", "Blend:", kMsgParts);
 	fParts->SetToolTip("For a vial with more than one peptide: each name "
 		"and its mg in the vial, for example \"CJC-1295 5, Ipamorelin 5\". "
@@ -149,9 +182,9 @@ MedsView::_BuildLayout()
 	fEnd->SetToolTip("The last day of the cycle, as 2027-02-25, or a number "
 		"of days such as 60 (counted from the start day). Empty for no "
 		"end.");
-	fSupply = _Field("supply", "Doses on hand:", kMsgSupply);
-	fSupply->SetToolTip("How many doses you have now. The count goes down "
-		"with each dose taken.");
+	fSupply = _Field("supply", "On hand:", kMsgSupply);
+	fSupply->SetToolTip("How many you have now: pills, or units left in the "
+		"pen or vial. The count goes down with each dose taken.");
 	fActive = new BCheckBox("active", "On the schedule",
 		new BMessage(kMsgActive));
 
@@ -176,6 +209,7 @@ MedsView::_BuildLayout()
 			.Add(listScroll)
 			.Add(fAddVial)
 			.Add(fAddOther)
+			.Add(fAddInsulin)
 			.Add(fDelete)
 		.End()
 		.AddGroup(B_VERTICAL, B_USE_DEFAULT_SPACING, 3)
@@ -183,15 +217,20 @@ MedsView::_BuildLayout()
 				.AddTextControl(fName, 0, 0)
 				.AddTextControl(fDoseLabel, 0, 1)
 				.AddTextControl(fParts, 0, 2)
-				.AddMenuField(fRepeat, 0, 4)
-				.AddTextControl(fEveryDays, 0, 5)
-				.Add(daysLabel, 2, 5)
-				.Add(weekdayRow, 1, 6, 2)
+				.AddTextControl(fAmount, 0, 3)
+				.Add(fAskAmount, 1, 4, 2)
+				.AddMenuField(fDevice, 0, 5)
+				.AddTextControl(fConcentration, 0, 6)
+				.AddMenuField(fRepeat, 0, 7)
+				.AddTextControl(fEveryDays, 0, 8)
+				.Add(daysLabel, 2, 8)
+				.Add(weekdayRow, 1, 9, 2)
 				.SetColumnWeight(1, 2.0f)
-				.AddMenuField(fTimes, 0, 7)
-				.AddTextControl(fStart, 0, 8)
-				.AddTextControl(fEnd, 0, 9)
-				.AddTextControl(fSupply, 0, 10)
+				.AddMenuField(fTimes, 0, 10)
+				.AddTextControl(fClock, 0, 11)
+				.AddTextControl(fStart, 0, 12)
+				.AddTextControl(fEnd, 0, 13)
+				.AddTextControl(fSupply, 0, 14)
 			.End()
 			.Add(fActive)
 			.Add(fStatus)
@@ -212,7 +251,13 @@ MedsView::AttachedToWindow()
 	fList->SetTarget(this);
 	fAddVial->SetTarget(this);
 	fAddOther->SetTarget(this);
+	fAddInsulin->SetTarget(this);
 	fDelete->SetTarget(this);
+	fAmount->SetTarget(this);
+	fAskAmount->SetTarget(this);
+	fDevice->Menu()->SetTargetForItems(this);
+	fConcentration->SetTarget(this);
+	fClock->SetTarget(this);
 	fName->SetTarget(this);
 	fDoseLabel->SetTarget(this);
 	fParts->SetTarget(this);
@@ -251,6 +296,9 @@ MedsView::MessageReceived(BMessage* message)
 		case kMsgAddOther:
 			_AddOther();
 			break;
+		case kMsgAddInsulin:
+			_AddInsulin();
+			break;
 		case kMsgDelete:
 			_AskDelete();
 			break;
@@ -273,10 +321,15 @@ MedsView::MessageReceived(BMessage* message)
 		case kMsgEnd:
 		case kMsgSupply:
 		case kMsgActive:
+		case kMsgAmount:
+		case kMsgAskAmount:
+		case kMsgConcentration:
+		case kMsgClock:
 			_ApplyField(message->what);
 			break;
 		case kMsgRepeat:
 		case kMsgTimes:
+		case kMsgDevice:
 			_ApplyMenu(message);
 			break;
 		case kMsgWeekday:
@@ -352,21 +405,49 @@ MedsView::_SetField(BTextControl* field, const char* text)
 }
 
 
+// Shows or hides a field of one kind of medication only.
+void
+MedsView::_ShowIf(BView* view, bool show)
+{
+	if (show && view->IsHidden(view))
+		view->Show();
+	else if (!show && !view->IsHidden(view))
+		view->Hide();
+}
+
+
 void
 MedsView::_EnableEditor(const Med* med)
 {
 	const bool chosen = med != NULL;
 	const bool vial = chosen && med->kind == kVialMed;
+	const bool counted = chosen && med->kind == kCountMed;
+	const bool insulin = chosen && med->kind == kInsulinMed;
 	fDelete->SetEnabled(chosen);
 	fName->SetEnabled(chosen);
-	fDoseLabel->SetEnabled(chosen && !vial);
+	fDoseLabel->SetEnabled(counted);
+	fAmount->SetEnabled(counted || insulin);
+	fAskAmount->SetEnabled(insulin);
+	fDevice->SetEnabled(insulin);
+	fConcentration->SetEnabled(insulin);
+	fClock->SetEnabled(chosen);
+	// Fields of another kind of medication are not shown at all.
+	_ShowIf(fDoseLabel, !chosen || counted);
+	_ShowIf(fParts, !chosen || vial);
+	_ShowIf(fAmount, !chosen || counted || insulin);
+	_ShowIf(fAskAmount, insulin);
+	_ShowIf(fDevice, insulin);
+	_ShowIf(fConcentration, insulin);
+	_ShowIf(fUseCalculator, !chosen || vial);
+	_ShowIf(fNewVial, !chosen || vial);
 	fParts->SetEnabled(vial);
 	fUseCalculator->SetEnabled(vial);
 	fRepeat->SetEnabled(chosen);
 	fEveryDays->SetEnabled(chosen && med->repeat == kEveryNDays);
 	for (int32 day = 0; day < 7; day++)
 		fWeekdays[day]->SetEnabled(chosen && med->repeat == kOnWeekdays);
-	fTimes->SetEnabled(chosen);
+	// Clock times set the count themselves.
+	fTimes->SetEnabled(chosen && med->times.empty());
 	fStart->SetEnabled(chosen);
 	fEnd->SetEnabled(chosen);
 	fSupply->SetEnabled(chosen && !vial);
@@ -393,8 +474,27 @@ MedsView::_ShowSelected()
 	}
 
 	_SetField(fName, med->name.c_str());
-	_SetField(fDoseLabel, med->kind == kVialMed ? "" : med->doseLabel.c_str());
+	_SetField(fDoseLabel, med->kind == kCountMed ? med->doseLabel.c_str() : "");
 	_SetField(fParts, FormatParts(med->parts).c_str());
+	BString amount;
+	if (med->kind != kVialMed)
+		AppendAmount(amount, med->amount);
+	_SetField(fAmount, amount.String());
+	fAskAmount->SetValue(med->kind == kInsulinMed && med->askAmount
+		? B_CONTROL_ON : B_CONTROL_OFF);
+	BString concentration;
+	if (med->kind == kInsulinMed)
+		concentration << med->unitsPerMl;
+	_SetField(fConcentration, concentration.String());
+	if (med->kind == kInsulinMed) {
+		BMenuItem* device = fDevice->Menu()->ItemAt(
+			med->mix.syringe == kPenDevice ? 0 : med->mix.syringe + 1);
+		if (device != NULL)
+			device->SetMarked(true);
+	}
+	_SetField(fClock, FormatTimes(med->times).c_str());
+	fSupply->SetLabel(med->kind == kInsulinMed ? "Units left:" : "On hand:");
+	fAmount->SetLabel(med->kind == kInsulinMed ? "Units a dose:" : "Per dose:");
 
 	BMenuItem* repeat = fRepeat->Menu()->ItemAt(
 		med->repeat >= 0 && med->repeat <= kOnWeekdays ? med->repeat : 0);
@@ -419,7 +519,7 @@ MedsView::_ShowSelected()
 	_SetField(fEnd, end);
 	BString supply;
 	if (med->kind != kVialMed)
-		supply << DosesLeft(fHost->Meds().Data(), *med);
+		AppendAmount(supply, SupplyLeft(fHost->Meds().Data(), *med));
 	_SetField(fSupply, supply.String());
 	fActive->SetValue(med->active ? B_CONTROL_ON : B_CONTROL_OFF);
 	_ShowStatus(*med);
@@ -480,7 +580,13 @@ MedsView::_ShowStatus(const Med& med)
 		text << " left, " << left << (left == 1 ? " dose" : " doses")
 			<< ".\n";
 	} else {
-		text << left << (left == 1 ? " dose" : " doses") << " on hand.\n";
+		BString on;
+		AppendAmount(on, SupplyLeft(book, med));
+		text << on << (med.kind == kInsulinMed ? " units left" : " on hand")
+			<< ", " << left << (left == 1 ? " dose" : " doses");
+		if (med.kind == kInsulinMed && med.askAmount)
+			text << " at the usual amount";
+		text << ".\n";
 	}
 
 	const int64_t shortDay = RunsOutDay(book, med, today);
@@ -490,7 +596,8 @@ MedsView::_ShowStatus(const Med& med)
 		text << "Enough until ";
 		AppendDay(text, shortDay - 1);
 		text << ". ";
-		text << (med.kind == kVialMed ? "Mix a new vial by " : "Restock by ");
+		text << (med.kind == kVialMed ? "Mix a new vial by "
+			: med.kind == kInsulinMed ? "New pen or vial by " : "Restock by ");
 		AppendDay(text, shortDay);
 		text << ".";
 	} else if (med.active) {
@@ -556,7 +663,7 @@ MedsView::_AddOther()
 	name << "Medication " << fHost->Meds().Data().meds.size() + 1;
 	int64_t id;
 	std::string error;
-	if (!fHost->Meds().AddCountMed(name.String(), "1 tablet", Now(), id,
+	if (!fHost->Meds().AddCountMed(name.String(), "tablet", Now(), id,
 			error)) {
 		fHost->ShowError("The medication was not saved.", error);
 		return;
@@ -565,6 +672,35 @@ MedsView::_AddOther()
 	fHost->BookChanged();
 	fName->MakeFocus(true);
 	fName->TextView()->SelectAll();
+}
+
+
+void
+MedsView::_AddInsulin()
+{
+	int64_t id;
+	std::string error;
+	if (!fHost->Meds().AddInsulinMed("Insulin", Now(), id, error)) {
+		fHost->ShowError("The insulin was not saved.", error);
+		return;
+	}
+	fSelectedId = id;
+	fHost->BookChanged();
+	fName->MakeFocus(true);
+	fName->TextView()->SelectAll();
+}
+
+
+// Reads an amount in hundredths: "2", "0.5", "7.5".
+bool
+MedsView::_ReadAmount(BTextControl* field, const char* what, int64_t& amount)
+{
+	if (ParseFixed(field->Text(), 2, kMaxAmount, amount))
+		return true;
+	fHost->ShowError(what,
+		"A number such as 2, 0.5 or 7.5, up to two decimals.");
+	_ShowSelected();
+	return false;
 }
 
 
@@ -692,19 +828,57 @@ MedsView::_ApplyField(uint32 what)
 		}
 		case kMsgSupply:
 		{
-			char* end = NULL;
-			const long long supply = strtoll(fSupply->Text(), &end, 10);
-			if (end == fSupply->Text() || *end != '\0' || supply < 0
-				|| supply > 100000) {
-				fHost->ShowError("Enter the doses on hand.",
-					"A whole number from 0 to 100000.");
-				_ShowSelected();
+			int64_t supply;
+			if (!_ReadAmount(fSupply, "Enter how many you have now.", supply))
 				return;
-			}
 			// The count is as of now: doses before now no longer count
 			// against it.
 			med.supply = supply;
 			med.vialTime = Now();
+			break;
+		}
+		case kMsgAmount:
+		{
+			int64_t amount;
+			if (!_ReadAmount(fAmount, "Enter how many per dose.", amount))
+				return;
+			if (amount == 0 && !(med.kind == kInsulinMed && med.askAmount)) {
+				fHost->ShowError("Enter how many per dose.",
+					"A dose of 0 records nothing. Enter 1, 2, 0.5 and so on.");
+				_ShowSelected();
+				return;
+			}
+			med.amount = amount;
+			break;
+		}
+		case kMsgAskAmount:
+			med.askAmount = fAskAmount->Value() == B_CONTROL_ON;
+			break;
+		case kMsgConcentration:
+		{
+			const long units = strtol(fConcentration->Text(), NULL, 10);
+			if (units < 1 || units > 1000) {
+				fHost->ShowError("Enter the insulin's units per mL.",
+					"100 for U-100, 200 for U-200, 500 for U-500.");
+				_ShowSelected();
+				return;
+			}
+			med.unitsPerMl = static_cast<int32_t>(units);
+			break;
+		}
+		case kMsgClock:
+		{
+			std::vector<int32_t> times;
+			if (!ParseTimes(fClock->Text(), times)) {
+				fHost->ShowError("Enter the times of day.",
+					"Hours and minutes, with commas between, for example "
+					"08:00, 21:00. Up to six times a day.");
+				_ShowSelected();
+				return;
+			}
+			med.times = times;
+			if (!times.empty())
+				med.timesPerDay = static_cast<int32_t>(times.size());
 			break;
 		}
 		case kMsgActive:
@@ -728,6 +902,9 @@ MedsView::_ApplyMenu(BMessage* message)
 	else if (message->what == kMsgTimes
 		&& message->FindInt32("times", &value) == B_OK)
 		med.timesPerDay = value;
+	else if (message->what == kMsgDevice
+		&& message->FindInt32("device", &value) == B_OK)
+		med.mix.syringe = value;
 	_Apply(med);
 }
 
@@ -783,8 +960,5 @@ MedsView::_TakeDose()
 	Med med;
 	if (!_Selected(med))
 		return;
-	std::string error;
-	if (!fHost->Meds().TakeDose(med.id, Now(), error))
-		fHost->ShowError("The dose was not recorded.", error);
-	fHost->BookChanged();
+	fHost->TakeDose(med.id);
 }
