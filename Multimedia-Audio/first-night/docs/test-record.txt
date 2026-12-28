@@ -1,0 +1,6 @@
+date: 2026-12-28
+commit: 45805119425bbfbcbae6fdf358486d62516e7bc9
+version: 1.0.0
+machine: QEMU x86_64, Kanso OS R4.1
+result: OK
+screenshot: docs/first-night.png
