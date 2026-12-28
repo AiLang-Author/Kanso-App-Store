@@ -1,8 +1,8 @@
 {
 	"WELCOME": "VS Code",
 	"LOGIN_BELOW": "Sign in with the VS Code password you chose.",
-	"LOGIN_PASSWORD": "",
-	"LOGIN_USING_HASHED_PASSWORD": "",
+	"LOGIN_PASSWORD": "It can be different from your Kanso password.",
+	"LOGIN_USING_HASHED_PASSWORD": "It can be different from your Kanso password.",
 	"SUBMIT": "Sign in",
 	"PASSWORD_PLACEHOLDER": "Password"
 }
