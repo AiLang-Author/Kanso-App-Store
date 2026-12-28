@@ -1,0 +1,8 @@
+{
+	"WELCOME": "VS Code",
+	"LOGIN_BELOW": "Sign in with the VS Code password you chose.",
+	"LOGIN_PASSWORD": "",
+	"LOGIN_USING_HASHED_PASSWORD": "",
+	"SUBMIT": "Sign in",
+	"PASSWORD_PLACEHOLDER": "Password"
+}
