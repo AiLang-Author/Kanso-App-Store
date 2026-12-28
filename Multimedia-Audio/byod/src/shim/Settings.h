@@ -1,0 +1,52 @@
+// What JUCE and the modules of ChowDSP are told, in place of what their CMake files make.
+
+#pragma once
+
+#define JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED 1
+#define JUCE_STANDALONE_APPLICATION 0
+#define JUCE_USE_CURL 0
+#define JUCE_WEB_BROWSER 0
+#define JUCE_USE_FLAC 0
+#define JUCE_USE_OGGVORBIS 0
+#define JUCE_DISPLAY_SPLASH_SCREEN 0
+#define JUCE_REPORT_APP_USAGE 0
+#define JucePlugin_Name "BYOD"
+#define JucePlugin_Manufacturer "ChowDSP"
+#define RTNEURAL_USE_XSIMD 1
+#define RTNEURAL_DEFAULT_ALIGNMENT 16
+#define _USE_MATH_DEFINES 1
+#define JUCE_MODULE_AVAILABLE_juce_core 1
+#define JUCE_MODULE_AVAILABLE_juce_events 1
+#define JUCE_MODULE_AVAILABLE_juce_data_structures 1
+#define JUCE_MODULE_AVAILABLE_juce_audio_basics 1
+#define JUCE_MODULE_AVAILABLE_juce_audio_formats 1
+#define JUCE_MODULE_AVAILABLE_juce_audio_processors 1
+#define JUCE_MODULE_AVAILABLE_juce_dsp 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_core 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_data_structures 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_json 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_listeners 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_logging 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_reflection 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_serialization 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_units 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_buffers 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_compressor 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_dsp_data_structures 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_dsp_utils 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_eq 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_filters 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_math 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_reverb 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_simd 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_sources 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_waveshapers 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_rhythm 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_parameters 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_plugin_utils 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_presets 1
+#define JUCE_MODULE_AVAILABLE_chowdsp_version 1
+#define JUCE_MODULE_AVAILABLE_juce_graphics 1
+#define JUCE_MODAL_LOOPS_PERMITTED 1
+#define BYOD_BUILD_PRESET_SERVER 0
+#define BYOD_ENABLE_ADD_ON_MODULES 0

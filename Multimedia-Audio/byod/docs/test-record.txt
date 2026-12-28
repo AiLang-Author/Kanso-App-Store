@@ -1,0 +1,38 @@
+date: 2026-12-28
+commit: the one that adds this file
+version: 1.3.1
+machine: QEMU, Kanso OS V1 Beta R4.1, the MediaWerks 9.11.0.7 sources
+result: OK
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from the FX panel of a track and closes
+             again, also when the effect is taken away while it plays with a
+             menu open, or when MediaWerks quits with a menu open (needs
+             MediaWerks 9.11.0.7). Every one of the 69 pedals was put on the
+             board and looked at. Tried: adding, moving, copying, replacing and
+             removing pedals, connecting and disconnecting cables, undo and
+             redo, knobs, the circuit parts, the keyboard, the credits, making
+             the window smaller and larger. Meters, tuner and scope move while
+             it plays. About 850 random clicks, drags and keys during playback:
+             no crash.
+Files        A board was saved and opened again from My presets. An impulse
+             response of one's own (.wav) was opened in Amp IRs.
+Sound        Modern Hi-Gain with a turned knob: two mixdowns are the same to the
+             bit, and so is a third after save, quit and open.
+Song         Saved, quit and opened again: the board is back. An effect that was
+             removed comes back with undo, with its board.
+
+On the build machine
+Pedals       All 69: no faults, and the same sound after the state is loaded
+             again, to the bit except Centaur (48 dB down). The size of the
+             blocks makes no difference above -68 dB.
+Presets      All 40 at 44.1, 88.2, 96 and 192 kHz, with blocks of 32 to 1024
+             samples and with bad samples at the input: no faults. Two mixdowns
+             with playing in between are the same to the bit.
+Tuner        15 notes from B0 (30.9 Hz) to A5 (880 Hz) all read 0 cents. The
+             original's tuner reads up to 16 cents flat.
+Also         2100 times opened and closed in a row: no crash. Address and
+             undefined behaviour sanitizers find one thing, in RTNeural: it
+             reads past a row of weights, but multiplies what it reads by zero.
+
+Not tested   A real sound card, mono tracks, a MIDI controller.
