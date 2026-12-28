@@ -484,6 +484,8 @@ MedsView::_EnableEditor(const Med* med)
 	_ShowIf(fDevice, insulin);
 	_ShowIf(fConcentration, insulin);
 	_ShowIf(fUseCalculator, !chosen || vial);
+	// A vial counts what is left by mass: it has no supply to enter.
+	_ShowIf(fSupply, !chosen || counted || insulin);
 	_ShowIf(fPerContainer, counted || insulin);
 	_ShowIf(fPerUnit, counted || insulin);
 	// The repeat's own fields only for that repeat.
