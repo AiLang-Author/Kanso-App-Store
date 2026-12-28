@@ -120,7 +120,11 @@ build_runtime() {
 build_m4() { plain m4; }
 build_bison() { plain bison --disable-yacc; }
 build_flex() { ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes plain flex --disable-shared; ln -sf flex "$STAGE/usr/bin/lex"; }
-build_make() { plain make --without-guile; }
+build_make() {
+	conf make --prefix=/usr --datarootdir=$DATA --disable-nls --without-guile
+	sed -i 's|^#define MAKE_CXX .*|#define MAKE_CXX "g++"|' src/config.h
+	make -j"$JOBS" MAKEINFO=true; make MAKEINFO=true DESTDIR="$STAGE" install
+}
 build_pkgconf() { plain pkgconf --disable-shared --with-pkg-config-dir=/usr/lib/pkgconfig:/usr/share/pkgconfig; ln -sf pkgconf "$STAGE/usr/bin/pkg-config"; }
 build_autoconf() { M4=/usr/bin/m4 PERL=/usr/bin/perl plain autoconf; }
 build_automake() { PATH="$BR/host/bin:$PATH" PERL=/usr/bin/perl plain automake; }
@@ -140,6 +144,14 @@ build_perl() {
 		-Dld="${X}gcc" -Dccflags=-O2 -Dldflags=-lm -Dmydomain= -Dmyhostname=noname \
 		-Dmyuname=Kanso -Dosname=linux -Dperladmin=root
 	make -j"$JOBS" all; make DESTDIR="$STAGE" install.perl install.sym
+	# Strip cross-tool prefixes and remaining build-machine paths from config.
+	local pa=$STAGE$l/arch
+	chmod -R u+w "$pa"
+	grep -rlI "/$T-" "$pa" | xargs -r sed -i -E "s|/[^ '\"]*/$T-||g"
+	for f in "$pa"/{Config.pm,Config_heavy.pl,CORE/config.h}; do
+		[ -f "$f" ] || continue
+		sed -i "s|$BR/host/$T/sysroot|/|g; s|$BR/[^ '\"]*||g; s|$OUT/[^ '\"]*||g" "$f"
+	done
 }
 build_cmake() {
 	cmake "$SRC/cmake" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_SYSTEM_NAME=Linux \
@@ -166,6 +178,11 @@ unpack perl perl-5.38.2.tar.xz
 unpack cmake cmake-3.28.1.tar.gz
 for s in gmp mpfr mpc m4 make binutils gcc runtime bison flex pkgconf autoconf automake ninja perl cmake; do step $s; done
 
+# Sysroot headers may record the cross compiler that built them.
+grep -rlI '/home/bob' "$STAGE/usr/include" 2>/dev/null | while read -r f; do
+	sed -i -E "s|/[^ '\"]*/$T-||g; s|/home/bob/[^ '\"]*bin/||g; s|/home/bob|/home/user|g" "$f"
+done
+
 # Strip, then refuse anything another compiler made.
 find "$STAGE/usr/bin" "$STAGE/usr/libexec" -type f | while read -r f; do
 	[ "$(head -c 4 "$f" | od -An -tx1 | tr -d ' ')" != 7f454c46 ] || "${X}strip" --strip-unneeded "$f"
@@ -173,4 +190,15 @@ done
 bad=$(find "$STAGE" -type f \( -name '*.o' -o -name '*.a' -o -perm -u+x \) | while read -r f; do
 	"${X}readelf" -p .comment "$f" 2>/dev/null | grep -oE 'GCC: \([^)]*\) [0-9.]+' | grep -v " $GV\$" | sort -u | sed "s|^|$f: |"; done || true)
 [ -z "$bad" ] || { echo "build-sdk: made by another compiler:" >&2; echo "$bad" | head >&2; exit 1; }
+
+# A glibc header copied by GCC's fixincludes; the real one is in /usr/include.
+rm -f "$STAGE/usr/lib/gcc/$T/$GV/include-fixed/pthread.h"
+
+# No file in the stage may reference the build machine's home directory.
+leaked=$(grep -rlI '/home/bob' "$STAGE" 2>/dev/null || true)
+if [ -n "$leaked" ]; then
+	echo "build-sdk: stage leaks build-machine paths:" >&2
+	echo "$leaked" | while read -r f; do grep -nI '/home/bob' "$f"; done | head -20 >&2
+	exit 1
+fi
 echo "SDK compiler and tools are in $STAGE"

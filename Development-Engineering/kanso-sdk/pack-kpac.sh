@@ -7,7 +7,7 @@
 # BR_OUT                buildroot output folder (readelf)
 # KANSO_BASE_PROVIDES   list of the libraries Kanso OS itself has
 # KPAC                  kpac program (default: kpac on PATH)
-# VERSION               package version (default 2.0.0)
+# VERSION               package version (default 2.0.1)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -16,7 +16,7 @@ OUT=${OUT:-$HOME/kanso-sdk-out}
 OS=${KANSO_OS_DIR:?set KANSO_OS_DIR to a Kanso OS checkout}
 READELF=${BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-readelf
 KPAC=${KPAC:-kpac}
-VERSION=${VERSION:-2.0.0}
+VERSION=${VERSION:-2.0.1}
 FILES=$HERE/buildroot/package/kanso-sdk
 T=x86_64-buildroot-linux-gnu
 S=$OUT/kpac/stage
@@ -39,7 +39,11 @@ for f in "$U/bin/$T"-*; do ln -sfn "${f##*/"$T"-}" "$f"; done
 ln -sfn g++ "$U/bin/c++"
 # Perl remembers the cross compiler it was built with. On Kanso that is gcc.
 chmod -R u+w "$U/lib/kanso/sdk/perl5"
-grep -rlI "/$T-" "$U/lib/kanso/sdk/perl5/arch" | xargs -r sed -i -E "s|/[^ '\"]*/$T-||g"
+{ grep -rlI "/$T-" "$U/lib/kanso/sdk/perl5/arch" || true; } | xargs -r sed -i -E "s|/[^ '\"]*/$T-||g"
+# Strip any remaining build-machine paths from perl config.
+for f in "$U"/lib/kanso/sdk/perl5/arch/{Config.pm,Config_heavy.pl,CORE/config.h}; do
+	[ -f "$f" ] && sed -i -E "s|/home/bob/[^ '\"]*||g" "$f"
+done
 # A glibc header copied by GCC's build. The real one is in /usr/include.
 rm -f "$U/lib/gcc/$T/13.2.0/include-fixed/pthread.h"
 # Two names of one file: keep the first and link the second to it.
