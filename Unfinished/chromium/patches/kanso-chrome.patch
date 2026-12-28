@@ -6,6 +6,20 @@
 # libresolv.so.2. Headless Ozone has no global shortcut listener, so
 # GetInstance returns null instead of falling off the end of the function.
 
+diff --git a/base/process/launch_posix.cc b/base/process/launch_posix.cc
+--- a/base/process/launch_posix.cc
++++ b/base/process/launch_posix.cc
+@@ -279,7 +279,9 @@
+     }
+ 
+     int ret = IGNORE_EINTR(close(static_cast<int>(fd)));
+-    DPCHECK(ret == 0);
++    // Kanso: closing a memory-mapped file on /users can report EIO. The
++    // descriptor is closed anyway, and this child never used it.
++    DPCHECK(ret == 0 || errno == EIO);
+   }
+ }
+ 
 diff --git a/build/toolchain/gcc_toolchain.gni b/build/toolchain/gcc_toolchain.gni
 index 45b77921d6..6cafefedbe 100644
 --- a/build/toolchain/gcc_toolchain.gni
@@ -207,6 +221,30 @@ index a722d56ea1..2f57cc173a 100644
 +#endif  // BUILDFLAG(IS_LINUX) && !BUILDFLAG(USE_DBUS)
  
  }  // namespace platform_util
+diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
+--- a/chrome/browser/ui/startup/infobar_utils.cc
++++ b/chrome/browser/ui/startup/infobar_utils.cc
+@@ -253,19 +253,7 @@
+   infobars::ContentInfoBarManager* infobar_manager =
+       infobars::ContentInfoBarManager::FromWebContents(web_contents);
+ 
+-  if (!google_apis::HasAPIKeyConfigured()) {
+-    if (infobars::IsInfoBarMigrated(
+-            infobars::InfoBarDelegate::GOOGLE_API_KEYS_INFOBAR_DELEGATE)) {
+-      if (auto* manager =
+-              infobars::BrowserInfoBarManager::From(g_browser_process)) {
+-        manager->Show(
+-            tabs::TabInterface::GetFromContents(web_contents),
+-            infobars::InfoBarDelegate::GOOGLE_API_KEYS_INFOBAR_DELEGATE);
+-      }
+-    } else {
+-      GoogleApiKeysInfoBarDelegate::Create(infobar_manager);
+-    }
+-  }
++  // Kanso ships no Google API keys, so there is no notice about them.
+ 
+   if (ObsoleteSystem::IsObsoleteNowOrSoon()) {
+     PrefService* local_state = g_browser_process->local_state();
 diff --git a/chrome/browser/ui/webui/certificate_manager/client_cert_sources.cc b/chrome/browser/ui/webui/certificate_manager/client_cert_sources.cc
 index 57b4d99498..b19c5aa451 100644
 --- a/chrome/browser/ui/webui/certificate_manager/client_cert_sources.cc

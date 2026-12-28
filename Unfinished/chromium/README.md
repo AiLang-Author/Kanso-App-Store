@@ -91,6 +91,18 @@ follows Num Lock and sends the number pad key codes. A 440 Hz tone, recorded
 at the ALSA output, was complete, with no gaps. Nobody has listened to it: the
 VM has no speaker.
 
+With H.264, AAC and Widevine built in, and the sandbox on: a stereo H.264 and
+AAC clip played in real time. Chromium downloaded Widevine 4.10.3112.0 by
+itself, about a minute after the first start, and a protected test film (VP9
+and Opus, up to 4K) played, with 20 of 819 frames dropped. The Widevine process
+runs under seccomp. Prime Video plays, tried by
+the owner in the VM.
+
+With a profile under `/users`, the browser aborted on about half of its starts:
+closing the memory-mapped `BrowserMetrics` file there returns EIO, which was a
+fatal check. The check now allows it, and ten starts in a row worked. The EIO
+itself comes from the `/users` file service and is still there.
+
 `--in-process-gpu` is required. The window belongs to the browser process, and
 a separate GPU process cannot draw in it.
 
@@ -108,18 +120,21 @@ turns search suggestions off. Chromium then says that it is managed.
   namespaces. Build `chrome_sandbox` and install it beside `chrome` as
   `chrome-sandbox`, owner root, mode 4755. Then leave out `--no-sandbox`. The
   new tab page came up this way, with seccomp on in every page process. Sites,
-  sound and video have not been tested with the sandbox on.
+  sound and video work with it on.
 - **No GPU drawing.** Frames are drawn in software.
 - **No system clipboard.** Copy and paste stay inside Chromium.
 - **No input method text.** Composed text is dropped.
 - **No USB security keys or passkeys.** They need udev.
-- **No H.264 or AAC, and no Widevine.** This build has
-  `proprietary_codecs = false` and `enable_widevine = false`, so Prime Video
-  and similar sites cannot play.
+- **Mono sound hangs all sound in Chromium.** This is a Kanso OS bug, not a
+  Chromium one: `kanso-audio-policy` links an ALSA stream to the speakers by
+  channel name and has no rule for a mono playback stream, so ALSA waits
+  forever.
+- **No Widevine on the first run** until the download has finished. Reload the
+  page after that.
+- No Dolby Digital Plus (`ec-3`), and no hardware-level Widevine.
 - Some scripts have no font and show as boxes.
 - **No NSS, no D-Bus.** The link uses stubs; real NSS comes after chrome
   links.
 - No package, no launcher, no menu entry.
 - `kanso-ozone/` refuses screen reading, input injection, clipboard writes
   and browser-started drags (`-EPERM`) on purpose.
-- Widevine stays on Iceweasel.

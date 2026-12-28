@@ -41,3 +41,12 @@ ozone_platform = "kanso"
 
 # Sound. headless.gn turns ALSA off.
 use_alsa = true
+
+# H.264 and AAC, and Widevine. Chromium downloads the Widevine library itself.
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+enable_widevine = true
+
+# Use the C H.264 encoder. The Rust one adds a flag to every WebRTC user,
+# about 25,000 compiles.
+media_use_rust_openh264 = false
