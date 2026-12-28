@@ -677,7 +677,7 @@ void WindowPeek::SetDesktopBackground(int32 mode,bool all) {
 
  // wake up tracker
  wakeup.what = B_RESTORE_BACKGROUND_IMAGE;
- BMessenger("application/x-vnd.Be-TRAK").SendMessage(&wakeup,&reply);
+ BMessenger("application/x-vnd.Kanso-FileManager").SendMessage(&wakeup,&reply);
 
  if (mode == B_BACKGROUND_MODE_USE_ORIGIN) be_roster->Launch("application/x-vnd.Be-BACK");
 }

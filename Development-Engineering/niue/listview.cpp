@@ -207,7 +207,7 @@ listview::MessageReceived(BMessage *msg)
 			dir.GetEntry(&direntry);
 			direntry.GetPath(&dirpath);
 			
-			sysstring << "/system/Tracker ";
+			sysstring << "/usr/bin/FileManager ";
 			sysstring << dirpath.Path(); 
 			
 			//(new BAlert("Niue", sysstring.String(), "Ok", 0, 0, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();

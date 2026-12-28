@@ -151,7 +151,7 @@ TEnclosuresView::MessageReceived(BMessage *msg)
 			if (list) {
 				TListItem *item = (TListItem *) (list->ItemAt(msg->FindInt32("index")));
 				if (item) {
-					BMessenger tracker("application/x-vnd.Be-TRAK");
+					BMessenger tracker("application/x-vnd.Kanso-FileManager");
 					if (tracker.IsValid()) {
 						BMessage message(B_REFS_RECEIVED);
 						message.AddRef("refs", item->Ref());

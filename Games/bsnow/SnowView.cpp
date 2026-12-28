@@ -305,7 +305,7 @@ void SnowView::Pulse()
 		return; /* done */
 	if (fCachedParent)
 		return; /* we are in Tracker! */
-	BMessenger msgr("application/x-vnd.Be-TRAK");
+	BMessenger msgr("application/x-vnd.Kanso-FileManager");
 	BMessage msg(B_GET_PROPERTY), reply;
 	msg.AddSpecifier("Frame");
 	msg.AddSpecifier("View", "BSnow");
@@ -507,7 +507,7 @@ void SnowView::MouseUp(BPoint where)
 				 * don't even try talking to ourselve
 				 * with the window locked
 				 */
-	BMessenger msgr("application/x-vnd.Be-TRAK");
+	BMessenger msgr("application/x-vnd.Kanso-FileManager");
 	BMessage msg(B_DELETE_PROPERTY), reply;
 	msg.AddSpecifier("Replicant", "BSnow");
 	msg.AddSpecifier("Shelf");

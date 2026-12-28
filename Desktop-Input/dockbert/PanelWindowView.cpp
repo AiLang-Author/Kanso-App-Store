@@ -235,7 +235,7 @@ void TPanelWindowView::AttachedToWindow()
 		cpanel->AddItem( new TWorkspacesIcon() );
 		cpanel->AddItem( new TClockIcon() );
 
-		BEntry entry( "/boot/system/Tracker" );
+		BEntry entry( "/usr/bin/FileManager" );
 		entry_ref ref;
 		entry.GetRef( &ref );
 		AddShortcut( cpanel, ref );

@@ -323,7 +323,7 @@ void AttrifyWindow::MessageReceived(BMessage* message)
 			if (entry.GetRef(&resolvedRef) != B_OK)
 				break;
 			
-			BMessenger tracker("application/x-vnd.Be-TRAK");
+			BMessenger tracker("application/x-vnd.Kanso-FileManager");
 			if (!tracker.IsValid())
 				break;
 			
@@ -378,7 +378,7 @@ void AttrifyWindow::MessageReceived(BMessage* message)
 				entry_ref targetRef;
 				if (entry.GetRef(&targetRef) == B_OK) {
 					// Launch with Tracker (default application)
-					BMessenger tracker("application/x-vnd.Be-TRAK");
+					BMessenger tracker("application/x-vnd.Kanso-FileManager");
 					BMessage openMsg(B_REFS_RECEIVED);
 					openMsg.AddRef("refs", &targetRef);
 					tracker.SendMessage(&openMsg);

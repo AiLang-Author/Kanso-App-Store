@@ -727,7 +727,7 @@ void MainWindow::MessageReceived (BMessage *message)
 		case M_OPEN_FOLDER:
 		{
 			BRow *row;
-			const char *trackerSignature ("application/x-vnd.Be-TRAK");
+			const char *trackerSignature ("application/x-vnd.Kanso-FileManager");
 			status_t status = message->FindPointer ("row_pointer", (void**)&row);
 			if (status != B_OK) {
 				PRINT (("M_OPEN_FOLDER empty row_pointer\n"));

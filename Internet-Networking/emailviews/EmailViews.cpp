@@ -4386,7 +4386,7 @@ void EmailViewsWindow::MessageReceived(BMessage* message)
                 
                 if (query.GetNextEntry(&entry) == B_NO_ERROR) {
                     // Found existing Person file - open it via Tracker
-                    BMessenger tracker("application/x-vnd.Be-TRAK");
+                    BMessenger tracker("application/x-vnd.Kanso-FileManager");
                     if (tracker.IsValid()) {
                         entry_ref ref;
                         entry.GetRef(&ref);
@@ -4644,7 +4644,7 @@ void EmailViewsWindow::MessageReceived(BMessage* message)
                     if (entry.GetRef(&ref) == B_OK) {
                         // Send the query file to Tracker
                         // Tracker automatically opens .query files in the query editor
-                        BMessenger tracker("application/x-vnd.Be-TRAK");
+                        BMessenger tracker("application/x-vnd.Kanso-FileManager");
                         BMessage openMsg(B_REFS_RECEIVED);
                         openMsg.AddRef("refs", &ref);
                         tracker.SendMessage(&openMsg);
@@ -4666,7 +4666,7 @@ void EmailViewsWindow::MessageReceived(BMessage* message)
                 BEntry entry(queriesPath.Path());
                 entry_ref ref;
                 if (entry.GetRef(&ref) == B_OK) {
-                    BMessenger tracker("application/x-vnd.Be-TRAK");
+                    BMessenger tracker("application/x-vnd.Kanso-FileManager");
                     BMessage openMsg(B_REFS_RECEIVED);
                     openMsg.AddRef("refs", &ref);
                     tracker.SendMessage(&openMsg);

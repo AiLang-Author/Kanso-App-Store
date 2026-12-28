@@ -225,7 +225,7 @@ CommandsWindow::_ShowCommand()
 status_t
 CommandsWindow::_ShowInTracker(const entry_ref& ref, const node_ref* nref)
 {
-	BMessenger tracker("application/x-vnd.Be-TRAK");
+	BMessenger tracker("application/x-vnd.Kanso-FileManager");
 	if (!tracker.IsValid())
 		return B_ERROR;
 

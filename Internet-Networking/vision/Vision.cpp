@@ -79,7 +79,7 @@ const char* kSpecialThanks[] = { "Olathe", "Terminus", "Bob Maple", "Ted Stodgel
 const char* kSoundEventNames[] = { "Vision Nick Notification", 0 };
 
 const char* kAliasPathName = "Vision/Aliases";
-const char* kTrackerSig = "application/x-vnd.Be-TRAK";
+const char* kTrackerSig = "application/x-vnd.Kanso-FileManager";
 const char* kVisionSig = "application/x-vnd.Ink-Vision";
 
 // And so it begins....

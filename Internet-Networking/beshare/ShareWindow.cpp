@@ -1561,7 +1561,7 @@ ShareWindow::OpenTrackerFolder(const BDirectory & dir)
 	if (entry.GetRef(&ref) == B_NO_ERROR) {
 		BMessage msg(B_REFS_RECEIVED);
 		msg.AddRef("refs", &ref);
-		BMessenger("application/x-vnd.Be-TRAK").SendMessage(&msg);
+		BMessenger("application/x-vnd.Kanso-FileManager").SendMessage(&msg);
 	}
 }
 

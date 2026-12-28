@@ -1184,7 +1184,7 @@ EmailReaderWindow::MessageReceived(BMessage* msg)
 
 			// Move to trash via Tracker
 			if (fDraft || fIncoming) {
-				BMessenger tracker("application/x-vnd.Be-TRAK");
+				BMessenger tracker("application/x-vnd.Kanso-FileManager");
 				if (tracker.IsValid()) {
 					BMessage msg('Ttrs');
 					msg.AddRef("refs", fRef);
@@ -1290,7 +1290,7 @@ EmailReaderWindow::MessageReceived(BMessage* msg)
 				query.Fetch();
 
 				if (query.GetNextEntry(&entry) == B_NO_ERROR) {
-					BMessenger tracker("application/x-vnd.Be-TRAK");
+					BMessenger tracker("application/x-vnd.Kanso-FileManager");
 					if (tracker.IsValid()) {
 						entry_ref ref;
 						entry.GetRef(&ref);

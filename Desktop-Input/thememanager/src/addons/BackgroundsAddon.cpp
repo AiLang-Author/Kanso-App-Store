@@ -184,7 +184,7 @@ BackgroundThemesAddon::ApplyTheme(BMessage &theme, uint32 flags)
 	// as it would offset the next call by adding rgb_colors on existing ones
 	backgrounds.RemoveName(B__DESKTOP_COLOR);
 
-	BMessenger tracker("application/x-vnd.Be-TRAK");
+	BMessenger tracker("application/x-vnd.Kanso-FileManager");
 	BMessage m(B_RESTORE_BACKGROUND_IMAGE);
 
 	if (find_directory(B_DESKTOP_DIRECTORY, &pDesktop) < B_OK)

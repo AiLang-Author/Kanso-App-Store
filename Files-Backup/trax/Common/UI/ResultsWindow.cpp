@@ -183,7 +183,7 @@ void ResultsWindow :: ItemInvoked( int32 i )
 
 void ResultsWindow :: DisplayFile( ResultsItem * ri )
 {
-	BMessenger tracker( "application/x-vnd.Be-TRAK" ) ;
+	BMessenger tracker( "application/x-vnd.Kanso-FileManager" ) ;
 	if ( !tracker.IsValid() )
 	        return ;
 	
@@ -222,7 +222,7 @@ void ResultsWindow :: DisplayFile( ResultsItem * ri )
 
 void ResultsWindow :: LaunchFile( ResultsItem * ri )
 {
-	BMessenger tracker( "application/x-vnd.Be-TRAK" ) ;
+	BMessenger tracker( "application/x-vnd.Kanso-FileManager" ) ;
 	if ( !tracker.IsValid() )
 	        return ;
 	

@@ -2427,7 +2427,7 @@ delete_replicant(BMessenger tracker, int32 window, int32 index)
 static bool
 install_on_desktop(AssistantView *figure, BPoint where, bool replace)
 {
-	BMessenger tracker("application/x-vnd.Be-TRAK");
+	BMessenger tracker("application/x-vnd.Kanso-FileManager");
 	int32 window = 0;
 	int32 count = 0;
 	int32 i;

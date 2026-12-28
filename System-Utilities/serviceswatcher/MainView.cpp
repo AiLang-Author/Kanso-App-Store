@@ -26,9 +26,9 @@ MainView::MainView(BRect size, AppOptions options)
 	}
 
 	// Add other services
-	BEntry customEntry("/boot/system/Deskbar");
+	BEntry customEntry("/usr/bin/Deskbar");
 	_AddServiceListItem(customEntry, &options);
-	customEntry.SetTo("/boot/system/Tracker");
+	customEntry.SetTo("/usr/bin/FileManager");
 	_AddServiceListItem(customEntry, &options);
 
 	SetLayout(new BGroupLayout(B_VERTICAL));

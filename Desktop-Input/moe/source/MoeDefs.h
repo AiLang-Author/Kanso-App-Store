@@ -28,7 +28,7 @@
 #define MOE_DEFS_H
 
 
-#define TRACKER_APP_SIGNATURE "application/x-vnd.Be-TRAK"
+#define TRACKER_APP_SIGNATURE "application/x-vnd.Kanso-FileManager"
 #define DESKBAR_APP_SIGNATURE "application/x-vnd.Be-TSKB"
 
 #define MOE_APP_SIGNATURE "application/x-vnd.atomozero.Moe-AI"

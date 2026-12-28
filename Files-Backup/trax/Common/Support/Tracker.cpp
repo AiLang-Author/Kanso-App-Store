@@ -22,7 +22,7 @@ bool GetTrackerWindow( const entry_ref * ref, BMessenger * msgr )
 {
 	int32 ridx = 1 ;
 
-	BMessenger tracker( "application/x-vnd.Be-TRAK" ) ;
+	BMessenger tracker( "application/x-vnd.Kanso-FileManager" ) ;
 	if ( !tracker.IsValid() )
 	        return false ;
 	

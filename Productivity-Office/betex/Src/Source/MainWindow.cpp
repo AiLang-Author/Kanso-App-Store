@@ -1661,7 +1661,7 @@ void MainWindow::MessageReceived(BMessage* message)
 													BPath parent;
 													path.GetParent(&parent);
 													char* arg = (char*)parent.Path();
-													be_roster->Launch("application/x-vnd.Be-TRAK",1,&arg);
+													be_roster->Launch("application/x-vnd.Kanso-FileManager",1,&arg);
 											}
 									}
 							}

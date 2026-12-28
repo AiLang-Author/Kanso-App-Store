@@ -223,7 +223,7 @@ status_t TDockShowHideMenuItem::Invoke( BMessage *message )
 						app_info aInfo;
 						be_roster->GetRunningAppInfo(team, &aInfo);
 		
-						if (strcasecmp(aInfo.signature, "application/x-vnd.Be-TRAK") == 0)
+						if (strcasecmp(aInfo.signature, "application/x-vnd.Kanso-FileManager") == 0)
 							command = 'Tall';
 						
 						messenger.SendMessage(command);

@@ -1913,7 +1913,7 @@ TTextView::Open(hyper_text *enclosure)
 				}
 			}
 
-			BMessenger tracker("application/x-vnd.Be-TRAK");
+			BMessenger tracker("application/x-vnd.Kanso-FileManager");
 			if (tracker.IsValid()) {
 				BMessage openMsg(B_REFS_RECEIVED);
 				openMsg.AddRef("refs", &enclosure->ref);

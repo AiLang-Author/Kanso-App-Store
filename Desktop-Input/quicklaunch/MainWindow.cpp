@@ -303,7 +303,7 @@ MainWindow::MessageReceived(BMessage* message)
 				entry.GetParent(&parent);
 				entry_ref folderRef;
 				parent.GetRef(&folderRef);
-				BMessenger msgr("application/x-vnd.Be-TRAK");
+				BMessenger msgr("application/x-vnd.Kanso-FileManager");
 				BMessage refMsg(B_REFS_RECEIVED);
 				refMsg.AddRef("refs", &folderRef);
 				msgr.SendMessage(&refMsg);
@@ -317,7 +317,7 @@ MainWindow::MessageReceived(BMessage* message)
 				}
 				selectMessage.AddRef("refs", &target);
 				// wait 0.3 sec to give Tracker time to populate
-				BMessageRunner::StartSending(BMessenger("application/x-vnd.Be-TRAK"),
+				BMessageRunner::StartSending(BMessenger("application/x-vnd.Kanso-FileManager"),
 					&selectMessage, 300000, 1);
 			}
 			if (settings.Lock()) {
