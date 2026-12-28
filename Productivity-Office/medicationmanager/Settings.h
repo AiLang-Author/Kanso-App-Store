@@ -18,9 +18,10 @@ status_t SaveSettings(const BMessage& settings);
 
 class BPath;
 
-// Moves the settings and database of Peptide Dose, the app's old name, to
-// their new names, once. Call before LoadSettings.
-void MoveOldFiles();
+// Starts from Peptide Dose's settings and database the first time: copies
+// them to this app's names when those are free. Peptide Dose keeps its
+// own. Call before LoadSettings.
+void CopyOldFiles();
 
 // The medication tracker's SQLite database, beside the settings file.
 status_t DatabasePath(BPath& path);

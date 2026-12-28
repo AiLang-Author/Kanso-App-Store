@@ -2,7 +2,7 @@
 
 A medication tracker with a schedule, a dose log and glucose readings, and a dose and mixing calculator. It keeps pills (an antibiotic course, a daily tablet), insulin by units, and peptide vials mixed with bacteriostatic water. It charts glucose readings with insulin doses and exports everything as CSV. The calculator works out how much to draw into a syringe for a dose from a mixed vial, or how much water to mix so that each dose fills a chosen amount of the syringe.
 
-It was called Peptide Dose up to version 1.0.1. Version 1.1.0 moves the old settings and database to the new names the first time it starts.
+It grew out of Peptide Dose, which is still its own app in the store (`Productivity-Office/peptidedose`). The first time Medication Manager starts, it copies Peptide Dose's settings and database, if there are any, and works on the copy; Peptide Dose keeps its own. (Version 1.1.0 moved them instead; 1.1.1 copies.)
 
 - Upstream: native Kanso app
 - Licence: MIT, file `LICENSE`

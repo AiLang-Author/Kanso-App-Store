@@ -25,7 +25,7 @@ public:
 
 	virtual void ReadyToRun()
 	{
-		MoveOldFiles();
+		CopyOldFiles();
 		BMessage settings;
 		LoadSettings(settings);
 		DoseWindow* window = new DoseWindow(settings);

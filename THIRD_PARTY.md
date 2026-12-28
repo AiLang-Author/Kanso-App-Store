@@ -119,7 +119,7 @@ author can claim the work at any time, and that claim controls.
 | mailhound | 160.0 | MPL v2, the text comes with the upstream source. https://www.thunderbird.net |
 | matching-columns | 0.1.0~git | MIT. The text is `Games/matching-columns/LICENSE.md`. https://github.com/spiceweasel/matching-columns |
 | mediaplayer | not versioned | MIT, the text comes with the upstream source. |
-| medicationmanager | 1.1.0 | MIT. Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Productivity-Office/medicationmanager/LICENSE`. Native Kanso app (was Peptide Dose). |
+| medicationmanager | 1.1.1 | MIT. Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Productivity-Office/medicationmanager/LICENSE`. Native Kanso app (grew out of Peptide Dose). |
 | melt | 1.3.0 | MIT. The text is `Multimedia-Audio/melt/LICENSE.TXT`. https://github.com/matthiasr/melt |
 | midikeyboard | 1.0.0 | GNU LGPL v2. The text is `Multimedia-Audio/midikeyboard/COPYING`. https://github.com/HaikuArchives/MidiKeyboard |
 | minesweeper | 20150109 | MIT. The text is `Games/minesweeper/LICENSE`. https://github.com/HaikuArchives/Minesweeper |
@@ -127,6 +127,7 @@ author can claim the work at any time, and that claim controls.
 | mrpeeps | 1.2 | MIT. The text is `Productivity-Office/mrpeeps/LICENSE`. https://github.com/HaikuArchives/MrPeeps |
 | namku | 0.5.0 | MIT. The text is `Multimedia-Audio/namku/LICENSE`. https://github.com/rations/NAMku |
 | namp | 0.8.0 | MIT. The text is `Multimedia-Audio/namp/LICENSE`. https://github.com/rations/NAMp-rations |
+| peptidedose | 1.0.1 | MIT. Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Productivity-Office/peptidedose/LICENSE`. Native Kanso app. |
 | rations-pedals | 0.2.0 | MIT. The text is `Multimedia-Audio/rations-pedals/LICENSE`. https://github.com/rations/rations-pedals |
 | big-bubble-muff | 0.1.0 | MIT. The text is `Multimedia-Audio/big-bubble-muff/LICENSE`. https://github.com/rations/Big-Bubble-Muff-VST3 |
 | chow-tape | 2.11.4 | GPL-3.0. The text is `Multimedia-Audio/chow-tape/LICENSE`. https://github.com/jatinchowdhury18/AnalogTapeModel |

@@ -13,8 +13,8 @@
 
 static const char* kSettingsName = "MedicationManager_settings";
 static const char* kDatabaseName = "MedicationManager.sqlite";
-// The names before the app was renamed from Peptide Dose. MoveOldFiles
-// renames them once.
+// Peptide Dose's files. Peptide Dose is still its own app, so CopyOldFiles
+// copies them once and leaves them for it.
 static const char* kOldSettingsName = "PeptideDose_settings";
 static const char* kOldDatabaseName = "PeptideDose.sqlite";
 
@@ -69,9 +69,10 @@ DatabasePath(BPath& path)
 }
 
 
-// Renames one file of the settings folder when the new name is free.
+// Copies one file of the settings folder when the new name is free. A
+// copy cut short is removed, so the next start tries again.
 static void
-MoveOne(const BPath& folder, const char* oldName, const char* newName)
+CopyOne(const BPath& folder, const char* oldName, const char* newName)
 {
 	BPath from(folder);
 	BPath to(folder);
@@ -80,16 +81,33 @@ MoveOne(const BPath& folder, const char* oldName, const char* newName)
 	struct stat info;
 	if (stat(to.Path(), &info) == 0 || stat(from.Path(), &info) != 0)
 		return;
-	rename(from.Path(), to.Path());
+	BFile source(from.Path(), B_READ_ONLY);
+	BFile target(to.Path(), B_WRITE_ONLY | B_CREATE_FILE | B_FAIL_IF_EXISTS);
+	if (source.InitCheck() != B_OK || target.InitCheck() != B_OK)
+		return;
+	char buffer[16384];
+	bool copied = true;
+	for (;;) {
+		const ssize_t got = source.Read(buffer, sizeof(buffer));
+		if (got == 0)
+			break;
+		if (got < 0 || target.Write(buffer, got) != got) {
+			copied = false;
+			break;
+		}
+	}
+	target.Unset();
+	if (!copied)
+		remove(to.Path());
 }
 
 
 void
-MoveOldFiles()
+CopyOldFiles()
 {
 	BPath folder;
 	if (find_directory(B_USER_SETTINGS_DIRECTORY, &folder, true) != B_OK)
 		return;
-	MoveOne(folder, kOldSettingsName, kSettingsName);
-	MoveOne(folder, kOldDatabaseName, kDatabaseName);
+	CopyOne(folder, kOldSettingsName, kSettingsName);
+	CopyOne(folder, kOldDatabaseName, kDatabaseName);
 }
