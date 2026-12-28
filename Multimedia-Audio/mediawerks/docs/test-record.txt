@@ -1,6 +1,6 @@
 date: 2026-12-28
-commit: the one that adds 9.11.0.8 below
-version: 9.11.0.8
+commit: the one that adds 9.11.0.9 below
+version: 9.11.0.9
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -163,3 +163,14 @@ Not tested   A real sound card, real MIDI hardware, clips longer than 10
              without a word before. One and two tracks at once, sound, undo,
              redo, and the same mixdown after save, quit and open. An instrument
              that does not exist gives a message.
+
+9.11.0.9     A VST3 instrument that can listen to another track (Surge XT) was
+             silent; it sounds now. Side input in the right-button menu of a
+             plug-in: a vocoder follows the track that was chosen. The mixdown
+             is the same to the bit after save, quit and open, after removing
+             either track and undo, and after adding and removing an equalizer.
+             Two tracks that would listen to each other are refused with a
+             message. Choosing a side input is not a step to undo.
+             An instrument track that came back with undo went silent when its
+             plug-ins were changed. It keeps its sound now (Dexed and Surge
+             XT), and a track that goes to a bus stays on that bus.

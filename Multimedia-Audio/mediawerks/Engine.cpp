@@ -344,6 +344,8 @@ struct GoneLink {
 	int		to;
 	bool	vca;
 	float	gain;
+	// The plug-in of from whose side input hears to. Otherwise empty.
+	std::string	side;
 };
 std::vector<GoneLink> gGoneLinks;
 
@@ -1908,8 +1910,71 @@ insert_named(const char* track, const char* name)
 	return std::shared_ptr<ARDOUR::PluginInsert>();
 }
 
+std::shared_ptr<ARDOUR::Route> route_named(ARDOUR::Session* session,
+	const std::string& name);
+
 // The settings of plug-ins that were taken off a track, for undo.
 std::map<std::string, std::shared_ptr<XMLNode> > gPutAway;
+
+bool
+has_side_input(const std::shared_ptr<ARDOUR::PluginInsert>& insert)
+{
+	return insert && insert->sidechain_input_pins().n_audio() > 0;
+}
+
+std::shared_ptr<ARDOUR::Route>
+side_source(ARDOUR::Session* session,
+	const std::shared_ptr<ARDOUR::PluginInsert>& insert)
+{
+	std::shared_ptr<ARDOUR::IO> input
+		= insert ? insert->sidechain_input() : std::shared_ptr<ARDOUR::IO>();
+	if (session == NULL || !input)
+		return std::shared_ptr<ARDOUR::Route>();
+	std::shared_ptr<ARDOUR::RouteList const> all = session->get_routes();
+	for (auto const& route : *all) {
+		if (route->output() && input->connected_to(route->output()))
+			return route;
+	}
+	return std::shared_ptr<ARDOUR::Route>();
+}
+
+bool
+connect_side_input(const std::shared_ptr<ARDOUR::Route>& route,
+	const std::shared_ptr<ARDOUR::PluginInsert>& insert,
+	const std::shared_ptr<ARDOUR::Route>& source)
+{
+	if (!route || !has_side_input(insert))
+		return false;
+	if (!source)
+		return !insert->has_sidechain() || route->remove_sidechain(insert);
+	if (source == route || route->feeds(source)
+		|| source->n_outputs().n_audio() == 0)
+		return false;
+	if (!insert->has_sidechain() && !route->add_sidechain(insert))
+		return false;
+	std::shared_ptr<ARDOUR::IO> input = insert->sidechain_input();
+	if (!input)
+		return false;
+	input->disconnect();
+	uint32_t from = 0;
+	std::vector<std::string> outs;
+	for (; from < source->output()->n_ports().n_total(); from++) {
+		std::shared_ptr<ARDOUR::Port> port = source->output()->nth(from);
+		if (port && port->type() == ARDOUR::DataType::AUDIO)
+			outs.push_back(port->name());
+	}
+	// Mono is heard on both sides.
+	size_t side = 0;
+	for (uint32_t i = 0; i < input->n_ports().n_total(); i++) {
+		std::shared_ptr<ARDOUR::Port> port = input->nth(i);
+		if (!port || port->type() != ARDOUR::DataType::AUDIO)
+			continue;
+		if (input->connect(port, outs[std::min(side, outs.size() - 1)]) != 0)
+			return false;
+		side++;
+	}
+	return side > 0;
+}
 
 std::string
 put_away_key(const std::string& track, const std::string& name)
@@ -1936,9 +2001,41 @@ make_insert(ARDOUR::Session* session, const std::shared_ptr<ARDOUR::Route>& rout
 		new ARDOUR::PluginInsert(*session, *route, plug));
 	std::string uid;
 	if (state != NULL && state->get_property("unique-id", uid)
-		&& uid == plug->unique_id())
-		insert->set_state(*state, PBD::Stateful::current_state_version);
+		&& uid == plug->unique_id()) {
+		// The side input is connected afterwards. The one it had may still be
+		// there, and two cannot have the same name.
+		XMLNode alone(*state);
+		alone.remove_nodes_and_delete("type", "sidechain");
+		insert->set_state(alone, PBD::Stateful::current_state_version);
+	}
 	return insert;
+}
+
+// The track that the side input of a saved plug-in hears.
+std::shared_ptr<ARDOUR::Route>
+saved_side_source(ARDOUR::Session* session, const XMLNode& state)
+{
+	XMLNode* side = NULL;
+	for (XMLNode* node : state.children()) {
+		std::string type;
+		if (node->get_property("type", type) && type == "sidechain")
+			side = node;
+	}
+	std::string other;
+	std::vector<const XMLNode*> look;
+	if (side != NULL)
+		look.push_back(side);
+	while (!look.empty() && other.empty()) {
+		const XMLNode* node = look.back();
+		look.pop_back();
+		if (node->name() == "Connection")
+			node->get_property("other", other);
+		for (const XMLNode* child : node->children())
+			look.push_back(child);
+	}
+	size_t slash = other.rfind('/');
+	return slash == std::string::npos ? std::shared_ptr<ARDOUR::Route>()
+		: route_named(session, other.substr(0, slash));
 }
 
 // The engine looks for VST3s in its own folders only. One from ours comes out
@@ -1979,6 +2076,11 @@ revive_vst3(ARDOUR::Session* session)
 				&& route->replace_processor(proc, insert, NULL) == 0;
 			fprintf(stderr, "engine: insert %s on %s %s\n", name.c_str(),
 				route->name().c_str(), good ? "found again" : "not found again");
+			std::shared_ptr<ARDOUR::Route> source
+				= saved_side_source(session, *state);
+			if (good && source && !connect_side_input(route, insert, source))
+				fprintf(stderr, "engine: side input of %s on %s not found again\n",
+					name.c_str(), route->name().c_str());
 		}
 	}
 	// The song is still what its file says.
@@ -2520,6 +2622,58 @@ log_gain_step(const char* name, double coeff)
 
 } // namespace
 
+// Without its instrument a track has no sound outputs for a moment. The new
+// ones go where the old ones went, or to Master when there were none. Left to
+// itself the engine takes Master for each track, or nothing for one that came
+// back by undo.
+class RouteOutputs {
+public:
+	RouteOutputs(const std::shared_ptr<ARDOUR::Route>& route)
+		:
+		fRoute(route),
+		fMode(ARDOUR::Config->get_output_auto_connect())
+	{
+		for (uint32_t i = 0; std::shared_ptr<ARDOUR::Port> port
+				= audio_port(route->output(), i); i++) {
+			std::vector<std::string> to;
+			port->get_connections(to);
+			fTo.push_back(to);
+		}
+		ARDOUR::Config->set_output_auto_connect(ARDOUR::ManualConnect);
+	}
+
+	~RouteOutputs()
+	{
+		std::shared_ptr<ARDOUR::Route> master = fRoute->session().master_out();
+		for (uint32_t i = 0; std::shared_ptr<ARDOUR::Port> port
+				= audio_port(fRoute->output(), i); i++) {
+			std::vector<std::string> to;
+			if (!fTo.empty())
+				to = fTo[i % fTo.size()];
+			else if (master && master != fRoute) {
+				std::shared_ptr<ARDOUR::Port> other
+					= audio_port(master->input(), i % 2);
+				if (other)
+					to.push_back(other->name());
+			}
+			std::vector<std::string> now;
+			port->get_connections(now);
+			for (const std::string& each : to) {
+				if (std::find(now.begin(), now.end(), each) == now.end()
+					&& fRoute->output()->connect(port, each) != 0)
+					fprintf(stderr, "engine: connect %s to %s failed\n",
+						port->name().c_str(), each.c_str());
+			}
+		}
+		ARDOUR::Config->set_output_auto_connect(fMode);
+	}
+
+private:
+	std::shared_ptr<ARDOUR::Route>			fRoute;
+	std::vector<std::vector<std::string> >	fTo;
+	ARDOUR::AutoConnectOption				fMode;
+};
+
 void
 engine_set_inserts(const char* track, const EnginePlug* plugs, int count,
 	bool back)
@@ -2576,6 +2730,8 @@ engine_set_inserts(const char* track, const EnginePlug* plugs, int count,
 	}
 
 	std::map<std::string, std::shared_ptr<XMLNode> > keptState;
+	std::map<std::string, std::shared_ptr<ARDOUR::Route> > keptSide;
+	RouteOutputs outputs(route);
 	std::map<std::string, std::shared_ptr<ARDOUR::PluginInfo> > keptInfo;
 	for (size_t i = 0; i < gInserts.size(); i++) {
 		if (gInserts[i].track != track)
@@ -2587,6 +2743,7 @@ engine_set_inserts(const char* track, const EnginePlug* plugs, int count,
 		if (insert->plugin())
 			keptInfo[gInserts[i].name] = insert->plugin()->get_info();
 		keptState[gInserts[i].name].reset(&insert->get_state());
+		keptSide[gInserts[i].name] = side_source(session, insert);
 	}
 
 	for (size_t i = 0; i < gInserts.size();) {
@@ -2651,6 +2808,8 @@ engine_set_inserts(const char* track, const EnginePlug* plugs, int count,
 		bound.proc = insert;
 		gInserts.push_back(bound);
 		fprintf(stderr, "engine: insert %s on %s\n", want.name, track);
+		if (keptSide[want.name])
+			connect_side_input(route, insert, keptSide[want.name]);
 	}
 
 	for (size_t i = 0; i < current.size(); i++) {
@@ -3925,6 +4084,41 @@ engine_set_rec(const char* name, int on)
 		route->name().c_str(), want ? 1 : 0, device.c_str(), capture,
 		held ? " held" : "");
 	return true;
+}
+
+bool
+engine_side_input(const char* track, const char* insert, char* source, int cap)
+{
+	if (source != NULL && cap > 0)
+		source[0] = '\0';
+	ensure_pool();
+	ARDOUR::Session* session = borrow_session();
+	std::shared_ptr<ARDOUR::PluginInsert> found = insert_named(track, insert);
+	if (session == NULL || !has_side_input(found))
+		return false;
+	std::shared_ptr<ARDOUR::Route> from = side_source(session, found);
+	if (from && source != NULL)
+		copy_text(source, (size_t)cap, from->name().c_str());
+	return true;
+}
+
+bool
+engine_set_side_input(const char* track, const char* insert, const char* source)
+{
+	ensure_pool();
+	ARDOUR::Session* session = borrow_session();
+	if (session == NULL)
+		return false;
+	std::shared_ptr<ARDOUR::Route> from;
+	bool none = source == NULL || source[0] == '\0';
+	if (!none)
+		from = route_named(session, source);
+	bool done = (none || from) && connect_side_input(
+		route_for_control(session, track), insert_named(track, insert), from);
+	fprintf(stderr, "engine: side input of %s on %s: %s%s\n",
+		insert != NULL ? insert : "", track != NULL ? track : "",
+		none ? "none" : source, done ? "" : " refused");
+	return done;
 }
 
 bool
@@ -5607,6 +5801,20 @@ note_links(ARDOUR::Session* session,
 		if (link.from == removed || link.to == removed)
 			gGoneLinks.push_back(link);
 	}
+	link.vca = false;
+	link.gain = 1;
+	for (uint32_t i = 0; std::shared_ptr<ARDOUR::Processor> proc
+			= route->nth_plugin(i); i++) {
+		std::shared_ptr<ARDOUR::Route> source = side_source(session,
+			std::dynamic_pointer_cast<ARDOUR::PluginInsert>(proc));
+		if (!source)
+			continue;
+		link.to = stripable_key(source->id().to_s());
+		link.side = proc->name();
+		if (link.from == removed || link.to == removed)
+			gGoneLinks.push_back(link);
+	}
+	link.side.clear();
 	ARDOUR::VCAList vcas = session->vca_manager().vcas();
 	for (auto const& vca : vcas) {
 		link.to = stripable_key(vca->id().to_s());
@@ -5645,6 +5853,16 @@ restore_links(ARDOUR::Session* session)
 			continue;
 		}
 		std::shared_ptr<ARDOUR::Route> to = routes[link.to];
+		if (!link.side.empty()) {
+			for (uint32_t n = 0; std::shared_ptr<ARDOUR::Processor> proc
+					= from->nth_plugin(n); n++) {
+				std::shared_ptr<ARDOUR::PluginInsert> insert
+					= std::dynamic_pointer_cast<ARDOUR::PluginInsert>(proc);
+				if (proc->name() == link.side && side_source(session, insert) != to)
+					connect_side_input(from, insert, to);
+			}
+			continue;
+		}
 		std::shared_ptr<ARDOUR::InternalSend> sends[2];
 		fill_aux_sends(from, sends, 2);
 		bool there = false;

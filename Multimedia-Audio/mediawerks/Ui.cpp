@@ -7,6 +7,8 @@
 #include <string.h>
 
 #include "Commands.h"
+#include "Engine.h"
+#include "Song.h"
 
 rgb_color ui_app() { return ui_rgb(22, 22, 26); }
 rgb_color ui_chrome() { return ui_rgb(34, 34, 40); }
@@ -118,13 +120,38 @@ ui_secondary_click(BView* view)
 }
 
 void
-ui_popup_remove(BView* view, BPoint where, int track, int slot)
+ui_popup_insert(BView* view, BPoint where, const Song& song, int track,
+	int slot)
 {
 	if (view == NULL || view->Window() == NULL)
 		return;
 	// Heap: async tracking deletes the menu when it closes.
 	BPopUpMenu* menu = new BPopUpMenu("insert", false, false);
 	menu->SetAsyncAutoDestruct(true);
+	const Track* strip = track >= 0 && track < (int)song.tracks.size()
+		? &song.tracks[track] : &song.master;
+	char source[128];
+	if (slot >= 0 && slot < 4 && engine_side_input(strip->name.String(),
+			strip->insert[slot].String(), source, sizeof(source))) {
+		BMenu* side = new BMenu("Side input");
+		for (int i = -1; i < (int)song.tracks.size(); i++) {
+			const char* name = i < 0 ? "" : song.tracks[i].name.String();
+			if (i >= 0 && (i == track))
+				continue;
+			BMessage* choose = new BMessage(kMsgSetSideInput);
+			choose->AddString("name", strip->name);
+			choose->AddString("insert", strip->insert[slot]);
+			choose->AddString("source", name);
+			BMenuItem* item = new BMenuItem(i < 0 ? "None" : name, choose);
+			item->SetMarked(strcmp(source, name) == 0);
+			side->AddItem(item);
+			if (i < 0)
+				side->AddSeparatorItem();
+		}
+		side->SetTargetForItems(view->Window());
+		menu->AddItem(side);
+		menu->AddSeparatorItem();
+	}
 	BMessage* remove = new BMessage(kMsgRemoveInsert);
 	remove->AddInt32("track", track);
 	remove->AddInt32("slot", slot);

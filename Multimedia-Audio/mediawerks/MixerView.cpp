@@ -1449,7 +1449,7 @@ MixerView::MouseDown(BPoint where)
 				}
 				fEdit = slots[visual];
 				if (ui_secondary_click(this)) {
-					ui_popup_remove(this, where, i, slots[visual]);
+					ui_popup_insert(this, where, song, i, slots[visual]);
 					fStudio->InvalidateSong();
 					return;
 				}
@@ -1497,7 +1497,7 @@ MixerView::MouseDown(BPoint where)
 			if (fEdit >= 0 && fEdit < 4 && track.insert[fEdit].Length() > 0
 				&& title.Contains(where)) {
 				if (ui_secondary_click(this)) {
-					ui_popup_remove(this, where, i, fEdit);
+					ui_popup_insert(this, where, song, i, fEdit);
 					fStudio->InvalidateSong();
 					return;
 				}

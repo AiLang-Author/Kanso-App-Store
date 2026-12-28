@@ -23,6 +23,8 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -660,6 +662,46 @@ vst3_idle(void)
 	g_main_context_iteration(NULL, FALSE);
 }
 
+// The kind of the plug-in, such as "Instrument|Synth". The engine asks for it to give an
+// instrument its outputs, which cannot be told from its inputs when it has a side input.
+static std::string
+sub_categories(const char* path, const char* uid)
+{
+	static std::mutex lock;
+	static std::map<std::string, std::string> known;
+	std::lock_guard<std::mutex> hold(lock);
+	auto found = known.find(uid);
+	if (found != known.end())
+		return found->second;
+	std::string kind;
+	try {
+		std::shared_ptr<ARDOUR::VST3PluginModule> module
+			= ARDOUR::VST3PluginModule::load(path);
+		Steinberg::IPluginFactory2* factory = NULL;
+		if (module->factory() == NULL
+			|| module->factory()->queryInterface(Steinberg::IPluginFactory2_iid,
+				(void**)&factory) != Steinberg::kResultOk || factory == NULL)
+			return kind;
+		for (Steinberg::int32 i = 0; i < factory->countClasses(); i++) {
+			Steinberg::PClassInfo2 info;
+			std::memset(&info, 0, sizeof(info));
+			if (factory->getClassInfo2(i, &info) != Steinberg::kResultOk)
+				continue;
+			char id[40] = {};
+			Steinberg::FUID::fromTUID(info.cid).toString(id);
+			char sub[160];
+			copy_text(sub, (int)sizeof(sub), info.subCategories);
+			if (std::strcmp(id, uid) == 0)
+				kind = sub;
+		}
+		factory->release();
+	} catch (...) {
+		return kind;
+	}
+	known[uid] = kind;
+	return kind;
+}
+
 std::shared_ptr<ARDOUR::PluginInfo>
 vst3_plugin_info(const char* name, const char* path, const char* uid)
 {
@@ -674,6 +716,7 @@ vst3_plugin_info(const char* name, const char* path, const char* uid)
 	// Marker so the engine can copy the live bus counts after load.
 	// A scanned plug-in keeps the vendor string from its factory.
 	info->creator = "VST3";
+	info->category = sub_categories(path, uid);
 	info->n_inputs.set_audio(1);
 	info->n_outputs.set_audio(1);
 	std::fprintf(stderr, "engine: vst3 %s from file\n", name);

@@ -40,9 +40,12 @@ bool		ui_choose_effect(BView* view, BPoint where, const Song& song,
 // Right button on the event that is being handled. A primary click is false.
 bool		ui_secondary_click(BView* view);
 
-// Sticky "Remove" menu. Choosing it posts kMsgRemoveInsert and does not
+// Sticky menu of a plug-in: the track its side input hears, if it has one,
+// and "Remove". It posts kMsgSetSideInput or kMsgRemoveInsert and does not
 // block the window.
-void		ui_popup_remove(BView* view, BPoint where, int track, int slot);
+class Song;
+void		ui_popup_insert(BView* view, BPoint where, const Song& song,
+				int track, int slot);
 
 // A dialog. Its children sit on one panel, so labels and the space between
 // them have the same background.

@@ -391,7 +391,7 @@ TrackListView::MouseDown(BPoint where)
 		if (open.what == 0 && instrument && InstrumentRect(i).Contains(where)) {
 			if (ui_secondary_click(this)) {
 				song.selectedTrack = i;
-				ui_popup_remove(this, where, i, 0);
+				ui_popup_insert(this, where, song, i, 0);
 				fStudio->InvalidateSong();
 				return;
 			}

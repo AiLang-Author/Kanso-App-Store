@@ -3824,6 +3824,22 @@ MainWindow::MessageReceived(BMessage* message)
 			InvalidateSong();
 			break;
 		}
+		case kMsgSetSideInput:
+		{
+			const char* name = message->FindString("name");
+			const char* insert = message->FindString("insert");
+			const char* source = message->FindString("source");
+			if (!engine_set_side_input(name, insert, source)) {
+				BString text;
+				text << "The side input cannot hear \"" << source << "\". "
+					<< (engine_recording() ? "It cannot be changed while recording."
+						: "That track already hears this one, or has no sound.");
+				(new BAlert("Side input", text.String(), "OK"))->Go(NULL);
+				break;
+			}
+			NoteDirty();
+			break;
+		}
 		case kMsgSetInsertPower:
 		{
 			const char* name = message->FindString("name");

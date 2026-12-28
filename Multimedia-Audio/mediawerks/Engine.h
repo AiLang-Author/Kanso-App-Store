@@ -141,6 +141,14 @@ int engine_record_finished();
 // Send slot 0 or 1 to another route. An empty dest or "Off" removes
 // that slot. This does not create a bus. False when the route refuses.
 bool engine_set_send(const char* name, int slot, const char* dest);
+// The track whose sound the side input of a plug-in hears, after its fader.
+// source is empty when it hears none. False when the plug-in has no such input.
+bool engine_side_input(const char* track, const char* insert, char* source,
+	int cap);
+// An empty source takes the connection away. False when it is refused: while
+// recording, or when the sound would go round in a circle.
+bool engine_set_side_input(const char* track, const char* insert,
+	const char* source);
 // For a thread that is not the engine's: call it before anything that may
 // change the engine, such as a plug-in's own window.
 void	engine_thread_ready();
