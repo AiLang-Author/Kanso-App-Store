@@ -527,10 +527,10 @@ bool engine_auto(int index, EngineAuto* out);
 // An unknown name is refused and the track is not created.
 // The input is not auto-connected.
 bool engine_add_midi_track(const char* name, int count, int position,
-	const char* relative, const char* instrument = 0);
+	const char* relative, const EnginePlug* instrument = 0);
 // MIDI bus. The instrument rule matches a MIDI track. Input stays disconnected.
 bool engine_add_midi_bus(const char* name, int count, int position,
-	const char* relative, const char* instrument = 0);
+	const char* relative, const EnginePlug* instrument = 0);
 // VCA strip. It is not a route. A name containing %n is numbered.
 bool engine_add_vca(const char* name, int count, int position,
 	const char* relative);

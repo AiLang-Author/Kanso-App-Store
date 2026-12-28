@@ -6454,12 +6454,25 @@ MainWindow::InsertTracks(int position, int count, const char* name, int type,
 	if (fSong.selectedTrack >= 0
 		&& fSong.selectedTrack < (int)fSong.tracks.size())
 		relative = fSong.tracks[(size_t)fSong.selectedTrack].name.String();
+	EnginePlug plug;
+	memset(&plug, 0, sizeof(plug));
+	if (wantInstrument) {
+		snprintf(plug.name, sizeof(plug.name), "%s", instrument);
+		plug.format = -1;
+		const Effect* effect = fSong.FindEffect(instrument);
+		if (effect != NULL) {
+			snprintf(plug.path, sizeof(plug.path), "%s", effect->path.String());
+			snprintf(plug.uid, sizeof(plug.uid), "%s", effect->uid.String());
+			plug.format = effect->format;
+		}
+	}
+	const EnginePlug* chosen = wantInstrument ? &plug : NULL;
 	Song before = Before();
 	bool added = false;
 	if (type == 1)
-		added = engine_add_midi_track(name, count, position, relative, instrument);
+		added = engine_add_midi_track(name, count, position, relative, chosen);
 	else if (type == 3)
-		added = engine_add_midi_bus(name, count, position, relative, instrument);
+		added = engine_add_midi_bus(name, count, position, relative, chosen);
 	else if (type == 4)
 		added = engine_add_vca(name, count, position, relative);
 	else if (type == 5)
@@ -6467,8 +6480,14 @@ MainWindow::InsertTracks(int position, int count, const char* name, int type,
 	else
 		added = engine_add_audio_route(name, channels, count, type == 2 ? 1 : 0,
 			position, relative);
-	if (!added)
+	if (!added) {
+		BString text("The track could not be added.");
+		if (wantInstrument)
+			text << " The instrument " << instrument << " may not work here.";
+		(new BAlert("Track", text.String(), "OK", NULL, NULL, B_WIDTH_AS_USUAL,
+			B_WARNING_ALERT))->Go(NULL);
 		return;
+	}
 	TakeClips(before);
 	if (before.tracks.empty() && !fSong.tracks.empty()
 		&& fSong.tracks[0].channels == 2)

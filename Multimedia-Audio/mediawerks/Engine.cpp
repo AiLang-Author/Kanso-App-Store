@@ -5482,16 +5482,29 @@ route_order(ARDOUR::Session* session, int position, const char* relative)
 }
 
 static bool
-take_instrument(const char* name, std::shared_ptr<ARDOUR::PluginInfo>* out)
+take_instrument(const EnginePlug* want, ARDOUR::Session* session,
+	std::shared_ptr<ARDOUR::PluginInfo>* out)
 {
-	if (out == NULL)
-		return false;
 	out->reset();
-	if (name == NULL || name[0] == '\0' || strcmp(name, "None") == 0)
+	if (want == NULL)
 		return true;
-	*out = instrument_named(name);
+	try {
+		*out = find_plug(*want);
+		// The session looks at the channels before it loads the plug-in. One from
+		// a file has to be loaded once to know them.
+		if (*out && (*out)->creator == "VST3") {
+			std::shared_ptr<ARDOUR::Plugin> plug = (*out)->load(*session);
+			if (plug) {
+				(*out)->n_inputs = plug->input_streams();
+				(*out)->n_outputs = plug->output_streams();
+			} else
+				out->reset();
+		}
+	} catch (...) {
+		out->reset();
+	}
 	if (!*out) {
-		fprintf(stderr, "engine: insert %s unknown\n", name);
+		fprintf(stderr, "engine: instrument %s unknown\n", want->name);
 		return false;
 	}
 	return true;
@@ -6368,7 +6381,7 @@ midi_region_for(ARDOUR::Session* session,
 
 bool
 engine_add_midi_track(const char* name, int count, int position,
-	const char* relative, const char* instrument)
+	const char* relative, const EnginePlug* instrument)
 {
 	if (name == NULL || name[0] == '\0' || !engine_ok()) {
 		fprintf(stderr, "engine: route refused, midi\n");
@@ -6379,14 +6392,14 @@ engine_add_midi_track(const char* name, int count, int position,
 	if (count > 32)
 		count = 32;
 	std::shared_ptr<ARDOUR::PluginInfo> plug;
-	if (!take_instrument(instrument, &plug))
-		return false;
 	ensure_pool();
 	ARDOUR::Session* session = ready_session();
 	if (session == NULL) {
 		fprintf(stderr, "engine: route refused, midi\n");
 		return false;
 	}
+	if (!take_instrument(instrument, session, &plug))
+		return false;
 	try {
 		Temporal::TempoMap::fetch();
 		ARDOUR::PresentationInfo::order_t order = route_order(session,
@@ -6416,7 +6429,7 @@ engine_add_midi_track(const char* name, int count, int position,
 
 bool
 engine_add_midi_bus(const char* name, int count, int position,
-	const char* relative, const char* instrument)
+	const char* relative, const EnginePlug* instrument)
 {
 	if (name == NULL || name[0] == '\0' || !engine_ok()) {
 		fprintf(stderr, "engine: route refused\n");
@@ -6427,14 +6440,14 @@ engine_add_midi_bus(const char* name, int count, int position,
 	if (count > 32)
 		count = 32;
 	std::shared_ptr<ARDOUR::PluginInfo> plug;
-	if (!take_instrument(instrument, &plug))
-		return false;
 	ensure_pool();
 	ARDOUR::Session* session = ready_session();
 	if (session == NULL) {
 		fprintf(stderr, "engine: route refused\n");
 		return false;
 	}
+	if (!take_instrument(instrument, session, &plug))
+		return false;
 	try {
 		Temporal::TempoMap::fetch();
 		ARDOUR::PresentationInfo::order_t order = route_order(session,

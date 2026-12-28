@@ -1,6 +1,6 @@
 date: 2026-12-28
-commit: e2800d3
-version: 9.11.0.7
+commit: the one that adds 9.11.0.8 below
+version: 9.11.0.8
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -158,3 +158,8 @@ Not tested   A real sound card, real MIDI hardware, clips longer than 10
              MediaWerks' own Session menu. The first two hung in 9.11.0.6. An
              effect taken away while the song plays and its menu is open goes at
              once, and undo brings it back with its settings.
+
+9.11.0.8     A new MIDI track with a VST3 instrument (Dexed): it was refused
+             without a word before. One and two tracks at once, sound, undo,
+             redo, and the same mixdown after save, quit and open. An instrument
+             that does not exist gives a message.
