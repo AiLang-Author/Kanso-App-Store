@@ -1,0 +1,5 @@
+# The engine and the voices, version 1.1.1, with the library for scales that it has as a
+# submodule.
+git dexed https://github.com/asb2m10/dexed.git c314161a25409519dcb9eb15011273f6f554dde1
+git dexed-tuning https://github.com/surge-synthesizer/tuning-library.git 6fa04a024dc9174eebba3b5703f2bbc5fa23fb9e
+use System-Libraries/audio-plugins/vst3-renku

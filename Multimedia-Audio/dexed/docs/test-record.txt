@@ -1,0 +1,40 @@
+date: 2026-12-28
+commit: the one that adds this file
+version: 1.1.1
+machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.8
+result: OK
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from a MIDI track. Tried: the voice menu
+             and the arrows, the algorithms, knobs, an envelope point, copy and
+             paste of an operator, the keyboard in the window, Tab and Page
+             Down, the credits, making the window smaller and larger. Meters,
+             envelopes and keys move while it plays. Taken away while it plays
+             with a menu open, and back with undo. MediaWerks quits with a menu
+             open. About 270 random clicks, drags and keys during playback: no
+             crash. MediaWerks with one Dexed uses about 20% of a core while it
+             plays with the window open.
+Files        A bank and a single voice (.syx) opened, a voice named, stored in
+             the bank and saved. A scale (.scl) and a key map (.kbm) opened. A
+             file of random bytes, a broken scale and a broken key map are
+             refused with the reason, and what was there stays.
+Sound        A melody with mod wheel, pedal and pitch bend: two mixdowns are the
+             same to the bit, and so is a third after save, quit and open, with
+             a voice of the bank as with the first one.
+
+On the build machine
+Original     All 1056 voices in six ways (Mark I, Modern, OPL, filter, mod wheel,
+             portamento) against the Linux build of 1.1.1 by its makers. Without
+             feedback all are the same below -80 dB. With feedback the original
+             does not repeat itself on some voices, this one always does. For
+             this the LFO started with each key, and voices with a random LFO
+             had a triangle.
+Stress       120 rounds of random notes, controllers and settings from 44.1 to
+             192 kHz, with 3000 broken files in each part: no faults. The size
+             of the blocks makes no difference.
+Sanitizers   No address errors. The engines let numbers wrap around, so they are
+             built with -fwrapv. For pitches far above hearing they shift by a
+             wrong amount.
+
+Not tested   A real sound card, a MIDI keyboard, an MPE controller, bank files
+             saved from the window.
