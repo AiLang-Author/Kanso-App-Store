@@ -34,9 +34,9 @@ A=$STAGE/usr/lib/kanso/telegram
 mkdir -p "$A/lib" "$STAGE/usr/bin" "$STAGE/usr/share/kanso/apps"
 cp -L "$TG_TREE/Telegram" "$A/Telegram"
 for so in libada.so.2 libavcodec.so.60 libavfilter.so.9 libavformat.so.60 \
-	libavutil.so.58 libfmt.so.10 libminizip.so libopenal.so.1 \
+	libavutil.so.58 liblz4.so.1 libminizip.so libopenal.so.1 \
 	libopenh264.so.7 libopus.so.0 librnnoise.so libswresample.so.4 \
-	libswscale.so.7 libudev.so.1; do
+	libswscale.so.7 libudev.so.1 libxxhash.so.0; do
 	cp -L "$TG_TREE/lib/$so" "$A/lib/$so"
 done
 find "$STAGE" -perm /7000 -exec chmod a-s,a-t {} +

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build Telegram Desktop's Linux dependencies on the Kanso PC.
-# Prefix is separate from the Ardour sandbox.
+# Everything it needs that Kanso OS lacks is built here, with GCC 13.
 # SSE2 only. SSE3 and everything above it stay off.
 : "${KANSO_PORT_WORK:?a work folder; each port and qt6 is a folder in it}"
 set -euo pipefail
@@ -12,17 +12,20 @@ SRC=$ROOT/src
 STAMP=$ROOT/stamps
 QT=$ROOT/qt
 QTX=$ROOT/qt-extra
+# Build time only: libraries the Qt tools need, and the qsb shader compiler
+# with libQt6ShaderTools. Neither is packed.
 HOSTLIBS=$ROOT/host-libs
-ARDOUR=$KANSO_PORT_WORK/ardour/prefix
-JOBS=4
+QSB=$ROOT/qsb
+JOBS=${JOBS:-4}
 STAGE=preflight
 
 export CFLAGS="-O2 -fPIC -march=x86-64 -mtune=generic -msse2 -mno-sse3 -mno-ssse3 -mno-sse4.1 -mno-sse4.2 -mno-avx -mno-avx2 -mno-avx512f -mno-aes -mno-pclmul -mno-f16c -mno-fma -mno-bmi -mno-bmi2 -mno-xop -mno-sha -mno-3dnow -mno-3dnowa"
 export CXXFLAGS="$CFLAGS"
+export CC=gcc CXX=g++
 export PATH="$PREFIX/bin:$PATH"
-export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig:${ARDOUR}/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-export CMAKE_PREFIX_PATH="$PREFIX:${ARDOUR}"
-export LD_LIBRARY_PATH="$PREFIX/lib:${ARDOUR}/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+export CMAKE_PREFIX_PATH="$PREFIX"
+export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 mkdir -p "$PREFIX/lib/pkgconfig" "$PREFIX/include" "$PREFIX/bin" "$SRC" "$STAMP" "$QT" "$QTX" "$HOSTLIBS"
 trap 'echo "FAILED: ${STAGE} line ${LINENO}"; exit 1' ERR
@@ -36,6 +39,9 @@ fetch() {
 	curl -L --fail --retry 3 -o "$out.partial" "$url"
 	mv "$out.partial" "$out"
 }
+
+# check <sha256> <file>
+check() { echo "$1  $2" | sha256sum -c; }
 
 extract() {
 	local arc="$1" dest="$2" tmp
@@ -107,6 +113,7 @@ if ! stage_done ada; then
 		-DBUILD_TESTING=OFF \
 		-DADA_TESTING=OFF \
 		-DADA_BENCHMARKS=OFF \
+		-DADA_TOOLS=OFF \
 		-DBUILD_SHARED_LIBS=ON
 	ninja -C "$SRC/ada-build" -j"$JOBS"
 	ninja -C "$SRC/ada-build" install
@@ -273,6 +280,32 @@ if ! stage_done boost-regex; then
 	mark boost-regex
 fi
 
+STAGE=opus
+if ! stage_done opus; then
+	fetch https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz "$SRC/opus-1.5.2.tar.gz"
+	rm -rf "$SRC/opus-1.5.2"
+	check 65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1 "$SRC/opus-1.5.2.tar.gz"
+	extract "$SRC/opus-1.5.2.tar.gz" "$SRC"
+	(
+		cd "$SRC/opus-1.5.2"
+		./configure --prefix="$PREFIX" --disable-static --disable-doc \
+			--disable-extra-programs --disable-intrinsics
+		make -j"$JOBS"
+		make install
+	)
+	mark opus
+fi
+
+STAGE=lz4
+if ! stage_done lz4; then
+	fetch https://github.com/lz4/lz4/releases/download/v1.9.4/lz4-1.9.4.tar.gz "$SRC/lz4-1.9.4.tar.gz"
+	rm -rf "$SRC/lz4-1.9.4"
+	check 0b0e3aa07c8c063ddf40b082bdf7e37a1562bda40a0ff5272957f3e987e0e54b "$SRC/lz4-1.9.4.tar.gz"
+	extract "$SRC/lz4-1.9.4.tar.gz" "$SRC"
+	make -C "$SRC/lz4-1.9.4/lib" -j"$JOBS" install PREFIX="$PREFIX"
+	mark lz4
+fi
+
 STAGE=ffmpeg
 if ! stage_done ffmpeg; then
 	fetch https://ffmpeg.org/releases/ffmpeg-6.1.2.tar.xz "$SRC/ffmpeg-6.1.2.tar.xz"
@@ -305,34 +338,52 @@ if ! stage_done meson; then
 fi
 MESON="python3 $SRC/meson-1.4.0/meson.py"
 
-STAGE=sigc
-if ! stage_done sigc; then
-	fetch https://download.gnome.org/sources/libsigc++/3.6/libsigc++-3.6.0.tar.xz "$SRC/libsigc++-3.6.0.tar.xz"
-	rm -rf "$SRC/libsigc++-3.6.0"
-	extract "$SRC/libsigc++-3.6.0.tar.xz" "$SRC"
-	rm -rf "$SRC/sigc-build"
-	$MESON setup "$SRC/sigc-build" "$SRC/libsigc++-3.6.0" \
-		--prefix="$PREFIX" --libdir=lib \
-		-Dbuild-documentation=false -Dbuild-examples=false \
-		-Ddefault_library=shared
-	$MESON compile -C "$SRC/sigc-build" -j "$JOBS"
-	$MESON install -C "$SRC/sigc-build"
-	mark sigc
+build_glib() {
+	rm -rf "$SRC/glib-build"
+	$MESON setup "$SRC/glib-build" "$SRC/glib-2.80.5" \
+		--prefix="$PREFIX" --libdir=lib --buildtype=release \
+		-Dtests=false -Dnls=disabled -Dselinux=disabled -Dlibmount=disabled \
+		-Dman-pages=disabled -Ddocumentation=false -Dintrospection="$1"
+	$MESON compile -C "$SRC/glib-build" -j "$JOBS"
+	$MESON install -C "$SRC/glib-build"
+}
+
+# Telegram wants a newer GLib than Kanso OS has, and GLib's GIR files. The
+# introspection tools need GLib, and the GIR files need the tools.
+STAGE=glib
+if ! stage_done glib; then
+	fetch https://download.gnome.org/sources/glib/2.80/glib-2.80.5.tar.xz "$SRC/glib-2.80.5.tar.xz"
+	rm -rf "$SRC/glib-2.80.5"
+	check 9f23a9de803c695bbfde7e37d6626b18b9a83869689dd79019bf3ae66c3e6771 "$SRC/glib-2.80.5.tar.xz"
+	extract "$SRC/glib-2.80.5.tar.xz" "$SRC"
+	build_glib disabled
+	mark glib
 fi
 
-STAGE=glibmm
-if ! stage_done glibmm; then
-	fetch https://download.gnome.org/sources/glibmm/2.80/glibmm-2.80.1.tar.xz "$SRC/glibmm-2.80.1.tar.xz"
-	rm -rf "$SRC/glibmm-2.80.1"
-	extract "$SRC/glibmm-2.80.1.tar.xz" "$SRC"
-	rm -rf "$SRC/glibmm-build"
-	$MESON setup "$SRC/glibmm-build" "$SRC/glibmm-2.80.1" \
+STAGE=gobject-introspection
+if ! stage_done gobject-introspection; then
+	fetch https://download.gnome.org/sources/gobject-introspection/1.80/gobject-introspection-1.80.1.tar.xz "$SRC/gobject-introspection-1.80.1.tar.xz"
+	rm -rf "$SRC/gobject-introspection-1.80.1" "$SRC/gi-build"
+	extract "$SRC/gobject-introspection-1.80.1.tar.xz" "$SRC"
+	# Tools only. The GLib stage after this one writes GLib's GIR files.
+	python3 "$SRC/meson-1.4.0/meson.py" setup "$SRC/gi-build" "$SRC/gobject-introspection-1.80.1" \
 		--prefix="$PREFIX" --libdir=lib \
-		-Dbuild-documentation=false -Dbuild-examples=false \
-		-Ddefault_library=shared
-	$MESON compile -C "$SRC/glibmm-build" -j "$JOBS"
-	$MESON install -C "$SRC/glibmm-build"
-	mark glibmm
+		-Dgtk_doc=false \
+		-Dcairo=disabled \
+		-Ddoctool=disabled \
+		-Dbuild_introspection_data=false \
+		-Dpython=python3
+	python3 "$SRC/meson-1.4.0/meson.py" compile -C "$SRC/gi-build" -j "$JOBS"
+	python3 "$SRC/meson-1.4.0/meson.py" install -C "$SRC/gi-build"
+	test -x "$PREFIX/bin/g-ir-scanner"
+	mark gobject-introspection
+fi
+
+STAGE=glib-gir
+if ! stage_done glib-gir; then
+	build_glib enabled
+	test -f "$PREFIX/share/gir-1.0/Gio-2.0.gir"
+	mark glib-gir
 fi
 
 STAGE=tdlib
@@ -388,25 +439,6 @@ if ! stage_done tg_owt; then
 	mark tg_owt
 fi
 
-STAGE=fmt
-if ! stage_done fmt; then
-	fetch https://github.com/fmtlib/fmt/archive/refs/tags/10.2.1.tar.gz "$SRC/fmt-10.2.1.tar.gz"
-	rm -rf "$SRC/fmt-10.2.1" "$SRC/fmt-build"
-	extract "$SRC/fmt-10.2.1.tar.gz" "$SRC"
-	cmake -S "$SRC/fmt-10.2.1" -B "$SRC/fmt-build" -G Ninja \
-		-DCMAKE_BUILD_TYPE=Release \
-		-DCMAKE_INSTALL_PREFIX="$PREFIX" \
-		-DCMAKE_INSTALL_LIBDIR=lib \
-		-DCMAKE_C_FLAGS="$CFLAGS" \
-		-DCMAKE_CXX_FLAGS="$CXXFLAGS" \
-		-DFMT_DOC=OFF \
-		-DFMT_TEST=OFF \
-		-DBUILD_SHARED_LIBS=ON
-	ninja -C "$SRC/fmt-build" -j"$JOBS"
-	ninja -C "$SRC/fmt-build" install
-	mark fmt
-fi
-
 STAGE=bison
 if ! stage_done bison; then
 	if ! bison --version >/dev/null 2>&1; then
@@ -422,25 +454,6 @@ if ! stage_done bison; then
 	fi
 	bison --version >/dev/null
 	mark bison
-fi
-
-STAGE=gobject-introspection
-if ! stage_done gobject-introspection; then
-	fetch https://download.gnome.org/sources/gobject-introspection/1.80/gobject-introspection-1.80.1.tar.xz "$SRC/gobject-introspection-1.80.1.tar.xz"
-	rm -rf "$SRC/gobject-introspection-1.80.1" "$SRC/gi-build"
-	extract "$SRC/gobject-introspection-1.80.1.tar.xz" "$SRC"
-	# Tools only. GLib's GIR XML is copied into the prefix separately.
-	python3 "$SRC/meson-1.4.0/meson.py" setup "$SRC/gi-build" "$SRC/gobject-introspection-1.80.1" \
-		--prefix="$PREFIX" --libdir=lib \
-		-Dgtk_doc=false \
-		-Dcairo=disabled \
-		-Ddoctool=disabled \
-		-Dbuild_introspection_data=false \
-		-Dpython=python3
-	python3 "$SRC/meson-1.4.0/meson.py" compile -C "$SRC/gi-build" -j "$JOBS"
-	python3 "$SRC/meson-1.4.0/meson.py" install -C "$SRC/gi-build"
-	test -x "$PREFIX/bin/g-ir-scanner"
-	mark gobject-introspection
 fi
 
 STAGE=libudev
@@ -526,6 +539,28 @@ EOF
 	mark libudev
 fi
 
+STAGE=keysyms
+if ! stage_done keysyms; then
+	# Telegram uses only the key constants of xkbcommon, not the library.
+	fetch https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-1.6.0.tar.gz "$SRC/xkbcommon-1.6.0.tar.gz"
+	check 4aa6c1cad7dce1238d6f48b6729f1998c7e3f0667a21100d5268c91a5830ad7b "$SRC/xkbcommon-1.6.0.tar.gz"
+	extract "$SRC/xkbcommon-1.6.0.tar.gz" "$SRC"
+	mkdir -p "$PREFIX/include/xkbcommon"
+	cp "$SRC/libxkbcommon-xkbcommon-1.6.0/include/xkbcommon/xkbcommon-keysyms.h" "$PREFIX/include/xkbcommon/"
+	mark keysyms
+fi
+
+STAGE=gl-headers
+if ! stage_done gl-headers; then
+	# Qt was built for desktop OpenGL and its headers include GL/gl.h.
+	fetch https://github.com/NVIDIA/libglvnd/archive/refs/tags/v1.7.0.tar.gz "$SRC/libglvnd-1.7.0.tar.gz"
+	check 073e7292788d4d3eeb45ea6c7bdcce9bfdb3b3eef8d7dbd47f2f30dce046ef98 "$SRC/libglvnd-1.7.0.tar.gz"
+	extract "$SRC/libglvnd-1.7.0.tar.gz" "$SRC"
+	mkdir -p "$PREFIX/include/GL"
+	cp "$SRC"/libglvnd-1.7.0/include/GL/{gl,glext,glcorearb}.h "$PREFIX/include/GL/"
+	mark gl-headers
+fi
+
 echo "=== DEPS READY $(date) ==="
 
 STAGE=telegram-configure
@@ -544,13 +579,14 @@ if ! stage_done telegram-configure; then
 	python3 "$ROOT/patch-qrc.py"
 	export PATH="$QTX/bin:$QT/bin:$PREFIX/bin:$PATH"
 	export LIBRARY_PATH="$HOSTLIBS:$PREFIX/lib:${LIBRARY_PATH:-}"
-	export LD_LIBRARY_PATH="$HOSTLIBS:$PREFIX/lib:${ARDOUR}/lib:${LD_LIBRARY_PATH:-}"
+	export LD_LIBRARY_PATH="$PREFIX/lib:$HOSTLIBS:$QSB:$QT/lib:${LD_LIBRARY_PATH:-}"
 	cmake -S "$SRC/tdesktop-7.1.3-full" -B "$ROOT/tdesktop-build" -G Ninja \
 		-DCMAKE_BUILD_TYPE=Release \
-		-DCMAKE_PREFIX_PATH="$PREFIX;$QT;$QTX;$ARDOUR" \
+		-DCMAKE_PREFIX_PATH="$PREFIX;$QT;$QTX" \
 		-DQT_ADDITIONAL_PACKAGES_PREFIX_PATH="$QTX" \
 		-DQt6_DIR="$QT/lib/cmake/Qt6" \
 		-DQt6Svg_DIR="$QTX/lib/cmake/Qt6Svg" \
+		-DQSB_EXECUTABLE="$QSB/qsb" \
 		-DOPENGL_INCLUDE_DIR="$PREFIX/include" \
 		-DOpenGL_GL_PREFERENCE=LEGACY \
 		-DCMAKE_C_FLAGS="$CFLAGS" \
@@ -578,7 +614,7 @@ STAGE=telegram-build
 if ! stage_done telegram-build; then
 	export PATH="$QTX/bin:$QT/bin:$PREFIX/bin:$PATH"
 	export LIBRARY_PATH="$HOSTLIBS:$PREFIX/lib:${LIBRARY_PATH:-}"
-	export LD_LIBRARY_PATH="$HOSTLIBS:$PREFIX/lib:${ARDOUR}/lib:${LD_LIBRARY_PATH:-}"
+	export LD_LIBRARY_PATH="$PREFIX/lib:$HOSTLIBS:$QSB:$QT/lib:${LD_LIBRARY_PATH:-}"
 	export GI_GIR_PATH="$PREFIX/share/gir-1.0${GI_GIR_PATH:+:$GI_GIR_PATH}"
 	# gdbus-codegen imports packaging.version. This Python has no pip.
 	export PYTHONPATH="$ROOT/py-packaging${PYTHONPATH:+:$PYTHONPATH}"
@@ -589,8 +625,7 @@ if ! stage_done telegram-build; then
 	# Qt 6.10 has no QAccessible::Attribute::Orientation (added in 6.11).
 	python3 "$ROOT/patch-qt610.py"
 	python3 "$ROOT/patch-qrc.py"
-	python3 "$ROOT/patch-format.py"
-	ninja -C "$ROOT/tdesktop-build" -j"$JOBS"
+	ninja -C "$ROOT/tdesktop-build" -j"$JOBS" -k 0
 	mark telegram-build
 fi
 
