@@ -48,6 +48,7 @@ These are store packages of kind `app`. A GPL package ships its source tarball b
 | moe | 2.0.0 | GNU GPL v2. Original mascot by Okada Jun, 2001. AI fork by Andrea Bernardi (atomozero). Source is `Desktop-Input/moe`. This Kanso build is the window sitter. It does not call Claude. The Haiku HTTP client is `source/haiku/MoeClaudeClient.cpp` and is not linked. https://github.com/atomozero/Moe-AI |
 | mediawerks | not released | GNU GPL v2 only. The native Kanso window for the Ardour 9.11 engine. The text is `Multimedia-Audio/mediawerks/COPYING`. |
 | assistant, assistant-workspace | not versioned | MIT. Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is the `LICENSE` file in each folder. |
+| first-night | 1.0.0 | Sean Collins Software License (SCSL v1.0). Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Multimedia-Audio/first-night/LICENSE`. |
 
 ## Native applications
 

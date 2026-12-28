@@ -8,6 +8,7 @@
 #include <Deskbar.h>
 #include <Dragger.h>
 #include <Entry.h>
+#include <FindDirectory.h>
 #include <File.h>
 #include <MessageRunner.h>
 #include <Menu.h>
@@ -31,6 +32,7 @@
 #include <math.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <spawn.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
@@ -2560,11 +2562,54 @@ assistant_image_marker()
 {
 }
 
+/* The music video is offered on a user's first start of the Assistant.
+ * FirstNight asks, and writes the mark before it does, so there is one
+ * offer per user. The mark is only looked at here.
+ */
+static const char *kFilmBin = "/usr/bin/FirstNight";
+static const uint32 kFilmOver = 'film';
+
+static bool
+film_is_due()
+{
+	BPath path;
+	if (access(kFilmBin, X_OK) != 0)
+		return false;
+	if (find_directory(B_USER_SETTINGS_DIRECTORY, &path) != B_OK
+		|| path.Append("assistant/first_night.offered") != B_OK)
+		return false;
+	return access(path.Path(), F_OK) != 0;
+}
+
+/* Runs the offer and the video, then tells the app. However FirstNight
+ * ends, the Assistant appears.
+ */
+static int32
+film_thread(void *)
+{
+	pid_t pid;
+	char *args[] = { (char *)kFilmBin, (char *)"--ask", NULL };
+	if (posix_spawn(&pid, kFilmBin, NULL, NULL, args, environ) == 0) {
+		while (waitpid(pid, NULL, 0) < 0 && errno == EINTR)
+			;
+	}
+	be_app->PostMessage(kFilmOver);
+	return 0;
+}
+
 class AssistantApp : public BApplication {
 public:
 	AssistantApp()
 		: BApplication(kSignature), fDeskbar(false)
 	{
+	}
+
+	void MessageReceived(BMessage *msg) override
+	{
+		if (msg->what == kFilmOver)
+			_Present();
+		else
+			BApplication::MessageReceived(msg);
 	}
 
 	void ArgvReceived(int32 argc, char **argv) override
@@ -2597,11 +2642,22 @@ public:
 			Quit();
 			return;
 		}
+		if (!gDemo && film_is_due()) {
+			thread_id film = spawn_thread(film_thread, "first night",
+				B_NORMAL_PRIORITY, NULL);
+			if (film >= 0 && resume_thread(film) == B_OK)
+				return;
+		}
+		_Present();
+	}
+
+private:
+	void _Present()
+	{
 		if (present_assistant(true) == PRESENT_SHELVED)
 			PostMessage(B_QUIT_REQUESTED);
 	}
 
-private:
 	bool fDeskbar;
 };
 

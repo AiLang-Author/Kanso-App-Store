@@ -1,0 +1,17 @@
+resource app_signature "application/x-vnd.Kanso-FirstNight";
+
+resource app_name_catalog_entry "x-vnd.Kanso-FirstNight:System name:First Night";
+
+resource app_version {
+	major  = 1,
+	middle = 0,
+	minor  = 0,
+
+	variety = B_APPV_FINAL,
+	internal = 0,
+
+	short_info = "First Night",
+	long_info = "First Night, an animated music video. ©2026 Sean Collins, 2 Paws Machine and Engineering."
+};
+
+resource app_flags B_SINGLE_LAUNCH;

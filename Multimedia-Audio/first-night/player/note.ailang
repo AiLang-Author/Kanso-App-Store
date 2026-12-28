@@ -1,0 +1,203 @@
+// note.x — easter egg, plays a song, no network.
+// First Night. The cabinet menu starts it with "cabinet".
+// The window program starts it with "window".
+// The picture opens black with the curtain already down.
+// Esc stops the song.
+//
+// Kanso: "window" takes the shared folder as a second argument, one per user.
+// Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. SCSL v1.0.
+
+LibraryImport.Load
+LibraryImport.Arena
+LibraryImport.Display.Render.Framebuffer
+Import.App.VIF
+Import.App.State
+Import.App.World
+Import.App.Ipc
+Import.App.Sheet
+Import.App.Show
+
+Function.DebugLog_Push {
+    Input: tag: Address
+    Input: n: Integer
+    Output: Integer
+    Body: { ReturnValue(0) }
+}
+
+Function.Note_Home {
+    Output: Integer
+    Body: {
+        n = 0
+        i = 0
+        last = 0
+        c = 0
+        Show.dir = Allocate(512)
+        IfCondition EqualTo(Show.dir, 0) ThenBlock: { ReturnValue(0) }
+        MemorySet(Show.dir, 0, 512)
+        n = SystemCall(89, "/proc/self/exe", Show.dir, 511)
+        IfCondition LessEqual(n, 0) ThenBlock: { ReturnValue(0) }
+        WRMEM_8(Show.dir, n, 0)
+        last = 0
+        i = 0
+        WhileLoop LessThan(i, n) {
+            c = RDMEM_8(Show.dir, i)
+            IfCondition EqualTo(c, 47) ThenBlock: { last = i }
+            i = Add(i, 1)
+        }
+        IfCondition GreaterThan(last, 0) ThenBlock: { WRMEM_8(Show.dir, last, 0) }
+        SystemCall(80, Show.dir)
+        Debug("home", level=1) {
+            PrintMessage("home ")
+            PrintMessage(Show.dir)
+            PrintMessage("\n")
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Note_Cabinet {
+    Output: Integer
+    Body: {
+        buf = 0
+        n = 0
+        buf = Allocate(32)
+        IfCondition EqualTo(buf, 0) ThenBlock: { ReturnValue(0) }
+        MemorySet(buf, 0, 32)
+        n = Load_Arg(1, buf, 32)
+        IfCondition LessThan(n, 7) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 0), 99) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 1), 97) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 2), 98) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 3), 105) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 4), 110) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 5), 101) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 6), 116) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+Function.Note_Window {
+    Output: Integer
+    Body: {
+        buf = 0
+        n = 0
+        buf = Allocate(32)
+        IfCondition EqualTo(buf, 0) ThenBlock: { ReturnValue(0) }
+        MemorySet(buf, 0, 32)
+        n = Load_Arg(1, buf, 32)
+        IfCondition NotEqual(n, 6) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 0), 119) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 1), 105) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 2), 110) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 3), 100) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 4), 111) ThenBlock: { ReturnValue(0) }
+        IfCondition NotEqual(RDMEM_8(buf, 5), 119) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+// The window names its own shared folder, so two users do not collide.
+Function.Note_Root {
+    Body: {
+        buf = 0
+        n = 0
+        buf = Allocate(80)
+        IfCondition EqualTo(buf, 0) ThenBlock: { ReturnValue(0) }
+        MemorySet(buf, 0, 80)
+        n = Load_Arg(2, buf, 80)
+        IfCondition GreaterThan(n, 0) ThenBlock: { Ipc_Root(buf) }
+    }
+}
+
+SubRoutine.Main {
+    hit = 0
+    mark = 0
+    now = 0
+    Load_Boot()
+    VIF_Init()
+    Note_Home()
+    Show.cab = 0
+    Ipc_Root("/dev/shm/first_night")
+    IfCondition EqualTo(Note_Cabinet(), 1) ThenBlock: {
+        Show.cab = 1
+        Ipc_Root("/dev/shm/arcade_app")
+        Debug("cabinet", level=1) {
+            PrintMessage("cabinet\n")
+        }
+    }
+    IfCondition EqualTo(Note_Window(), 1) ThenBlock: {
+        Show.cab = 1
+        Note_Root()
+        Debug("window", level=1) {
+            PrintMessage("window\n")
+        }
+    }
+    Ipc_Ensure()
+    IfCondition EqualTo(Stage_Ensure(), 0) ThenBlock: {
+        PrintMessage("FAIL stage\n")
+        SystemCall(60, 1, 0, 0)
+    }
+    Ipc_PollSize()
+    IfCondition NotEqual(World.ok, 1) ThenBlock: {
+        IfCondition EqualTo(World_SetSize(960, 540), Subtract(0, 1)) ThenBlock: {
+            PrintMessage("FAIL fb\n")
+            SystemCall(60, 1, 0, 0)
+        }
+    }
+    IfCondition EqualTo(Show_Boot(), 0) ThenBlock: {
+        PrintMessage("FAIL boot\n")
+        Show_WinStop()
+        SystemCall(60, 1, 0, 0)
+    }
+    IfCondition EqualTo(Show.run, 0) ThenBlock: {
+        Debug("stop", level=1) {
+            PrintMessage("first night stop\n")
+        }
+        Show_WinStop()
+        SystemCall(60, 0, 0, 0)
+    }
+    WhileLoop EqualTo(Show.run, 1) {
+        Ipc_PollSize()
+        hit = Ipc_PollCmd()
+        IfCondition EqualTo(hit, 1) ThenBlock: {
+            Ipc_Text(15, "\n", 1)
+            Show.run = 0
+        }
+        IfCondition EqualTo(Show.run, 1) ThenBlock: {
+            Show.ms = Ipc_SongMs()
+            Show.frame = Divide(Multiply(Show.ms, 30), 1000)
+            IfCondition GreaterEqual(Show.frame, Show.rows) ThenBlock: {
+                Show.frame = Subtract(Show.rows, 1)
+            }
+            Show_WinTick(Show.frame)
+            Show_Draw(Show.frame)
+            Stage_Present()
+            Ipc_Present()
+            Debug("frame", level=1) {
+                now = Ipc_NowUs()
+                IfCondition GreaterThan(Subtract(now, mark), 1000000) ThenBlock: {
+                    PrintMessage("t ")
+                    PrintNumber(Show.ms)
+                    PrintMessage(" f ")
+                    PrintNumber(Show.frame)
+                    PrintMessage(" miss ")
+                    PrintNumber(Sheet.miss)
+                    PrintMessage(" n ")
+                    PrintNumber(Sheet.n)
+                    PrintMessage(" bytes ")
+                    PrintNumber(Sheet.bytes)
+                    PrintMessage("\n")
+                    mark = now
+                }
+            }
+            Ipc_Sleep(16)
+        }
+    }
+    Debug("stop", level=1) {
+        PrintMessage("first night stop\n")
+    }
+    Show_WinStop()
+    SystemCall(60, 0, 0, 0)
+}
+
+RunTask(Main)

@@ -4,7 +4,7 @@ kanso_port_program(Assistant
 	PACKAGE_SECTION applets
 	PACKAGE_SUMMARY "Desk assistant"
 	PACKAGE_NET yes
-	PACKAGE_REQUIRES "searxng >= 2026.12.23"
+	PACKAGE_REQUIRES "searxng >= 2026.12.23" "first-night >= 1.0.0"
 	EXCLUDE assistant-api.c
 )
 

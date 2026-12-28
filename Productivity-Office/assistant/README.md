@@ -30,9 +30,11 @@ The same build makes `assistant-api`, `assistant-host` and `assistant-face`, and
 
 ## Dependencies
 
-`kanso_base >= 2026.4`, and `searxng` for web search. The store installs it too.
+`kanso_base >= 2026.4`, `searxng` for web search, and `first-night` for the first-start video. The store installs them too.
 
 ## Test
+
+On a user's first start, First Night asks "Watch the music video?" (`Multimedia-Audio/first-night`). The figure appears after the answer, or after the video. It is asked once per user; without that program there is no question.
 
 Start Assistant. The figure should breathe, blink and look around, and an answer should appear in its bubble. Right-click the figure or the gear and choose Quit Assistant: the figure goes, `pidof assistant-face` prints nothing, and Tracker keeps its process id.
 

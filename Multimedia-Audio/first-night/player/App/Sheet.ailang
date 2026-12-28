@@ -1,0 +1,334 @@
+// App/Sheet.ailang — sheets the picture is using, kept.
+// The player holds the next two seconds, not every pose. The slot table
+// can still hold 640. Curtain and floor stay out of it.
+// A rendered sheet's pixels live in an arena block the next large render
+// reuses. Sheet_Keep copies them into a private map first.
+// Gfx_Crisp is not used: it would threshold the outlines.
+// TVG_RenderFile takes a height. Width follows the file.
+// Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. SCSL v1.0.
+
+LibraryImport.Arena
+LibraryImport.Display.Render.DSurface
+Import.App.VIF
+Import.App.State
+Import.App.Ipc
+
+Function.Sheet_Same {
+    Input: a: Address
+    Input: b: Address
+    Output: Integer
+    Body: {
+        i = 0
+        ca = 0
+        cb = 0
+        IfCondition EqualTo(a, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(b, 0) ThenBlock: { ReturnValue(0) }
+        WhileLoop LessThan(i, 80) {
+            ca = RDMEM_8(a, i)
+            cb = RDMEM_8(b, i)
+            IfCondition NotEqual(ca, cb) ThenBlock: { ReturnValue(0) }
+            IfCondition EqualTo(ca, 0) ThenBlock: { ReturnValue(1) }
+            i = Add(i, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Sheet_Copy {
+    Input: dst: Address
+    Input: src: Address
+    Body: {
+        i = 0
+        c = 0
+        WhileLoop LessThan(i, 79) {
+            c = RDMEM_8(src, i)
+            WRMEM_8(dst, i, c)
+            IfCondition EqualTo(c, 0) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        WRMEM_8(dst, 79, 0)
+    }
+}
+
+Function.Sheet_Init {
+    Output: Integer
+    Body: {
+        IfCondition NotEqual(Sheet.base, 0) ThenBlock: { ReturnValue(1) }
+        Sheet.base = Allocate(66560)
+        IfCondition EqualTo(Sheet.base, 0) ThenBlock: { ReturnValue(0) }
+        MemorySet(Sheet.base, 0, 66560)
+        Sheet.n = 0
+        Sheet.tick = 1
+        ReturnValue(1)
+    }
+}
+
+// Private map. The arena's large-block freelist hands the same pages to
+// the next sheet, so a pointer left in a slot does not keep the picture.
+Function.Sheet_Map {
+    Input: size: Integer
+    Output: Integer
+    Body: {
+        pages = 0
+        total = 0
+        addr = 0
+        IfCondition LessThan(size, 1) ThenBlock: { ReturnValue(0) }
+        pages = Divide(Add(size, 4095), 4096)
+        total = Multiply(pages, 4096)
+        addr = SystemCall(9, 0, total, 3, 34, -1, 0)
+        IfCondition LessEqual(addr, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(addr)
+    }
+}
+
+Function.Sheet_Keep {
+    Input: surf: Integer
+    Output: Integer
+    Body: {
+        buf = 0
+        sz = 0
+        dst = 0
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        buf = Surface_GetData(surf)
+        sz = Surface_GetDataSize(surf)
+        IfCondition EqualTo(buf, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(sz, 1) ThenBlock: { ReturnValue(0) }
+        dst = Sheet_Map(sz)
+        IfCondition EqualTo(dst, 0) ThenBlock: { ReturnValue(0) }
+        MemoryCopy(dst, buf, sz)
+        WRMEM_64(Add(surf, 32), dst)
+        Deallocate(buf, sz)
+        Sheet.bytes = Add(Sheet.bytes, sz)
+        ReturnValue(1)
+    }
+}
+
+Function.Sheet_Unmap {
+    Input: surf: Integer
+    Body: {
+        buf = 0
+        sz = 0
+        total = 0
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        buf = Surface_GetData(surf)
+        sz = Surface_GetDataSize(surf)
+        IfCondition GreaterThan(buf, 0) ThenBlock: {
+            total = Multiply(Divide(Add(sz, 4095), 4096), 4096)
+            SystemCall(11, buf, total, 0, 0, 0, 0)
+        }
+        Deallocate(surf, 48)
+    }
+}
+
+// Curtain and floor stay on screen for the whole film. They must not sit in
+// the cache: the oldest slot is destroyed, and the stage would keep the
+// dangling pointer and paint a character strip in their place.
+Function.Sheet_Pin {
+    Input: path: Address
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        t0 = 0
+        t1 = 0
+        surf = 0
+        IfCondition LessThan(h, 1) ThenBlock: { ReturnValue(0) }
+        t0 = Ipc_NowUs()
+        surf = TVG_RenderFile(path, h)
+        t1 = Ipc_NowUs()
+        IfCondition EqualTo(surf, 0) ThenBlock: {
+            PrintMessage("sheet miss ")
+            PrintMessage(path)
+            PrintMessage("\n")
+            ReturnValue(0)
+        }
+        Debug("sheet", level=1) {
+            PrintMessage("sheet ")
+            PrintNumber(Subtract(t1, t0))
+            PrintMessage(" us ")
+            PrintMessage(path)
+            PrintMessage("\n")
+        }
+        IfCondition EqualTo(Sheet_Keep(surf), 0) ThenBlock: {
+            Surface_Destroy(surf)
+            PrintMessage("sheet keep miss\n")
+            ReturnValue(0)
+        }
+        ReturnValue(surf)
+    }
+}
+
+// Header over pixels that already live in the shared preload map.
+// Five inputs, under the six-register call limit.
+Function.Sheet_Bind {
+    Input: path: Address
+    Input: h: Integer
+    Input: data: Address
+    Input: w: Integer
+    Input: sz: Integer
+    Output: Integer
+    Body: {
+        hdr = 0
+        rec = 0
+        pitch = 0
+        IfCondition EqualTo(Sheet_Init(), 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(Sheet.n, 640) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(data, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(sz, 4) ThenBlock: { ReturnValue(0) }
+        hdr = Allocate(48)
+        IfCondition EqualTo(hdr, 0) ThenBlock: { ReturnValue(0) }
+        MemorySet(hdr, 0, 48)
+        pitch = Multiply(w, 4)
+        WRMEM_64(hdr, SurfaceFields.FORMAT, SurfaceFormat.PIXEL_32)
+        WRMEM_64(hdr, SurfaceFields.WIDTH, w)
+        WRMEM_64(hdr, SurfaceFields.HEIGHT, h)
+        WRMEM_64(hdr, SurfaceFields.PITCH, pitch)
+        WRMEM_64(hdr, SurfaceFields.DATA, data)
+        WRMEM_64(hdr, SurfaceFields.DATA_SIZE, sz)
+        rec = Add(Sheet.base, Multiply(Sheet.n, 104))
+        Sheet.n = Add(Sheet.n, 1)
+        Sheet_Copy(rec, path)
+        WRMEM_64(Add(rec, 80), hdr)
+        WRMEM_64(Add(rec, 88), h)
+        WRMEM_64(Add(rec, 96), Sheet.tick)
+        Sheet.bytes = Add(Sheet.bytes, sz)
+        ReturnValue(hdr)
+    }
+}
+
+// Lookup only. A miss stays a miss. The window workers fill the slot.
+Function.Sheet_Find {
+    Input: path: Address
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        rec = 0
+        IfCondition EqualTo(Sheet.base, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(h, 1) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, Sheet.n) {
+            rec = Add(Sheet.base, Multiply(i, 104))
+            IfCondition EqualTo(Sheet_Same(rec, path), 1) ThenBlock: {
+                IfCondition EqualTo(RDMEM_64(Add(rec, 88)), h) ThenBlock: {
+                    ReturnValue(RDMEM_64(Add(rec, 80)))
+                }
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+// Take one slot out. The caller owns the header. Pixels stay mapped.
+Function.Sheet_Forget {
+    Input: path: Address
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        rec = 0
+        hdr = 0
+        IfCondition EqualTo(Sheet.base, 0) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, Sheet.n) {
+            rec = Add(Sheet.base, Multiply(i, 104))
+            IfCondition EqualTo(Sheet_Same(rec, path), 1) ThenBlock: {
+                IfCondition EqualTo(RDMEM_64(Add(rec, 88)), h) ThenBlock: {
+                    hdr = RDMEM_64(Add(rec, 80))
+                    Sheet.n = Subtract(Sheet.n, 1)
+                    IfCondition LessThan(i, Sheet.n) ThenBlock: {
+                        MemoryCopy(rec, Add(Sheet.base, Multiply(Sheet.n, 104)), 104)
+                    }
+                    ReturnValue(hdr)
+                }
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+// Slot is 104 bytes: path[80], surf at 80, height at 88, stamp at 96.
+Function.Sheet_Get {
+    Input: path: Address
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        rec = 0
+        surf = 0
+        old = 0
+        stamp = 0
+        best = 0
+        bests = 0
+        t0 = 0
+        t1 = 0
+        IfCondition EqualTo(Sheet_Init(), 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(h, 1) ThenBlock: { ReturnValue(0) }
+        Sheet.tick = Add(Sheet.tick, 1)
+        i = 0
+        WhileLoop LessThan(i, Sheet.n) {
+            rec = Add(Sheet.base, Multiply(i, 104))
+            IfCondition EqualTo(Sheet_Same(rec, path), 1) ThenBlock: {
+                IfCondition EqualTo(RDMEM_64(Add(rec, 88)), h) ThenBlock: {
+                    WRMEM_64(Add(rec, 96), Sheet.tick)
+                    ReturnValue(RDMEM_64(Add(rec, 80)))
+                }
+            }
+            i = Add(i, 1)
+        }
+        t0 = Ipc_NowUs()
+        surf = TVG_RenderFile(path, h)
+        t1 = Ipc_NowUs()
+        IfCondition EqualTo(surf, 0) ThenBlock: {
+            Sheet.miss = Add(Sheet.miss, 1)
+            PrintMessage("sheet miss ")
+            PrintMessage(path)
+            PrintMessage("\n")
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(Sheet_Keep(surf), 0) ThenBlock: {
+            Surface_Destroy(surf)
+            Sheet.miss = Add(Sheet.miss, 1)
+            PrintMessage("sheet keep miss ")
+            PrintMessage(path)
+            PrintMessage("\n")
+            ReturnValue(0)
+        }
+        IfCondition LessThan(Sheet.n, 8) ThenBlock: {
+            Debug("sheet", level=1) {
+                PrintMessage("sheet ")
+                PrintNumber(Subtract(t1, t0))
+                PrintMessage(" us ")
+                PrintMessage(path)
+                PrintMessage("\n")
+            }
+        }
+        IfCondition LessThan(Sheet.n, 640) ThenBlock: {
+            rec = Add(Sheet.base, Multiply(Sheet.n, 104))
+            Sheet.n = Add(Sheet.n, 1)
+        }
+        ElseBlock: {
+            i = 0
+            best = 0
+            bests = Sheet.tick
+            WhileLoop LessThan(i, 640) {
+                rec = Add(Sheet.base, Multiply(i, 104))
+                stamp = RDMEM_64(Add(rec, 96))
+                IfCondition LessEqual(stamp, bests) ThenBlock: {
+                    bests = stamp
+                    best = i
+                }
+                i = Add(i, 1)
+            }
+            rec = Add(Sheet.base, Multiply(best, 104))
+            old = RDMEM_64(Add(rec, 80))
+            IfCondition NotEqual(old, 0) ThenBlock: { Sheet_Unmap(old) }
+        }
+        Sheet_Copy(rec, path)
+        WRMEM_64(Add(rec, 80), surf)
+        WRMEM_64(Add(rec, 88), h)
+        WRMEM_64(Add(rec, 96), Sheet.tick)
+        ReturnValue(surf)
+    }
+}

@@ -1,0 +1,139 @@
+// App/Blit.ailang — cell blit onto the stage.
+// Arcade drops source alpha 1..254. These sheets need that range, so a
+// partial pixel is straight-alpha over. Blit.fade is 0..1000 of that alpha.
+// Set Blit.dx and Blit.dy before Blit_Cell, same as the cabinet.
+// Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. SCSL v1.0.
+
+LibraryImport.Display.Render.DSurface
+Import.App.State
+Import.App.World
+
+Function.Blit_Clip {
+    Output: Integer
+    Body: {
+        IfCondition LessThan(Blit.sx, 0) ThenBlock: {
+            Blit.w = Add(Blit.w, Blit.sx)
+            Blit.dx = Subtract(Blit.dx, Blit.sx)
+            Blit.sx = 0
+        }
+        IfCondition LessThan(Blit.sy, 0) ThenBlock: {
+            Blit.h = Add(Blit.h, Blit.sy)
+            Blit.dy = Subtract(Blit.dy, Blit.sy)
+            Blit.sy = 0
+        }
+        Blit.n = Add(Blit.sx, Blit.w)
+        IfCondition GreaterThan(Blit.n, Blit.sw) ThenBlock: { Blit.w = Subtract(Blit.sw, Blit.sx) }
+        Blit.n = Add(Blit.sy, Blit.h)
+        IfCondition GreaterThan(Blit.n, Blit.sh) ThenBlock: { Blit.h = Subtract(Blit.sh, Blit.sy) }
+        IfCondition LessThan(Blit.dx, 0) ThenBlock: {
+            Blit.w = Add(Blit.w, Blit.dx)
+            Blit.sx = Subtract(Blit.sx, Blit.dx)
+            Blit.dx = 0
+        }
+        IfCondition LessThan(Blit.dy, 0) ThenBlock: {
+            Blit.h = Add(Blit.h, Blit.dy)
+            Blit.sy = Subtract(Blit.sy, Blit.dy)
+            Blit.dy = 0
+        }
+        Blit.n = Add(Blit.dx, Blit.w)
+        IfCondition GreaterThan(Blit.n, Blit.dw) ThenBlock: { Blit.w = Subtract(Blit.dw, Blit.dx) }
+        Blit.n = Add(Blit.dy, Blit.h)
+        IfCondition GreaterThan(Blit.n, Blit.dh) ThenBlock: { Blit.h = Subtract(Blit.dh, Blit.dy) }
+        IfCondition LessEqual(Blit.w, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessEqual(Blit.h, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+Function.Blit_Over {
+    Body: {
+        sb = 0
+        sg = 0
+        sr = 0
+        db = 0
+        dg = 0
+        dr = 0
+        ia = 0
+        Blit.col = 0
+        WhileLoop LessThan(Blit.col, Blit.w) {
+            Blit.off = Multiply(Blit.col, 4)
+            Blit.pa = RDMEM_8(Blit.srow, Add(Blit.off, 3))
+            IfCondition GreaterThan(Blit.fade, 0) ThenBlock: {
+                IfCondition LessThan(Blit.fade, 1000) ThenBlock: {
+                    Blit.pa = Divide(Multiply(Blit.pa, Blit.fade), 1000)
+                }
+            }
+            IfCondition GreaterThan(Blit.pa, 0) ThenBlock: {
+                IfCondition EqualTo(Blit.pa, 255) ThenBlock: {
+                    WRMEM_8(Blit.drow, Blit.off, RDMEM_8(Blit.srow, Blit.off))
+                    WRMEM_8(Blit.drow, Add(Blit.off, 1), RDMEM_8(Blit.srow, Add(Blit.off, 1)))
+                    WRMEM_8(Blit.drow, Add(Blit.off, 2), RDMEM_8(Blit.srow, Add(Blit.off, 2)))
+                    WRMEM_8(Blit.drow, Add(Blit.off, 3), 255)
+                }
+                ElseBlock: {
+                    sb = RDMEM_8(Blit.srow, Blit.off)
+                    sg = RDMEM_8(Blit.srow, Add(Blit.off, 1))
+                    sr = RDMEM_8(Blit.srow, Add(Blit.off, 2))
+                    db = RDMEM_8(Blit.drow, Blit.off)
+                    dg = RDMEM_8(Blit.drow, Add(Blit.off, 1))
+                    dr = RDMEM_8(Blit.drow, Add(Blit.off, 2))
+                    ia = Subtract(255, Blit.pa)
+                    sb = Divide(Add(Multiply(sb, Blit.pa), Multiply(db, ia)), 255)
+                    sg = Divide(Add(Multiply(sg, Blit.pa), Multiply(dg, ia)), 255)
+                    sr = Divide(Add(Multiply(sr, Blit.pa), Multiply(dr, ia)), 255)
+                    WRMEM_8(Blit.drow, Blit.off, sb)
+                    WRMEM_8(Blit.drow, Add(Blit.off, 1), sg)
+                    WRMEM_8(Blit.drow, Add(Blit.off, 2), sr)
+                    WRMEM_8(Blit.drow, Add(Blit.off, 3), 255)
+                }
+            }
+            Blit.col = Add(Blit.col, 1)
+        }
+    }
+}
+
+Function.Blit_Cell {
+    Input: src: Integer
+    Input: sx: Integer
+    Input: sy: Integer
+    Input: w: Integer
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(src, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(World.surf, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessEqual(Blit.fade, 0) ThenBlock: { ReturnValue(0) }
+        Blit.src = src
+        Blit.sdata = Surface_GetData(src)
+        Blit.ddata = Surface_GetData(World.surf)
+        IfCondition EqualTo(Blit.sdata, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(Blit.ddata, 0) ThenBlock: { ReturnValue(0) }
+        Blit.sp = Surface_GetPitch(src)
+        Blit.dp = Surface_GetPitch(World.surf)
+        Blit.sw = Surface_GetWidth(src)
+        Blit.sh = Surface_GetHeight(src)
+        Blit.dw = Surface_GetWidth(World.surf)
+        Blit.dh = Surface_GetHeight(World.surf)
+        Blit.sx = sx
+        Blit.sy = sy
+        Blit.w = w
+        Blit.h = h
+        IfCondition EqualTo(Blit_Clip(), 0) ThenBlock: { ReturnValue(0) }
+        Blit.row = 0
+        WhileLoop LessThan(Blit.row, Blit.h) {
+            Blit.off = Add(Blit.sy, Blit.row)
+            Blit.off = Multiply(Blit.off, Blit.sp)
+            Blit.n = Multiply(Blit.sx, 4)
+            Blit.srow = Add(Blit.sdata, Blit.off)
+            Blit.srow = Add(Blit.srow, Blit.n)
+            Blit.off = Add(Blit.dy, Blit.row)
+            Blit.off = Multiply(Blit.off, Blit.dp)
+            Blit.n = Multiply(Blit.dx, 4)
+            Blit.drow = Add(Blit.ddata, Blit.off)
+            Blit.drow = Add(Blit.drow, Blit.n)
+            Blit_Over()
+            Blit.row = Add(Blit.row, 1)
+        }
+        ReturnValue(1)
+    }
+}

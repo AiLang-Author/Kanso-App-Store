@@ -50,7 +50,9 @@ source = load_source_module()
 COMPILER_EXCEPTIONS = {}
 
 # Rule 11: file path from the repository root -> reason it may pass 5 MB.
-LARGE_FILE_EXCEPTIONS = {}
+LARGE_FILE_EXCEPTIONS = {
+    "Multimedia-Audio/first-night/preview/song.mp3": "the song of the video",
+}
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
 # Bigger text files are data, not code. They are not searched for secrets.

@@ -1,0 +1,371 @@
+// App/Ipc.ailang — cabinet frame protocol.
+// Cabinet launch uses /dev/shm/arcade_app so the existing host keeps
+// the window, the keys, and the sound. Esc still arrives as cmd.txt "quit".
+// Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. SCSL v1.0.
+
+LibraryImport.Arena
+LibraryImport.Display.Render.Framebuffer
+Import.App.State
+Import.App.World
+
+Function.Ipc_Copy {
+    Input: dst: Address
+    Input: src: Address
+    Input: cap: Integer
+    Body: {
+        i = 0
+        last = 0
+        c = 0
+        last = Subtract(cap, 1)
+        IfCondition LessThan(last, 1) ThenBlock: { last = 1 }
+        WhileLoop LessThan(i, last) {
+            c = RDMEM_8(src, i)
+            WRMEM_8(dst, i, c)
+            IfCondition EqualTo(c, 0) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        WRMEM_8(dst, last, 0)
+    }
+}
+
+Function.Ipc_Root {
+    Input: s: Address
+    Body: {
+        IfCondition EqualTo(Ipc.root, 0) ThenBlock: { Ipc.root = Allocate(80) }
+        IfCondition EqualTo(Ipc.path, 0) ThenBlock: { Ipc.path = Allocate(160) }
+        IfCondition EqualTo(Ipc.path2, 0) ThenBlock: { Ipc.path2 = Allocate(160) }
+        Ipc_Copy(Ipc.root, s, 80)
+    }
+}
+
+Function.Ipc_Join {
+    Input: dst: Address
+    Input: tail: Address
+    Body: {
+        i = 0
+        k = 0
+        c = 0
+        IfCondition EqualTo(Ipc.root, 0) ThenBlock: { Ipc_Root("/dev/shm/first_night") }
+        Ipc_Copy(dst, Ipc.root, 140)
+        i = 0
+        WhileLoop LessThan(i, 140) {
+            c = RDMEM_8(dst, i)
+            IfCondition EqualTo(c, 0) ThenBlock: { BreakLoop }
+            i = Add(i, 1)
+        }
+        IfCondition LessThan(i, 150) ThenBlock: {
+            WRMEM_8(dst, i, 47)
+            i = Add(i, 1)
+        }
+        k = 0
+        WhileLoop LessThan(k, 48) {
+            c = RDMEM_8(tail, k)
+            IfCondition EqualTo(c, 0) ThenBlock: { BreakLoop }
+            IfCondition LessThan(i, 150) ThenBlock: {
+                WRMEM_8(dst, i, c)
+                i = Add(i, 1)
+            }
+            k = Add(k, 1)
+        }
+        IfCondition GreaterThan(i, 159) ThenBlock: { i = 159 }
+        WRMEM_8(dst, i, 0)
+    }
+}
+
+Function.Ipc_Ensure {
+    Output: Integer
+    Body: {
+        SystemCall(83, "/dev/shm", 493)
+        IfCondition EqualTo(Ipc.root, 0) ThenBlock: { Ipc_Root("/dev/shm/first_night") }
+        SystemCall(83, Ipc.root, 493)
+        ReturnValue(1)
+    }
+}
+
+Function.Ipc_Open {
+    Input: kind: Integer
+    Input: flags: Integer
+    Input: mode: Integer
+    Output: Integer
+    Body: {
+        fd = Subtract(0, 1)
+        IfCondition EqualTo(kind, 2) ThenBlock: {
+            Ipc_Join(Ipc.path, "meta.bin")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        IfCondition EqualTo(kind, 4) ThenBlock: {
+            Ipc_Join(Ipc.path, "gen.tmp")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        IfCondition EqualTo(kind, 6) ThenBlock: {
+            Ipc_Join(Ipc.path, "size.txt")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        IfCondition EqualTo(kind, 7) ThenBlock: {
+            Ipc_Join(Ipc.path, "keys.txt")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        IfCondition EqualTo(kind, 8) ThenBlock: {
+            Ipc_Join(Ipc.path, "cmd.txt")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        IfCondition EqualTo(kind, 11) ThenBlock: {
+            Ipc_Join(Ipc.path, "frame0.raw")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        IfCondition EqualTo(kind, 12) ThenBlock: {
+            Ipc_Join(Ipc.path, "frame1.raw")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        IfCondition EqualTo(kind, 14) ThenBlock: {
+            Ipc_Join(Ipc.path, "song_ms.txt")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        IfCondition EqualTo(kind, 15) ThenBlock: {
+            Ipc_Join(Ipc.path, "music.txt")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        IfCondition EqualTo(kind, 16) ThenBlock: {
+            Ipc_Join(Ipc.path, "vol.txt")
+            fd = SystemCall(2, Ipc.path, flags, mode)
+        }
+        ReturnValue(fd)
+    }
+}
+
+Function.Ipc_Rename {
+    Input: kind: Integer
+    Body: {
+        IfCondition EqualTo(kind, 2) ThenBlock: {
+            Ipc_Join(Ipc.path, "gen.tmp")
+            Ipc_Join(Ipc.path2, "gen.txt")
+            SystemCall(82, Ipc.path, Ipc.path2)
+        }
+    }
+}
+
+Function.Ipc_NowUs {
+    Output: Integer
+    Body: {
+        sec = 0
+        nsec = 0
+        us = 0
+        IfCondition EqualTo(Ipc.ts, 0) ThenBlock: { Ipc.ts = Allocate(16) }
+        SystemCall(228, 1, Ipc.ts)
+        sec = RDMEM_64(Ipc.ts)
+        nsec = RDMEM_64(Add(Ipc.ts, 8))
+        us = Multiply(sec, 1000000)
+        us = Add(us, Divide(nsec, 1000))
+        ReturnValue(us)
+    }
+}
+
+Function.Ipc_Sleep {
+    Input: ms: Integer
+    Body: {
+        IfCondition EqualTo(Ipc.ts, 0) ThenBlock: { Ipc.ts = Allocate(16) }
+        IfCondition LessThan(ms, 1) ThenBlock: { ms = 1 }
+        WRMEM_64(Ipc.ts, Divide(ms, 1000))
+        WRMEM_64(Add(Ipc.ts, 8), Multiply(Modulo(ms, 1000), 1000000))
+        SystemCall(35, Ipc.ts, 0)
+    }
+}
+
+Function.Ipc_WriteAll {
+    Input: fd: Integer
+    Input: ptr: Address
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        left = n
+        at = ptr
+        got = 0
+        WhileLoop GreaterThan(left, 0) {
+            got = SystemCall(1, fd, at, left)
+            IfCondition LessEqual(got, 0) ThenBlock: { ReturnValue(0) }
+            at = Add(at, got)
+            left = Subtract(left, got)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Ipc_Text {
+    Input: kind: Integer
+    Input: s: Address
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        fd = 0
+        fd = Ipc_Open(kind, 577, 420)
+        IfCondition LessThan(fd, 0) ThenBlock: { ReturnValue(0) }
+        Ipc_WriteAll(fd, s, n)
+        SystemCall(3, fd)
+        ReturnValue(1)
+    }
+}
+
+Function.Ipc_MapSlot {
+    Input: slot: Integer
+    Output: Integer
+    Body: {
+        need = 0
+        kind = 0
+        mapped = 0
+        need = Multiply(FB.pitch, FB.height)
+        kind = 12
+        IfCondition EqualTo(slot, 0) ThenBlock: { kind = 11 }
+        IfCondition EqualTo(slot, 0) ThenBlock: {
+            IfCondition And(GreaterThan(Ipc.map0, 4095), EqualTo(Ipc.sz0, need)) ThenBlock: {
+                ReturnValue(Ipc.map0)
+            }
+            IfCondition GreaterThan(Ipc.map0, 4095) ThenBlock: {
+                SystemCall(11, Ipc.map0, Ipc.sz0)
+                Ipc.map0 = 0
+            }
+        }
+        IfCondition EqualTo(slot, 1) ThenBlock: {
+            IfCondition And(GreaterThan(Ipc.map1, 4095), EqualTo(Ipc.sz1, need)) ThenBlock: {
+                ReturnValue(Ipc.map1)
+            }
+            IfCondition GreaterThan(Ipc.map1, 4095) ThenBlock: {
+                SystemCall(11, Ipc.map1, Ipc.sz1)
+                Ipc.map1 = 0
+            }
+        }
+        Ipc.fd = Ipc_Open(kind, 66, 420)
+        IfCondition LessThan(Ipc.fd, 0) ThenBlock: { ReturnValue(0) }
+        SystemCall(77, Ipc.fd, need)
+        mapped = SystemCall(9, 0, need, 3, 1, Ipc.fd, 0)
+        SystemCall(3, Ipc.fd)
+        IfCondition LessThan(mapped, 4096) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(slot, 0) ThenBlock: {
+            Ipc.map0 = mapped
+            Ipc.sz0 = need
+        }
+        IfCondition EqualTo(slot, 1) ThenBlock: {
+            Ipc.map1 = mapped
+            Ipc.sz1 = need
+        }
+        ReturnValue(mapped)
+    }
+}
+
+Function.Ipc_Present {
+    Output: Integer
+    Body: {
+        back = 0
+        mapped = 0
+        Ipc_Ensure()
+        IfCondition EqualTo(Ipc.hdr, 0) ThenBlock: { Ipc.hdr = Allocate(16) }
+        Arc_LE32(Ipc.hdr, 0, FB.width)
+        Arc_LE32(Ipc.hdr, 4, FB.height)
+        Arc_LE32(Ipc.hdr, 8, FB.pitch)
+        Ipc.fd = Ipc_Open(2, 577, 420)
+        IfCondition LessThan(Ipc.fd, 0) ThenBlock: { ReturnValue(0) }
+        SystemCall(1, Ipc.fd, Ipc.hdr, 12)
+        SystemCall(3, Ipc.fd)
+        back = Subtract(1, Ipc.pub)
+        IfCondition NotEqual(back, 0) ThenBlock: {
+            IfCondition NotEqual(back, 1) ThenBlock: { back = 0 }
+        }
+        Ipc.n = Multiply(FB.pitch, FB.height)
+        mapped = Ipc_MapSlot(back)
+        IfCondition LessThan(mapped, 4096) ThenBlock: { ReturnValue(0) }
+        MemoryCopy(mapped, FB_GetDrawBuffer(), Ipc.n)
+        Ipc.pub = back
+        Ipc.gen = Add(Ipc.gen, 1)
+        IfCondition EqualTo(Ipc.genb, 0) ThenBlock: { Ipc.genb = Allocate(32) }
+        Ipc.n = 0
+        Ipc.i = Ipc.gen
+        IfCondition LessThan(Ipc.i, 1) ThenBlock: { Ipc.i = 1 }
+        WhileLoop GreaterThan(Ipc.i, 0) {
+            WRMEM_8(Add(Ipc.genb, 16), Ipc.n, Add(48, Modulo(Ipc.i, 10)))
+            Ipc.n = Add(Ipc.n, 1)
+            Ipc.i = Divide(Ipc.i, 10)
+        }
+        Ipc.w = 0
+        WhileLoop LessThan(Ipc.w, Ipc.n) {
+            WRMEM_8(Ipc.genb, Ipc.w, RDMEM_8(Add(Ipc.genb, 16), Subtract(Subtract(Ipc.n, 1), Ipc.w)))
+            Ipc.w = Add(Ipc.w, 1)
+        }
+        WRMEM_8(Ipc.genb, Ipc.n, 32)
+        WRMEM_8(Ipc.genb, Add(Ipc.n, 1), Add(48, Ipc.pub))
+        WRMEM_8(Ipc.genb, Add(Ipc.n, 2), 10)
+        Ipc.fd = Ipc_Open(4, 577, 420)
+        IfCondition LessThan(Ipc.fd, 0) ThenBlock: { ReturnValue(0) }
+        SystemCall(1, Ipc.fd, Ipc.genb, Add(Ipc.n, 3))
+        SystemCall(3, Ipc.fd)
+        Ipc_Rename(2)
+        ReturnValue(1)
+    }
+}
+
+Function.Ipc_SkipNum {
+    Input: s: Address
+    Input: off: Integer
+    Output: Integer
+    Body: {
+        Ipc.i = off
+        WhileLoop LessThan(Ipc.i, 64) {
+            Ipc.c = RDMEM_8(s, Ipc.i)
+            IfCondition EqualTo(Ipc.c, 0) ThenBlock: { ReturnValue(Ipc.i) }
+            IfCondition EqualTo(Ipc.c, 32) ThenBlock: { ReturnValue(Add(Ipc.i, 1)) }
+            IfCondition EqualTo(Ipc.c, 10) ThenBlock: { ReturnValue(Ipc.i) }
+            Ipc.i = Add(Ipc.i, 1)
+        }
+        ReturnValue(Ipc.i)
+    }
+}
+
+Function.Ipc_PollSize {
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(Ipc.size, 0) ThenBlock: { Ipc.size = Allocate(64) }
+        Ipc.fd = Ipc_Open(6, 0, 0)
+        IfCondition LessThan(Ipc.fd, 0) ThenBlock: { ReturnValue(0) }
+        Ipc.n = SystemCall(0, Ipc.fd, Ipc.size, 48)
+        SystemCall(3, Ipc.fd)
+        IfCondition LessEqual(Ipc.n, 0) ThenBlock: { ReturnValue(0) }
+        WRMEM_8(Ipc.size, Ipc.n, 0)
+        Ipc.w = Arc_Atoi(Ipc.size)
+        Ipc.i = Ipc_SkipNum(Ipc.size, 0)
+        Ipc.c = Arc_Atoi(Add(Ipc.size, Ipc.i))
+        IfCondition LessThan(Ipc.w, 32) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(Ipc.c, 32) ThenBlock: { ReturnValue(0) }
+        ReturnValue(World_SetSize(Ipc.w, Ipc.c))
+    }
+}
+
+Function.Ipc_SongMs {
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(Ipc.song, 0) ThenBlock: { Ipc.song = Allocate(32) }
+        Ipc.fd = Ipc_Open(14, 0, 0)
+        IfCondition LessThan(Ipc.fd, 0) ThenBlock: { ReturnValue(0) }
+        Ipc.n = SystemCall(0, Ipc.fd, Ipc.song, 24)
+        SystemCall(3, Ipc.fd)
+        IfCondition LessEqual(Ipc.n, 0) ThenBlock: { ReturnValue(0) }
+        WRMEM_8(Ipc.song, Ipc.n, 0)
+        ReturnValue(Arc_Atoi(Ipc.song))
+    }
+}
+
+// Host writes "quit" for Esc. First byte q or Q stops the song.
+Function.Ipc_PollCmd {
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(Ipc.cmd, 0) ThenBlock: { Ipc.cmd = Allocate(32) }
+        Ipc.fd = Ipc_Open(8, 0, 0)
+        IfCondition LessThan(Ipc.fd, 0) ThenBlock: { ReturnValue(0) }
+        Ipc.n = SystemCall(0, Ipc.fd, Ipc.cmd, 24)
+        SystemCall(3, Ipc.fd)
+        IfCondition LessEqual(Ipc.n, 0) ThenBlock: { ReturnValue(0) }
+        Ipc.c = RDMEM_8(Ipc.cmd, 0)
+        Ipc.fd = Ipc_Open(8, 577, 420)
+        IfCondition GreaterEqual(Ipc.fd, 0) ThenBlock: { SystemCall(3, Ipc.fd) }
+        IfCondition EqualTo(Ipc.c, 113) ThenBlock: { ReturnValue(1) }
+        IfCondition EqualTo(Ipc.c, 81) ThenBlock: { ReturnValue(1) }
+        ReturnValue(0)
+    }
+}

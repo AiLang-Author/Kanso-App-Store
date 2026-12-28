@@ -1,0 +1,129 @@
+// App/World.ailang — 960x540 stage, scaled onto the window framebuffer.
+// The host still copies that buffer 1:1. Same contract as the cabinet.
+// Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. SCSL v1.0.
+
+LibraryImport.Arena
+LibraryImport.Display.Render.DSurfaceTypes
+LibraryImport.Display.Render.DSurface
+LibraryImport.Display.Render.Framebuffer
+Import.App.State
+
+Function.Stage_Ensure {
+    Output: Integer
+    Body: {
+        IfCondition NotEqual(World.surf, 0) ThenBlock: { ReturnValue(1) }
+        World.surf = Surface_Create(SurfaceFormat.PIXEL_32, 960, 540)
+        IfCondition EqualTo(World.surf, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+Function.World_Fit {
+    Body: {
+        wide = 0
+        tall = 0
+        wide = Multiply(World.fw, 540)
+        tall = Multiply(World.fh, 960)
+        IfCondition LessEqual(wide, tall) ThenBlock: {
+            World.spanw = World.fw
+            World.spanh = Divide(wide, 960)
+        }
+        ElseBlock: {
+            World.spanh = World.fh
+            World.spanw = Divide(tall, 540)
+        }
+        IfCondition LessThan(World.spanw, 1) ThenBlock: { World.spanw = 1 }
+        IfCondition LessThan(World.spanh, 1) ThenBlock: { World.spanh = 1 }
+        World.ox = Divide(Subtract(World.fw, World.spanw), 2)
+        World.oy = Divide(Subtract(World.fh, World.spanh), 2)
+        IfCondition LessThan(World.ox, 0) ThenBlock: { World.ox = 0 }
+        IfCondition LessThan(World.oy, 0) ThenBlock: { World.oy = 0 }
+    }
+}
+
+Function.World_SetSize {
+    Input: w: Integer
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        IfCondition LessThan(w, 320) ThenBlock: { w = 320 }
+        IfCondition LessThan(h, 240) ThenBlock: { h = 240 }
+        IfCondition GreaterThan(w, 4096) ThenBlock: { w = 4096 }
+        IfCondition GreaterThan(h, 4096) ThenBlock: { h = 4096 }
+        IfCondition And(EqualTo(World.ok, 1), And(EqualTo(w, World.fw), EqualTo(h, World.fh))) ThenBlock: {
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(World.ok, 1) ThenBlock: {
+            IfCondition GreaterThan(FB.fb_ptr, 0) ThenBlock: {
+                SystemCall(11, FB.fb_ptr, FB.size)
+                FB.fb_ptr = 0
+            }
+            FB.initialized = 0
+        }
+        IfCondition EqualTo(FB_InitHeadless(w, h), 0) ThenBlock: { ReturnValue(Subtract(0, 1)) }
+        World.fw = FB.width
+        World.fh = FB.height
+        World_Fit()
+        World.ok = 1
+        ReturnValue(1)
+    }
+}
+
+// Nearest scale of the 960x540 stage into the window buffer.
+Function.Stage_Present {
+    Body: {
+        sdata = 0
+        sp = 0
+        ddata = 0
+        dp = 0
+        y = 0
+        x = 0
+        sy = 0
+        sx = 0
+        srow = 0
+        drow = 0
+        off = 0
+        doff = 0
+        IfCondition EqualTo(World.surf, 0) ThenBlock: { ReturnValue(0) }
+        FB_FillRectFast(0, 0, World.fw, World.fh, FB_RGB(0, 0, 0))
+        sdata = Surface_GetData(World.surf)
+        sp = Surface_GetPitch(World.surf)
+        ddata = FB_GetDrawBuffer()
+        dp = FB.pitch
+        IfCondition EqualTo(sdata, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(ddata, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition And(EqualTo(World.spanw, 960), EqualTo(World.spanh, 540)) ThenBlock: {
+            y = 0
+            WhileLoop LessThan(y, 540) {
+                srow = Add(sdata, Multiply(y, sp))
+                drow = Add(ddata, Multiply(Add(y, World.oy), dp))
+                drow = Add(drow, Multiply(World.ox, 4))
+                MemoryCopy(drow, srow, 3840)
+                y = Add(y, 1)
+            }
+            ReturnValue(1)
+        }
+        y = 0
+        WhileLoop LessThan(y, World.spanh) {
+            sy = Divide(Multiply(y, 540), World.spanh)
+            IfCondition GreaterThan(sy, 539) ThenBlock: { sy = 539 }
+            srow = Add(sdata, Multiply(sy, sp))
+            drow = Add(ddata, Multiply(Add(y, World.oy), dp))
+            drow = Add(drow, Multiply(World.ox, 4))
+            x = 0
+            WhileLoop LessThan(x, World.spanw) {
+                sx = Divide(Multiply(x, 960), World.spanw)
+                IfCondition GreaterThan(sx, 959) ThenBlock: { sx = 959 }
+                off = Multiply(sx, 4)
+                doff = Multiply(x, 4)
+                WRMEM_8(drow, doff, RDMEM_8(srow, off))
+                WRMEM_8(drow, Add(doff, 1), RDMEM_8(srow, Add(off, 1)))
+                WRMEM_8(drow, Add(doff, 2), RDMEM_8(srow, Add(off, 2)))
+                WRMEM_8(drow, Add(doff, 3), RDMEM_8(srow, Add(off, 3)))
+                x = Add(x, 1)
+            }
+            y = Add(y, 1)
+        }
+        ReturnValue(1)
+    }
+}

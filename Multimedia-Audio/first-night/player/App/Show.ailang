@@ -1,0 +1,3201 @@
+// App/Show.ailang — curtain-down stage. The song is the clock.
+// Steps 7 and 9 are not in this build. There is no desktop, no grow
+// from the assistant's chair, and no trigger. The curtain starts down.
+// Esc is the host's quit command.
+// Copyright © 2026 Sean Collins, 2 Paws Machine and Engineering. SCSL v1.0.
+
+LibraryImport.Arena
+LibraryImport.Display.Render.DSurface
+LibraryImport.Display.Render.DDrawPixel
+Import.App.State
+Import.App.World
+Import.App.Ipc
+Import.App.Blit
+Import.App.Sheet
+
+Function.Show_RoundDiv {
+    Input: n: Integer
+    Input: d: Integer
+    Output: Integer
+    Body: {
+        neg = 0
+        q = 0
+        IfCondition LessThan(d, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(n, 0) ThenBlock: {
+            neg = 1
+            n = Subtract(0, n)
+        }
+        q = Divide(Add(n, Divide(d, 2)), d)
+        IfCondition EqualTo(neg, 1) ThenBlock: { q = Subtract(0, q) }
+        ReturnValue(q)
+    }
+}
+
+Function.Show_FloorDiv {
+    Input: n: Integer
+    Input: d: Integer
+    Output: Integer
+    Body: {
+        neg = 0
+        q = 0
+        r = 0
+        IfCondition LessThan(d, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(n, 0) ThenBlock: {
+            neg = 1
+            n = Subtract(0, n)
+        }
+        q = Divide(n, d)
+        r = Subtract(n, Multiply(q, d))
+        IfCondition EqualTo(neg, 1) ThenBlock: {
+            IfCondition EqualTo(r, 0) ThenBlock: { q = Subtract(0, q) }
+            ElseBlock: { q = Subtract(0, Add(q, 1)) }
+        }
+        ReturnValue(q)
+    }
+}
+
+Function.Show_I32 {
+    Input: frame: Integer
+    Input: col: Integer
+    Output: Integer
+    Body: {
+        off = 0
+        b0 = 0
+        b1 = 0
+        b2 = 0
+        b3 = 0
+        v = 0
+        IfCondition LessThan(frame, 0) ThenBlock: { frame = 0 }
+        IfCondition GreaterEqual(frame, Show.rows) ThenBlock: { frame = Subtract(Show.rows, 1) }
+        off = Multiply(frame, 352)
+        off = Add(off, Multiply(col, 4))
+        b0 = RDMEM_8(Show.tl, off)
+        b1 = RDMEM_8(Show.tl, Add(off, 1))
+        b2 = RDMEM_8(Show.tl, Add(off, 2))
+        b3 = RDMEM_8(Show.tl, Add(off, 3))
+        v = Add(b0, ShiftLeft(b1, 8))
+        v = Add(v, ShiftLeft(b2, 16))
+        v = Add(v, ShiftLeft(b3, 24))
+        IfCondition GreaterEqual(b3, 128) ThenBlock: { v = Subtract(v, 4294967296) }
+        ReturnValue(v)
+    }
+}
+
+// lights.i32 row. 36 signed ints, 144 bytes. Same frame number as the timeline.
+Function.Show_L32 {
+    Input: frame: Integer
+    Input: col: Integer
+    Output: Integer
+    Body: {
+        off = 0
+        b0 = 0
+        b1 = 0
+        b2 = 0
+        b3 = 0
+        v = 0
+        IfCondition EqualTo(Show.lights, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(frame, 0) ThenBlock: { frame = 0 }
+        IfCondition GreaterEqual(frame, Show.lrows) ThenBlock: { frame = Subtract(Show.lrows, 1) }
+        off = Multiply(frame, 144)
+        off = Add(off, Multiply(col, 4))
+        b0 = RDMEM_8(Show.lights, off)
+        b1 = RDMEM_8(Show.lights, Add(off, 1))
+        b2 = RDMEM_8(Show.lights, Add(off, 2))
+        b3 = RDMEM_8(Show.lights, Add(off, 3))
+        v = Add(b0, ShiftLeft(b1, 8))
+        v = Add(v, ShiftLeft(b2, 16))
+        v = Add(v, ShiftLeft(b3, 24))
+        IfCondition GreaterEqual(b3, 128) ThenBlock: { v = Subtract(v, 4294967296) }
+        ReturnValue(v)
+    }
+}
+
+Function.Show_ReadAll {
+    Input: path: Address
+    Output: Integer
+    Body: {
+        fd = 0
+        sz = 0
+        buf = 0
+        got = 0
+        n = 0
+        fd = SystemCall(2, path, 0, 0)
+        IfCondition LessThan(fd, 0) ThenBlock: { ReturnValue(0) }
+        sz = SystemCall(8, fd, 0, 2)
+        SystemCall(8, fd, 0, 0)
+        IfCondition LessEqual(sz, 0) ThenBlock: {
+            SystemCall(3, fd)
+            ReturnValue(0)
+        }
+        buf = Allocate(Add(sz, 1))
+        IfCondition EqualTo(buf, 0) ThenBlock: {
+            SystemCall(3, fd)
+            ReturnValue(0)
+        }
+        got = 0
+        WhileLoop LessThan(got, sz) {
+            n = SystemCall(0, fd, Add(buf, got), Subtract(sz, got))
+            IfCondition LessEqual(n, 0) ThenBlock: { got = sz }
+            ElseBlock: { got = Add(got, n) }
+        }
+        SystemCall(3, fd)
+        WRMEM_8(buf, sz, 0)
+        Show.path = buf
+        Show.ns = sz
+        ReturnValue(buf)
+    }
+}
+
+Function.Show_Strips {
+    Output: Integer
+    Body: {
+        buf = 0
+        sz = 0
+        i = 0
+        c = 0
+        line = 0
+        sign = 0
+        acc = 0
+        have = 0
+        field = 0
+        rec = 0
+        n = 0
+        buf = Show_ReadAll("data/strips.csv")
+        IfCondition EqualTo(buf, 0) ThenBlock: { ReturnValue(0) }
+        sz = Show.ns
+        Show.strips = Allocate(19232)
+        IfCondition EqualTo(Show.strips, 0) ThenBlock: { ReturnValue(0) }
+        MemorySet(Show.strips, 0, 19232)
+        i = 0
+        WhileLoop LessThan(i, sz) {
+            c = RDMEM_8(buf, i)
+            i = Add(i, 1)
+            IfCondition EqualTo(c, 10) ThenBlock: { BreakLoop }
+        }
+        line = 0
+        field = 0
+        acc = 0
+        sign = 0
+        have = 0
+        WhileLoop LessEqual(i, sz) {
+            c = 0
+            IfCondition LessThan(i, sz) ThenBlock: { c = RDMEM_8(buf, i) }
+            IfCondition Or(EqualTo(c, 44), Or(EqualTo(c, 10), EqualTo(i, sz))) ThenBlock: {
+                IfCondition EqualTo(have, 1) ThenBlock: {
+                    IfCondition EqualTo(sign, 1) ThenBlock: { acc = Subtract(0, acc) }
+                    IfCondition And(LessThan(line, 601), And(GreaterEqual(field, 1), LessEqual(field, 4))) ThenBlock: {
+                        rec = Add(Show.strips, Multiply(line, 32))
+                        WRMEM_64(Add(rec, Multiply(Subtract(field, 1), 8)), acc)
+                    }
+                    field = Add(field, 1)
+                }
+                acc = 0
+                sign = 0
+                have = 0
+                IfCondition Or(EqualTo(c, 10), EqualTo(i, sz)) ThenBlock: {
+                    IfCondition GreaterThan(field, 0) ThenBlock: { line = Add(line, 1) }
+                    field = 0
+                }
+            }
+            IfCondition EqualTo(c, 45) ThenBlock: { sign = 1 }
+            IfCondition And(GreaterEqual(c, 48), LessEqual(c, 57)) ThenBlock: {
+                acc = Add(Multiply(acc, 10), Subtract(c, 48))
+                have = 1
+            }
+            i = Add(i, 1)
+            IfCondition EqualTo(i, sz) ThenBlock: {
+                IfCondition EqualTo(c, 10) ThenBlock: { i = Add(sz, 1) }
+            }
+        }
+        Show.nstrip = line
+        n = line
+        Deallocate(buf, Add(sz, 1))
+        Show.path = Allocate(640)
+        MemorySet(Show.path, 0, 640)
+        Debug("strips", level=1) {
+            PrintMessage("strips ")
+            PrintNumber(n)
+            PrintMessage("\n")
+        }
+        ReturnValue(n)
+    }
+}
+
+Function.Show_Timeline {
+    Output: Integer
+    Body: {
+        buf = 0
+        sz = 0
+        buf = Show_ReadAll("data/timeline.i32")
+        IfCondition EqualTo(buf, 0) ThenBlock: { ReturnValue(0) }
+        sz = Show.ns
+        Show.tl = buf
+        Show.rows = Divide(sz, 352)
+        Show.path = Allocate(640)
+        MemorySet(Show.path, 0, 640)
+        Debug("rows", level=1) {
+            PrintMessage("rows ")
+            PrintNumber(Show.rows)
+            PrintMessage("\n")
+        }
+        ReturnValue(Show.rows)
+    }
+}
+
+// Whole-number light row for every frame. A missing file leaves the
+// hard spotlight in place and prints one line.
+Function.Show_Lights {
+    Output: Integer
+    Body: {
+        buf = 0
+        fd = 0
+        n = 0
+        c = 0
+        buf = Show_ReadAll("data/lights.i32")
+        IfCondition EqualTo(buf, 0) ThenBlock: {
+            PrintMessage("lights miss\n")
+            Show.lights = 0
+            Show.lrows = 0
+            Show.lstep = 0
+            ReturnValue(0)
+        }
+        Show.lights = buf
+        Show.lrows = Divide(Show.ns, 144)
+        Show.path = Allocate(640)
+        MemorySet(Show.path, 0, 640)
+        Show.lstep = 4
+        fd = SystemCall(2, "data/light_step", 0, 0)
+        IfCondition GreaterEqual(fd, 0) ThenBlock: {
+            n = SystemCall(0, fd, Show.path, 1)
+            SystemCall(3, fd, 0, 0)
+            IfCondition GreaterThan(n, 0) ThenBlock: {
+                c = RDMEM_8(Show.path, 0)
+                IfCondition And(GreaterEqual(c, 48), LessEqual(c, 52)) ThenBlock: {
+                    Show.lstep = Subtract(c, 48)
+                }
+            }
+            MemorySet(Show.path, 0, 640)
+        }
+        Show.glow = Sheet_Pin("assets_tvg/light-glow.tvg", 720)
+        Show.beam = Sheet_Pin("assets_tvg/light-beam.tvg", 520)
+        Show.pool = Sheet_Pin("assets_tvg/light-pool.tvg", 64)
+        Show.key = Sheet_Pin("assets_tvg/light-key.tvg", 540)
+        Show.truss = Sheet_Pin("assets_tvg/stage-truss.tvg", 12)
+        ReturnValue(Show.lrows)
+    }
+}
+
+Function.Show_Check {
+    Body: {
+        list = 0
+        i = 0
+        f = 0
+        list = Allocate(104)
+        WRMEM_64(list, 0)
+        WRMEM_64(Add(list, 8), 630)
+        WRMEM_64(Add(list, 16), 2168)
+        WRMEM_64(Add(list, 24), 2865)
+        WRMEM_64(Add(list, 32), 3945)
+        WRMEM_64(Add(list, 40), 5530)
+        WRMEM_64(Add(list, 48), 6150)
+        WRMEM_64(Add(list, 56), 7170)
+        WRMEM_64(Add(list, 64), 8810)
+        WRMEM_64(Add(list, 72), 9150)
+        WRMEM_64(Add(list, 80), 10050)
+        WRMEM_64(Add(list, 88), 11670)
+        WRMEM_64(Add(list, 96), 11847)
+        i = 0
+        WhileLoop LessThan(i, 13) {
+            f = RDMEM_64(Add(list, Multiply(i, 8)))
+            PrintNumber(Show_I32(f, 0))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 1))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 2))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 4))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 5))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 20))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 21))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 8))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 24))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 15))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 30))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 31))
+            PrintMessage(" ")
+            PrintNumber(Show_I32(f, 45))
+            PrintMessage("\n")
+            i = Add(i, 1)
+        }
+    }
+}
+
+Function.Show_StripPath {
+    Input: n: Integer
+    Body: {
+        dig = 0
+        k = 0
+        MemorySet(Show.path, 0, 64)
+        WRMEM_8(Show.path, 0, 97)
+        WRMEM_8(Show.path, 1, 115)
+        WRMEM_8(Show.path, 2, 115)
+        WRMEM_8(Show.path, 3, 101)
+        WRMEM_8(Show.path, 4, 116)
+        WRMEM_8(Show.path, 5, 115)
+        WRMEM_8(Show.path, 6, 95)
+        WRMEM_8(Show.path, 7, 116)
+        WRMEM_8(Show.path, 8, 118)
+        WRMEM_8(Show.path, 9, 103)
+        WRMEM_8(Show.path, 10, 47)
+        WRMEM_8(Show.path, 11, 107)
+        dig = n
+        k = 3
+        WhileLoop GreaterEqual(k, 0) {
+            WRMEM_8(Show.path, Add(12, k), Add(48, Modulo(dig, 10)))
+            dig = Divide(dig, 10)
+            k = Subtract(k, 1)
+        }
+        WRMEM_8(Show.path, 16, 45)
+        WRMEM_8(Show.path, 17, 115)
+        WRMEM_8(Show.path, 18, 116)
+        WRMEM_8(Show.path, 19, 114)
+        WRMEM_8(Show.path, 20, 105)
+        WRMEM_8(Show.path, 21, 112)
+        WRMEM_8(Show.path, 22, 46)
+        WRMEM_8(Show.path, 23, 116)
+        WRMEM_8(Show.path, 24, 118)
+        WRMEM_8(Show.path, 25, 103)
+        WRMEM_8(Show.path, 26, 0)
+    }
+}
+
+// Render height for strip n. Kept in its own function so the preload
+// loop cannot drop the read and cache a 1-pixel-tall sheet.
+Function.Show_StripH {
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        rec = 0
+        h = 0
+        ch = 0
+        rec = Add(Show.strips, Multiply(n, 32))
+        h = RDMEM_64(Add(rec, 24))
+        ch = Divide(Multiply(h, 12), 10)
+        IfCondition LessThan(ch, 1) ThenBlock: { ch = 1 }
+        ReturnValue(ch)
+    }
+}
+
+Function.Show_InEll {
+    Input: x: Integer
+    Input: y: Integer
+    Input: cx: Integer
+    Input: cy: Integer
+    Input: rx: Integer
+    Input: ry: Integer
+    Output: Integer
+    Body: {
+        dx = 0
+        dy = 0
+        a = 0
+        b = 0
+        lim = 0
+        IfCondition LessThan(rx, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(ry, 1) ThenBlock: { ReturnValue(0) }
+        dx = Subtract(x, cx)
+        dy = Subtract(y, cy)
+        IfCondition LessThan(dx, 0) ThenBlock: { dx = Subtract(0, dx) }
+        IfCondition LessThan(dy, 0) ThenBlock: { dy = Subtract(0, dy) }
+        IfCondition GreaterEqual(dx, rx) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(dy, ry) ThenBlock: { ReturnValue(0) }
+        a = Multiply(dx, ry)
+        b = Multiply(dy, rx)
+        lim = Multiply(rx, ry)
+        IfCondition GreaterThan(a, lim) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterThan(b, lim) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterThan(Add(Multiply(a, a), Multiply(b, b)), Multiply(lim, lim)) ThenBlock: {
+            ReturnValue(0)
+        }
+        ReturnValue(1)
+    }
+}
+
+// d = (px-cx)^2 * 1000 / rx^2 + (py-cy)^2 * 1000 / ry^2. Big when outside.
+Function.Show_Dist {
+    Input: x: Integer
+    Input: y: Integer
+    Input: cx: Integer
+    Input: cy: Integer
+    Input: rx: Integer
+    Input: ry: Integer
+    Output: Integer
+    Body: {
+        dx = 0
+        dy = 0
+        d = 0
+        IfCondition LessThan(rx, 1) ThenBlock: { ReturnValue(1000000) }
+        IfCondition LessThan(ry, 1) ThenBlock: { ReturnValue(1000000) }
+        dx = Subtract(x, cx)
+        dy = Subtract(y, cy)
+        d = Divide(Multiply(Multiply(dx, dx), 1000), Multiply(rx, rx))
+        d = Add(d, Divide(Multiply(Multiply(dy, dy), 1000), Multiply(ry, ry)))
+        ReturnValue(d)
+    }
+}
+
+// span 482 is the floor and body holes. span 1000 is the wide spill.
+Function.Show_Soft {
+    Input: d: Integer
+    Input: span: Integer
+    Output: Integer
+    Body: {
+        s = 0
+        IfCondition GreaterEqual(d, 1000) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(span, 1) ThenBlock: { ReturnValue(0) }
+        s = Subtract(1000, d)
+        IfCondition NotEqual(span, 1000) ThenBlock: {
+            s = Divide(Multiply(s, 1000), span)
+        }
+        IfCondition GreaterThan(s, 1000) ThenBlock: { s = 1000 }
+        IfCondition LessThan(s, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(s)
+    }
+}
+
+Function.Show_ShadeSoft {
+    Input: frame: Integer
+    Body: {
+        data = 0
+        pitch = 0
+        night = 0
+        spot = 0
+        spot3 = 0
+        h1x = 0
+        h1y = 0
+        h1rx = 0
+        h1ry = 0
+        h2x = 0
+        h2y = 0
+        h2rx = 0
+        h2ry = 0
+        h3x = 0
+        h3y = 0
+        h3rx = 0
+        h3ry = 0
+        y = 0
+        x = 0
+        row = 0
+        off = 0
+        dark = 0
+        s = 0
+        inv = 0
+        b = 0
+        g = 0
+        r = 0
+        data = Surface_GetData(World.surf)
+        pitch = Surface_GetPitch(World.surf)
+        IfCondition EqualTo(data, 0) ThenBlock: { ReturnValue(0) }
+        night = Show_L32(frame, 1)
+        IfCondition LessThan(night, 0) ThenBlock: { night = 0 }
+        IfCondition GreaterThan(night, 1000) ThenBlock: { night = 1000 }
+        IfCondition EqualTo(night, 0) ThenBlock: { ReturnValue(0) }
+        spot = Show_L32(frame, 14)
+        spot3 = Show_L32(frame, 15)
+        h1x = Show_L32(frame, 2)
+        h1y = Show_L32(frame, 3)
+        h1rx = Show_L32(frame, 4)
+        h1ry = Show_L32(frame, 5)
+        h2x = Show_L32(frame, 6)
+        h2y = Show_L32(frame, 7)
+        h2rx = Show_L32(frame, 8)
+        h2ry = Show_L32(frame, 9)
+        h3x = Show_L32(frame, 10)
+        h3y = Show_L32(frame, 11)
+        h3rx = Show_L32(frame, 12)
+        h3ry = Show_L32(frame, 13)
+        y = 0
+        WhileLoop LessThan(y, 540) {
+            row = Add(data, Multiply(y, pitch))
+            x = 0
+            WhileLoop LessThan(x, 960) {
+                dark = night
+                IfCondition GreaterThan(spot, 0) ThenBlock: {
+                    s = Show_Soft(Show_Dist(x, y, h1x, h1y, h1rx, h1ry), 482)
+                    dark = Divide(Multiply(dark, Subtract(1000000, Multiply(s, spot))), 1000000)
+                    s = Show_Soft(Show_Dist(x, y, h2x, h2y, h2rx, h2ry), 482)
+                    dark = Divide(Multiply(dark, Subtract(1000000, Multiply(s, spot))), 1000000)
+                }
+                IfCondition GreaterThan(spot3, 0) ThenBlock: {
+                    s = Show_Soft(Show_Dist(x, y, h3x, h3y, h3rx, h3ry), 1000)
+                    dark = Divide(Multiply(dark, Subtract(1000000, Multiply(s, spot3))), 1000000)
+                }
+                IfCondition GreaterThan(dark, 0) ThenBlock: {
+                    off = Multiply(x, 4)
+                    inv = Subtract(1000, dark)
+                    b = RDMEM_8(row, off)
+                    g = RDMEM_8(row, Add(off, 1))
+                    r = RDMEM_8(row, Add(off, 2))
+                    b = Divide(Add(Multiply(b, inv), Multiply(8, dark)), 1000)
+                    g = Divide(Add(Multiply(g, inv), Multiply(4, dark)), 1000)
+                    r = Divide(Add(Multiply(r, inv), Multiply(3, dark)), 1000)
+                    WRMEM_8(row, off, b)
+                    WRMEM_8(row, Add(off, 1), g)
+                    WRMEM_8(row, Add(off, 2), r)
+                }
+                x = Add(x, 1)
+            }
+            y = Add(y, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Shade {
+    Input: frame: Integer
+    Input: fx: Integer
+    Body: {
+        data = 0
+        pitch = 0
+        night = 0
+        spot = 0
+        IfCondition And(NotEqual(Show.lights, 0), GreaterEqual(Show.lstep, 1)) ThenBlock: {
+            Show_ShadeSoft(frame)
+            ReturnValue(0)
+        }
+        wide = 0
+        shx = 0
+        rr = 0
+        cx = 0
+        y = 0
+        x = 0
+        row = 0
+        off = 0
+        a = 0
+        inv = 0
+        hole = 0
+        b = 0
+        g = 0
+        r = 0
+        data = Surface_GetData(World.surf)
+        pitch = Surface_GetPitch(World.surf)
+        IfCondition EqualTo(data, 0) ThenBlock: { ReturnValue(0) }
+        night = Show_I32(frame, 20)
+        spot = Show_I32(frame, 4)
+        wide = Show_I32(frame, 14)
+        IfCondition And(EqualTo(spot, 0), LessThan(night, 975)) ThenBlock: { night = 975 }
+        IfCondition LessThan(night, 0) ThenBlock: { night = 0 }
+        IfCondition GreaterThan(night, 1000) ThenBlock: { night = 1000 }
+        IfCondition EqualTo(night, 0) ThenBlock: { ReturnValue(0) }
+        shx = Show_I32(frame, 25)
+        rr = 294
+        IfCondition GreaterThan(wide, 0) ThenBlock: {
+            rr = Add(294, Divide(Multiply(Multiply(294, wide), 36), 100000))
+        }
+        cx = Add(fx, Show_FloorDiv(Multiply(Subtract(shx, 1600), 18), 250))
+        y = 0
+        WhileLoop LessThan(y, 540) {
+            row = Add(data, Multiply(y, pitch))
+            x = 0
+            WhileLoop LessThan(x, 960) {
+                a = night
+                hole = 0
+                IfCondition GreaterThan(spot, 0) ThenBlock: {
+                    IfCondition EqualTo(Show_InEll(x, y, cx, 476, rr, Divide(Multiply(rr, 27), 100)), 1) ThenBlock: {
+                        hole = 1000
+                    }
+                    IfCondition EqualTo(Show_InEll(x, y, cx, 292, rr, 282), 1) ThenBlock: {
+                        IfCondition LessThan(hole, 850) ThenBlock: { hole = 850 }
+                    }
+                    a = Divide(Multiply(a, Subtract(1000, Divide(Multiply(hole, spot), 1000))), 1000)
+                }
+                IfCondition GreaterThan(a, 0) ThenBlock: {
+                    off = Multiply(x, 4)
+                    inv = Subtract(1000, a)
+                    b = RDMEM_8(row, off)
+                    g = RDMEM_8(row, Add(off, 1))
+                    r = RDMEM_8(row, Add(off, 2))
+                    b = Divide(Add(Multiply(b, inv), Multiply(8, a)), 1000)
+                    g = Divide(Add(Multiply(g, inv), Multiply(4, a)), 1000)
+                    r = Divide(Add(Multiply(r, inv), Multiply(3, a)), 1000)
+                    WRMEM_8(row, off, b)
+                    WRMEM_8(row, Add(off, 1), g)
+                    WRMEM_8(row, Add(off, 2), r)
+                }
+                x = Add(x, 1)
+            }
+            y = Add(y, 1)
+        }
+    }
+}
+
+// Copy a literal into Show.path. One index, so the copy cannot skip.
+Function.Show_Put {
+    Input: at: Integer
+    Input: src: Address
+    Output: Integer
+    Body: {
+        k = 0
+        c = 0
+        WhileLoop LessThan(k, 48) {
+            c = RDMEM_8(src, k)
+            IfCondition EqualTo(c, 0) ThenBlock: { ReturnValue(Add(at, k)) }
+            WRMEM_8(Show.path, Add(at, k), c)
+            k = Add(k, 1)
+        }
+        ReturnValue(Add(at, k))
+    }
+}
+
+Function.Show_BandPath {
+    Input: kind: Integer
+    Input: strip: Integer
+    Body: {
+        at = 0
+        MemorySet(Show.path, 0, 80)
+        at = Show_Put(0, "assets_tvg/band-")
+        IfCondition EqualTo(kind, 0) ThenBlock: { at = Show_Put(at, "bass") }
+        IfCondition EqualTo(kind, 1) ThenBlock: { at = Show_Put(at, "keys") }
+        IfCondition EqualTo(kind, 2) ThenBlock: { at = Show_Put(at, "drums") }
+        IfCondition EqualTo(kind, 3) ThenBlock: { at = Show_Put(at, "guitar") }
+        WRMEM_8(Show.path, at, 45)
+        at = Add(at, 1)
+        IfCondition LessThan(strip, 0) ThenBlock: { strip = 0 }
+        IfCondition GreaterThan(strip, 8) ThenBlock: { strip = 8 }
+        WRMEM_8(Show.path, at, Add(48, strip))
+        at = Add(at, 1)
+        Show_Put(at, "-strip.tvg")
+    }
+}
+
+// Sheet edge is the blue byte. Tint replaces rgb. Alpha stays straight.
+Function.Show_TintOver {
+    Body: {
+        blue = 0
+        ob = 0
+        og = 0
+        orr = 0
+        db = 0
+        dg = 0
+        dr = 0
+        ia = 0
+        Blit.col = 0
+        WhileLoop LessThan(Blit.col, Blit.w) {
+            Blit.off = Multiply(Blit.col, 4)
+            Blit.pa = RDMEM_8(Blit.srow, Add(Blit.off, 3))
+            IfCondition GreaterThan(Blit.fade, 0) ThenBlock: {
+                IfCondition LessThan(Blit.fade, 1000) ThenBlock: {
+                    Blit.pa = Divide(Multiply(Blit.pa, Blit.fade), 1000)
+                }
+            }
+            IfCondition GreaterThan(Blit.pa, 0) ThenBlock: {
+                blue = RDMEM_8(Blit.srow, Blit.off)
+                ob = Divide(Multiply(Multiply(blue, Show.tb), Show.gain), 255000)
+                og = Divide(Multiply(Multiply(blue, Show.tg), Show.gain), 255000)
+                orr = Divide(Multiply(Multiply(blue, Show.tr), Show.gain), 255000)
+                IfCondition GreaterThan(ob, 255) ThenBlock: { ob = 255 }
+                IfCondition GreaterThan(og, 255) ThenBlock: { og = 255 }
+                IfCondition GreaterThan(orr, 255) ThenBlock: { orr = 255 }
+                IfCondition EqualTo(Blit.pa, 255) ThenBlock: {
+                    WRMEM_8(Blit.drow, Blit.off, ob)
+                    WRMEM_8(Blit.drow, Add(Blit.off, 1), og)
+                    WRMEM_8(Blit.drow, Add(Blit.off, 2), orr)
+                    WRMEM_8(Blit.drow, Add(Blit.off, 3), 255)
+                }
+                ElseBlock: {
+                    db = RDMEM_8(Blit.drow, Blit.off)
+                    dg = RDMEM_8(Blit.drow, Add(Blit.off, 1))
+                    dr = RDMEM_8(Blit.drow, Add(Blit.off, 2))
+                    ia = Subtract(255, Blit.pa)
+                    ob = Divide(Add(Multiply(ob, Blit.pa), Multiply(db, ia)), 255)
+                    og = Divide(Add(Multiply(og, Blit.pa), Multiply(dg, ia)), 255)
+                    orr = Divide(Add(Multiply(orr, Blit.pa), Multiply(dr, ia)), 255)
+                    WRMEM_8(Blit.drow, Blit.off, ob)
+                    WRMEM_8(Blit.drow, Add(Blit.off, 1), og)
+                    WRMEM_8(Blit.drow, Add(Blit.off, 2), orr)
+                    WRMEM_8(Blit.drow, Add(Blit.off, 3), 255)
+                }
+            }
+            Blit.col = Add(Blit.col, 1)
+        }
+    }
+}
+
+Function.Show_TintCell {
+    Input: src: Integer
+    Input: sx: Integer
+    Input: w: Integer
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        IfCondition EqualTo(src, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(World.surf, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessEqual(Blit.fade, 0) ThenBlock: { ReturnValue(0) }
+        Blit.src = src
+        Blit.sdata = Surface_GetData(src)
+        Blit.ddata = Surface_GetData(World.surf)
+        IfCondition EqualTo(Blit.sdata, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(Blit.ddata, 0) ThenBlock: { ReturnValue(0) }
+        Blit.sp = Surface_GetPitch(src)
+        Blit.dp = Surface_GetPitch(World.surf)
+        Blit.sw = Surface_GetWidth(src)
+        Blit.sh = Surface_GetHeight(src)
+        Blit.dw = Surface_GetWidth(World.surf)
+        Blit.dh = Surface_GetHeight(World.surf)
+        Blit.sx = sx
+        Blit.sy = 0
+        Blit.w = w
+        Blit.h = h
+        IfCondition EqualTo(Blit_Clip(), 0) ThenBlock: { ReturnValue(0) }
+        Blit.row = 0
+        WhileLoop LessThan(Blit.row, Blit.h) {
+            Blit.off = Add(Blit.sy, Blit.row)
+            Blit.off = Multiply(Blit.off, Blit.sp)
+            Blit.n = Multiply(Blit.sx, 4)
+            Blit.srow = Add(Blit.sdata, Blit.off)
+            Blit.srow = Add(Blit.srow, Blit.n)
+            Blit.off = Add(Blit.dy, Blit.row)
+            Blit.off = Multiply(Blit.off, Blit.dp)
+            Blit.n = Multiply(Blit.dx, 4)
+            Blit.drow = Add(Blit.ddata, Blit.off)
+            Blit.drow = Add(Blit.drow, Blit.n)
+            Show_TintOver()
+            Blit.row = Add(Blit.row, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+// kind 0 bass, 1 keys, 2 drums, 3 guitar. col is the cell inside the strip.
+Function.Show_BandGuy {
+    Input: kind: Integer
+    Input: strip: Integer
+    Input: tint: Integer
+    Input: x: Integer
+    Input: y: Integer
+    Input: col: Integer
+    Output: Integer
+    Body: {
+        cw = 144
+        ch = 208
+        surf = 0
+        IfCondition EqualTo(kind, 0) ThenBlock: {
+            cw = 152
+            ch = 216
+        }
+        IfCondition EqualTo(kind, 2) ThenBlock: {
+            cw = 216
+            ch = 200
+        }
+        IfCondition EqualTo(kind, 3) ThenBlock: {
+            cw = 144
+            ch = 224
+        }
+        Show.tr = BitwiseAnd(ShiftRight(tint, 16), 255)
+        Show.tg = BitwiseAnd(ShiftRight(tint, 8), 255)
+        Show.tb = BitwiseAnd(tint, 255)
+        Show_BandPath(kind, strip)
+        surf = Sheet_Find(Show.path, ch)
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        Blit.dx = x
+        Blit.dy = y
+        ReturnValue(Show_TintCell(surf, Multiply(col, cw), cw, ch))
+    }
+}
+
+// Riser, then keys, drums, bass, guitar. Left takes col_a, right takes col_b.
+Function.Show_Band {
+    Input: frame: Integer
+    Body: {
+        band = 0
+        haze = 0
+        fade = 0
+        bc = 0
+        sh = 0
+        co = 0
+        ca = 0
+        cb = 0
+        col = 0
+        band = Show_I32(frame, 8)
+        IfCondition LessEqual(band, 0) ThenBlock: { ReturnValue(0) }
+        col = BitwiseOr(FB_RGB(5, 6, 10), ShiftLeft(255, 24))
+        Draw_Pix_FillRect(World.surf, 222, 379, 517, 28, col)
+        haze = Show_I32(frame, 6)
+        IfCondition LessThan(haze, 0) ThenBlock: { haze = 0 }
+        Show.gain = Divide(Multiply(Add(250, Divide(Multiply(haze, 3), 5)), 6), 5)
+        fade = Divide(Multiply(band, 6), 5)
+        IfCondition GreaterThan(fade, 1000) ThenBlock: { fade = 1000 }
+        Blit.fade = fade
+        IfCondition LessEqual(fade, 0) ThenBlock: { ReturnValue(0) }
+        bc = Show_I32(frame, 24)
+        IfCondition LessThan(bc, 0) ThenBlock: { bc = 0 }
+        sh = Divide(bc, 8)
+        co = Modulo(bc, 8)
+        ca = Show_I32(frame, 15)
+        cb = Show_I32(frame, 16)
+        Show_BandGuy(1, sh, ca, 225, 179, co)
+        Show_BandGuy(2, sh, cb, 558, 187, co)
+        Show_BandGuy(0, sh, ca, 30, 198, co)
+        Show_BandGuy(3, sh, cb, 769, 190, co)
+    }
+}
+
+Function.Show_Plot {
+    Input: x: Integer
+    Input: y: Integer
+    Input: color: Integer
+    Body: {
+        Draw_Pix_Pixel(World.surf, x, y, color)
+        Draw_Pix_Pixel(World.surf, x, Add(y, 1), color)
+    }
+}
+
+Function.Show_Line {
+    Input: x0: Integer
+    Input: y0: Integer
+    Input: x1: Integer
+    Input: y1: Integer
+    Input: color: Integer
+    Body: {
+        dx = 0
+        dy = 0
+        n = 0
+        steps = 0
+        x = 0
+        y = 0
+        stepx = 1
+        stepy = 1
+        dx = Subtract(x1, x0)
+        dy = Subtract(y1, y0)
+        IfCondition LessThan(dx, 0) ThenBlock: {
+            stepx = Subtract(0, 1)
+            dx = Subtract(0, dx)
+        }
+        IfCondition LessThan(dy, 0) ThenBlock: {
+            stepy = Subtract(0, 1)
+            dy = Subtract(0, dy)
+        }
+        steps = dx
+        IfCondition GreaterThan(dy, steps) ThenBlock: { steps = dy }
+        IfCondition LessThan(steps, 1) ThenBlock: {
+            Show_Plot(x0, y0, color)
+            ReturnValue(0)
+        }
+        IfCondition GreaterThan(steps, 80) ThenBlock: { steps = 80 }
+        n = 0
+        WhileLoop LessEqual(n, steps) {
+            x = Add(x0, Multiply(stepx, Show_RoundDiv(Multiply(n, dx), steps)))
+            y = Add(y0, Multiply(stepy, Show_RoundDiv(Multiply(n, dy), steps)))
+            Show_Plot(x, y, color)
+            n = Add(n, 1)
+        }
+    }
+}
+
+Function.Show_MouthX {
+    Input: k: Integer
+    Input: a: Integer
+    Input: c: Integer
+    Input: e: Integer
+    Input: v: Integer
+    Input: fx: Integer
+    Output: Integer
+    Body: {
+        xu = 0
+        yu = 0
+        acc = 0
+        xu = Add(1450000, Multiply(k, 18750))
+        yu = Add(1600000, Multiply(v, 1000))
+        acc = Show_FloorDiv(Multiply(a, xu), 10000)
+        acc = Add(acc, Show_FloorDiv(Multiply(c, yu), 10000))
+        acc = Add(acc, Multiply(e, 1000))
+        ReturnValue(Add(fx, Show_RoundDiv(Multiply(Subtract(acc, 1600000), 12), 100000)))
+    }
+}
+
+Function.Show_MouthY {
+    Input: k: Integer
+    Input: b: Integer
+    Input: d: Integer
+    Input: f: Integer
+    Input: v: Integer
+    Output: Integer
+    Body: {
+        xu = 0
+        yu = 0
+        acc = 0
+        xu = Add(1450000, Multiply(k, 18750))
+        yu = Add(1600000, Multiply(v, 1000))
+        acc = Show_FloorDiv(Multiply(b, xu), 10000)
+        acc = Add(acc, Show_FloorDiv(Multiply(d, yu), 10000))
+        acc = Add(acc, Multiply(f, 1000))
+        ReturnValue(Add(472, Show_RoundDiv(Multiply(Subtract(acc, 3270000), 12), 100000)))
+    }
+}
+
+// 17-point stroke. Hidden on the black open, and hidden when m_on is 0.
+Function.Show_Mouth {
+    Input: frame: Integer
+    Input: fx: Integer
+    Body: {
+        mon = 0
+        lit = 0
+        eyes = 0
+        a = 0
+        b = 0
+        c = 0
+        d = 0
+        e = 0
+        f = 0
+        k = 0
+        v = 0
+        x0 = 0
+        y0 = 0
+        x1 = 0
+        y1 = 0
+        col = 0
+        mon = Show_I32(frame, 30)
+        IfCondition EqualTo(mon, 0) ThenBlock: { ReturnValue(0) }
+        lit = Show_I32(frame, 21)
+        eyes = Show_I32(frame, 22)
+        IfCondition LessEqual(lit, 500) ThenBlock: {
+            IfCondition LessEqual(eyes, 0) ThenBlock: { ReturnValue(0) }
+        }
+        a = Show_I32(frame, 31)
+        b = Show_I32(frame, 32)
+        c = Show_I32(frame, 33)
+        d = Show_I32(frame, 34)
+        e = Show_I32(frame, 35)
+        f = Show_I32(frame, 36)
+        col = BitwiseOr(FB_RGB(99, 227, 213), ShiftLeft(255, 24))
+        v = Show_I32(frame, 37)
+        x0 = Show_MouthX(0, a, c, e, v, fx)
+        y0 = Show_MouthY(0, b, d, f, v)
+        k = 1
+        WhileLoop LessThan(k, 17) {
+            v = Show_I32(frame, Add(37, k))
+            x1 = Show_MouthX(k, a, c, e, v, fx)
+            y1 = Show_MouthY(k, b, d, f, v)
+            Show_Line(x0, y0, x1, y1, col)
+            x0 = x1
+            y0 = y1
+            k = Add(k, 1)
+        }
+    }
+}
+
+// Adds mask * tint * amount / 255000 onto the stage. Grey wedges are
+// the wrong blit: this does not replace the pixel, it brightens it.
+// The mask is sampled onto w by h, so a cone can lean and stretch.
+Function.Lamp_Add {
+    Body: {
+        surf = 0
+        sw = 0
+        sh = 0
+        sp = 0
+        sd = 0
+        dd = 0
+        dp = 0
+        w = 0
+        h = 0
+        x = 0
+        y = 0
+        slide = 0
+        amt = 0
+        clip = 0
+        tr = 0
+        tg = 0
+        tb = 0
+        j = 0
+        i = 0
+        py = 0
+        x0 = 0
+        sj = 0
+        si = 0
+        sx = 0
+        m = 0
+        pa = 0
+        addc = 0
+        nb = 0
+        soff = 0
+        doff = 0
+        srow = 0
+        drow = 0
+        surf = Lamp.surf
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        amt = Lamp.amt
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        w = Lamp.w
+        h = Lamp.h
+        IfCondition LessThan(w, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(h, 1) ThenBlock: { ReturnValue(0) }
+        sw = Surface_GetWidth(surf)
+        sh = Surface_GetHeight(surf)
+        sp = Surface_GetPitch(surf)
+        sd = Surface_GetData(surf)
+        dd = Surface_GetData(World.surf)
+        dp = Surface_GetPitch(World.surf)
+        IfCondition EqualTo(sd, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(dd, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(sw, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(sh, 1) ThenBlock: { ReturnValue(0) }
+        x = Lamp.x
+        y = Lamp.y
+        slide = Lamp.slide
+        clip = Lamp.clip
+        tr = BitwiseAnd(ShiftRight(Lamp.tint, 16), 255)
+        tg = BitwiseAnd(ShiftRight(Lamp.tint, 8), 255)
+        tb = BitwiseAnd(Lamp.tint, 255)
+        j = 0
+        WhileLoop LessThan(j, h) {
+            py = Add(y, j)
+            IfCondition And(GreaterEqual(py, 0), And(LessThan(py, 540), LessThan(py, clip))) ThenBlock: {
+                x0 = Add(x, Show_FloorDiv(Multiply(slide, j), h))
+                sj = Divide(Multiply(j, sh), h)
+                srow = Add(sd, Multiply(sj, sp))
+                drow = Add(dd, Multiply(py, dp))
+                i = 0
+                WhileLoop LessThan(i, w) {
+                    sx = Add(x0, i)
+                    IfCondition And(GreaterEqual(sx, 0), LessThan(sx, 960)) ThenBlock: {
+                        si = Divide(Multiply(i, sw), w)
+                        soff = Multiply(si, 4)
+                        m = RDMEM_8(srow, Add(soff, 2))
+                        pa = RDMEM_8(srow, Add(soff, 3))
+                        IfCondition EqualTo(pa, 0) ThenBlock: { m = 0 }
+                        IfCondition GreaterThan(m, 0) ThenBlock: {
+                            doff = Multiply(sx, 4)
+                            addc = Divide(Multiply(Multiply(m, tb), amt), 255000)
+                            nb = Add(RDMEM_8(drow, doff), addc)
+                            IfCondition GreaterThan(nb, 255) ThenBlock: { nb = 255 }
+                            WRMEM_8(drow, doff, nb)
+                            addc = Divide(Multiply(Multiply(m, tg), amt), 255000)
+                            nb = Add(RDMEM_8(drow, Add(doff, 1)), addc)
+                            IfCondition GreaterThan(nb, 255) ThenBlock: { nb = 255 }
+                            WRMEM_8(drow, Add(doff, 1), nb)
+                            addc = Divide(Multiply(Multiply(m, tr), amt), 255000)
+                            nb = Add(RDMEM_8(drow, Add(doff, 2)), addc)
+                            IfCondition GreaterThan(nb, 255) ThenBlock: { nb = 255 }
+                            WRMEM_8(drow, Add(doff, 2), nb)
+                        }
+                    }
+                    i = Add(i, 1)
+                }
+            }
+            j = Add(j, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Haze {
+    Input: frame: Integer
+    Body: {
+        amt = 0
+        ta = 0
+        tb = 0
+        IfCondition LessThan(Show.lstep, 2) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(Show.glow, 0) ThenBlock: { ReturnValue(0) }
+        amt = Show_L32(frame, 16)
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        ta = Show_L32(frame, 34)
+        tb = Show_L32(frame, 35)
+        Lamp.surf = Show.glow
+        Lamp.y = 40
+        Lamp.w = 720
+        Lamp.h = 720
+        Lamp.amt = amt
+        Lamp.slide = 0
+        Lamp.clip = 400
+        Lamp.x = Subtract(0, 206)
+        Lamp.tint = ta
+        Lamp_Add()
+        Lamp.x = Subtract(0, 43)
+        Lamp.tint = tb
+        Lamp_Add()
+        Lamp.x = 120
+        Lamp.tint = tb
+        Lamp_Add()
+        Lamp.x = 283
+        Lamp.tint = ta
+        Lamp_Add()
+        Lamp.x = 446
+        Lamp.tint = ta
+        Lamp_Add()
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Beams {
+    Input: frame: Integer
+    Body: {
+        i = 0
+        foot = 0
+        tint = 0
+        ta = 0
+        tb = 0
+        bx = 0
+        beam = 0
+        bpool = 0
+        IfCondition LessThan(Show.lstep, 3) ThenBlock: { ReturnValue(0) }
+        beam = Show_L32(frame, 17)
+        bpool = Show_L32(frame, 18)
+        IfCondition And(LessEqual(beam, 0), LessEqual(bpool, 0)) ThenBlock: { ReturnValue(0) }
+        ta = Show_L32(frame, 34)
+        tb = Show_L32(frame, 35)
+        i = 0
+        WhileLoop LessThan(i, 6) {
+            foot = 435
+            tint = ta
+            IfCondition EqualTo(Modulo(i, 2), 1) ThenBlock: {
+                foot = 505
+                tint = tb
+            }
+            bx = Show_L32(frame, Add(19, i))
+            Lamp.tint = tint
+            Lamp.clip = 540
+            Lamp.slide = 0
+            IfCondition GreaterThan(beam, 0) ThenBlock: {
+                Lamp.surf = Show.beam
+                Lamp.x = Add(16, Multiply(160, i))
+                Lamp.y = 2
+                Lamp.w = 128
+                Lamp.h = Subtract(foot, 2)
+                Lamp.amt = beam
+                Lamp.slide = Subtract(bx, Add(80, Multiply(160, i)))
+                Lamp_Add()
+            }
+            IfCondition GreaterThan(bpool, 0) ThenBlock: {
+                Lamp.surf = Show.pool
+                Lamp.x = Subtract(bx, 75)
+                Lamp.y = Subtract(foot, 18)
+                Lamp.w = 150
+                Lamp.h = 36
+                Lamp.amt = bpool
+                Lamp.slide = 0
+                Lamp_Add()
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Key {
+    Input: frame: Integer
+    Body: {
+        w = 0
+        key = 0
+        keyx = 0
+        keyw = 0
+        kpool = 0
+        kpw = 0
+        kph = 0
+        body = 0
+        bdw = 0
+        warm = 0
+        IfCondition LessThan(Show.lstep, 4) ThenBlock: { ReturnValue(0) }
+        warm = 16771267
+        key = Show_L32(frame, 25)
+        keyx = Show_L32(frame, 26)
+        keyw = Show_L32(frame, 27)
+        kpool = Show_L32(frame, 28)
+        kpw = Show_L32(frame, 29)
+        kph = Show_L32(frame, 30)
+        body = Show_L32(frame, 31)
+        bdw = Show_L32(frame, 32)
+        Lamp.tint = warm
+        Lamp.clip = 540
+        IfCondition And(GreaterThan(key, 0), NotEqual(Show.key, 0)) ThenBlock: {
+            w = Divide(Multiply(keyw, 600), 570)
+            Lamp.surf = Show.key
+            Lamp.w = w
+            Lamp.h = 548
+            Lamp.x = Subtract(480, Divide(w, 2))
+            Lamp.y = Subtract(0, 54)
+            Lamp.amt = key
+            Lamp.slide = Subtract(keyx, 480)
+            Lamp_Add()
+        }
+        IfCondition And(GreaterThan(kpool, 0), NotEqual(Show.pool, 0)) ThenBlock: {
+            Lamp.surf = Show.pool
+            Lamp.w = kpw
+            Lamp.h = kph
+            Lamp.x = Subtract(keyx, Divide(kpw, 2))
+            Lamp.y = Subtract(476, Divide(kph, 2))
+            Lamp.amt = kpool
+            Lamp.slide = 0
+            Lamp_Add()
+        }
+        IfCondition And(GreaterThan(body, 0), NotEqual(Show.pool, 0)) ThenBlock: {
+            Lamp.surf = Show.pool
+            Lamp.w = bdw
+            Lamp.h = 480
+            Lamp.x = Subtract(keyx, Divide(bdw, 2))
+            Lamp.y = 52
+            Lamp.amt = body
+            Lamp.slide = 0
+            Lamp_Add()
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Lens {
+    Input: i: Integer
+    Input: tint: Integer
+    Body: {
+        x0 = 0
+        y = 0
+        x = 0
+        dx = 0
+        dy = 0
+        col = 0
+        x0 = Add(72, Multiply(160, i))
+        col = BitwiseOr(FB_RGB(BitwiseAnd(ShiftRight(tint, 16), 255), BitwiseAnd(ShiftRight(tint, 8), 255), BitwiseAnd(tint, 255)), ShiftLeft(255, 24))
+        y = 0
+        WhileLoop LessThan(y, 5) {
+            x = 0
+            WhileLoop LessThan(x, 16) {
+                dx = Subtract(Multiply(x, 2), 15)
+                dy = Subtract(Multiply(y, 2), 4)
+                IfCondition LessEqual(Add(Multiply(Multiply(dx, dx), 16), Multiply(Multiply(dy, dy), 225)), 3600) ThenBlock: {
+                    Draw_Pix_Pixel(World.surf, Add(x0, x), Add(y, 7), col)
+                }
+                x = Add(x, 1)
+            }
+            y = Add(y, 1)
+        }
+    }
+}
+
+Function.Show_Truss {
+    Input: frame: Integer
+    Body: {
+        amt = 0
+        i = 0
+        tint = 0
+        ta = 0
+        tb = 0
+        IfCondition LessThan(Show.lstep, 4) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(Show.truss, 0) ThenBlock: { ReturnValue(0) }
+        amt = Show_L32(frame, 33)
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterThan(amt, 1000) ThenBlock: { amt = 1000 }
+        Blit.fade = amt
+        Blit.dx = 0
+        Blit.dy = 0
+        Blit_Cell(Show.truss, 0, 0, Surface_GetWidth(Show.truss), Surface_GetHeight(Show.truss))
+        ta = Show_L32(frame, 34)
+        tb = Show_L32(frame, 35)
+        i = 0
+        WhileLoop LessThan(i, 6) {
+            tint = ta
+            IfCondition EqualTo(Modulo(i, 2), 1) ThenBlock: { tint = tb }
+            Show_Lens(i, tint)
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+// A coloured sheet adds its own blue, green and red. Grey masks stay on
+// Lamp_Add. fit 0 wraps a window. fit 1 scales the source rectangle.
+Function.Pic_Add {
+    Body: {
+        surf = 0
+        sw = 0
+        sh = 0
+        sp = 0
+        sd = 0
+        dd = 0
+        dp = 0
+        w = 0
+        h = 0
+        x = 0
+        y = 0
+        slide = 0
+        amt = 0
+        clip = 0
+        fit = 0
+        ssx = 0
+        ssy = 0
+        ssw = 0
+        ssh = 0
+        roll = 0
+        roly = 0
+        j = 0
+        i = 0
+        py = 0
+        x0 = 0
+        sj = 0
+        si = 0
+        sx = 0
+        pa = 0
+        cb = 0
+        cg = 0
+        cr = 0
+        addc = 0
+        nb = 0
+        soff = 0
+        doff = 0
+        srow = 0
+        drow = 0
+        surf = Lamp.surf
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        amt = Lamp.amt
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        w = Lamp.w
+        h = Lamp.h
+        IfCondition LessThan(w, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(h, 1) ThenBlock: { ReturnValue(0) }
+        ssw = Lamp.sw
+        ssh = Lamp.sh
+        IfCondition LessThan(ssw, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(ssh, 1) ThenBlock: { ReturnValue(0) }
+        sw = Surface_GetWidth(surf)
+        sh = Surface_GetHeight(surf)
+        sp = Surface_GetPitch(surf)
+        sd = Surface_GetData(surf)
+        dd = Surface_GetData(World.surf)
+        dp = Surface_GetPitch(World.surf)
+        IfCondition EqualTo(sd, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(dd, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(sw, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(sh, 1) ThenBlock: { ReturnValue(0) }
+        x = Lamp.x
+        y = Lamp.y
+        slide = Lamp.slide
+        clip = Lamp.clip
+        fit = Lamp.fit
+        ssx = Lamp.sx
+        ssy = Lamp.sy
+        roll = Lamp.roll
+        roly = Lamp.roly
+        j = 0
+        WhileLoop LessThan(j, h) {
+            py = Add(y, j)
+            IfCondition And(GreaterEqual(py, 0), And(LessThan(py, 540), LessThan(py, clip))) ThenBlock: {
+                x0 = Add(x, Show_FloorDiv(Multiply(slide, j), h))
+                IfCondition EqualTo(fit, 1) ThenBlock: {
+                    sj = Add(ssy, Divide(Multiply(j, ssh), h))
+                }
+                ElseBlock: {
+                    sj = Add(ssy, Modulo(Add(j, roly), ssh))
+                }
+                IfCondition And(GreaterEqual(sj, 0), LessThan(sj, sh)) ThenBlock: {
+                    srow = Add(sd, Multiply(sj, sp))
+                    drow = Add(dd, Multiply(py, dp))
+                    i = 0
+                    WhileLoop LessThan(i, w) {
+                        sx = Add(x0, i)
+                        IfCondition And(GreaterEqual(sx, 0), LessThan(sx, 960)) ThenBlock: {
+                            IfCondition EqualTo(fit, 1) ThenBlock: {
+                                si = Add(ssx, Divide(Multiply(i, ssw), w))
+                            }
+                            ElseBlock: {
+                                si = Add(ssx, Modulo(Add(i, roll), ssw))
+                            }
+                            IfCondition And(GreaterEqual(si, 0), LessThan(si, sw)) ThenBlock: {
+                                soff = Multiply(si, 4)
+                                pa = RDMEM_8(srow, Add(soff, 3))
+                                IfCondition GreaterThan(pa, 0) ThenBlock: {
+                                    doff = Multiply(sx, 4)
+                                    cb = RDMEM_8(srow, soff)
+                                    addc = Divide(Multiply(Multiply(cb, pa), amt), 255000)
+                                    nb = Add(RDMEM_8(drow, doff), addc)
+                                    IfCondition GreaterThan(nb, 255) ThenBlock: { nb = 255 }
+                                    WRMEM_8(drow, doff, nb)
+                                    cg = RDMEM_8(srow, Add(soff, 1))
+                                    addc = Divide(Multiply(Multiply(cg, pa), amt), 255000)
+                                    nb = Add(RDMEM_8(drow, Add(doff, 1)), addc)
+                                    IfCondition GreaterThan(nb, 255) ThenBlock: { nb = 255 }
+                                    WRMEM_8(drow, Add(doff, 1), nb)
+                                    cr = RDMEM_8(srow, Add(soff, 2))
+                                    addc = Divide(Multiply(Multiply(cr, pa), amt), 255000)
+                                    nb = Add(RDMEM_8(drow, Add(doff, 2)), addc)
+                                    IfCondition GreaterThan(nb, 255) ThenBlock: { nb = 255 }
+                                    WRMEM_8(drow, Add(doff, 2), nb)
+                                }
+                            }
+                        }
+                        i = Add(i, 1)
+                    }
+                }
+            }
+            j = Add(j, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+// Positive roll: the picture slides right, so the source index goes back.
+Function.Show_Roll {
+    Input: shift: Integer
+    Input: span: Integer
+    Output: Integer
+    Body: {
+        d = 0
+        IfCondition LessThan(span, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(shift, 0) ThenBlock: { shift = 0 }
+        d = Modulo(shift, span)
+        IfCondition EqualTo(d, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(Subtract(span, d))
+    }
+}
+
+Function.Show_T32 {
+    Input: off: Integer
+    Output: Integer
+    Body: {
+        b0 = 0
+        b1 = 0
+        b2 = 0
+        b3 = 0
+        v = 0
+        IfCondition EqualTo(Show.math, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(off, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterThan(Add(off, 4), Show.mlen) ThenBlock: { ReturnValue(0) }
+        b0 = RDMEM_8(Show.math, off)
+        b1 = RDMEM_8(Show.math, Add(off, 1))
+        b2 = RDMEM_8(Show.math, Add(off, 2))
+        b3 = RDMEM_8(Show.math, Add(off, 3))
+        v = Add(b0, ShiftLeft(b1, 8))
+        v = Add(v, ShiftLeft(b2, 16))
+        v = Add(v, ShiftLeft(b3, 24))
+        IfCondition GreaterEqual(b3, 128) ThenBlock: { v = Subtract(v, 4294967296) }
+        ReturnValue(v)
+    }
+}
+
+// Index of sin(num/den) in a 1024-step table. 162974662 is 1024/2π in millionths.
+Function.Show_SinIdx {
+    Input: num: Integer
+    Input: den: Integer
+    Output: Integer
+    Body: {
+        whole = 0
+        rem = 0
+        acc = 0
+        idx = 0
+        IfCondition LessThan(den, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(num, 0) ThenBlock: { num = 0 }
+        whole = Divide(num, den)
+        rem = Subtract(num, Multiply(whole, den))
+        acc = Multiply(whole, Multiply(den, 162974662))
+        acc = Add(acc, Multiply(rem, 162974662))
+        idx = Show_RoundDiv(acc, Multiply(den, 1000000))
+        idx = Modulo(idx, 1024)
+        IfCondition LessThan(idx, 0) ThenBlock: { idx = Add(idx, 1024) }
+        ReturnValue(idx)
+    }
+}
+
+Function.Show_SinU {
+    Input: num: Integer
+    Input: den: Integer
+    Output: Integer
+    Body: {
+        ReturnValue(Show_T32(Multiply(Show_SinIdx(num, den), 4)))
+    }
+}
+
+Function.Show_CosU {
+    Input: num: Integer
+    Input: den: Integer
+    Output: Integer
+    Body: {
+        idx = 0
+        idx = Show_SinIdx(num, den)
+        idx = Modulo(Add(idx, 256), 1024)
+        ReturnValue(Show_T32(Multiply(idx, 4)))
+    }
+}
+
+Function.Show_PicFull {
+    Input: surf: Integer
+    Input: amt: Integer
+    Input: shift: Integer
+    Body: {
+        span = 0
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        span = Surface_GetWidth(surf)
+        IfCondition LessThan(span, 1) ThenBlock: { ReturnValue(0) }
+        Lamp.surf = surf
+        Lamp.x = 0
+        Lamp.y = 0
+        Lamp.w = span
+        Lamp.h = Surface_GetHeight(surf)
+        Lamp.sx = 0
+        Lamp.sy = 0
+        Lamp.sw = span
+        Lamp.sh = Lamp.h
+        Lamp.roll = Show_Roll(shift, span)
+        Lamp.roly = 0
+        Lamp.fit = 0
+        Lamp.amt = amt
+        Lamp.slide = 0
+        Lamp.clip = 400
+        Pic_Add()
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Stars {
+    Input: frame: Integer
+    Body: {
+        amt = 0
+        amt = Show_I32(frame, 9)
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        Show_PicFull(Show.stars, Divide(Multiply(amt, 850), 1000), Divide(Multiply(frame, 2), 30))
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Rain {
+    Input: frame: Integer
+    Body: {
+        amt = 0
+        sw = 0
+        sh = 0
+        o = 0
+        i = 0
+        amt = Show_I32(frame, 10)
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        Show_PicFull(Show.panes, Divide(Multiply(amt, 3), 2), 0)
+        IfCondition EqualTo(Show.drops, 0) ThenBlock: { ReturnValue(1) }
+        sw = Surface_GetWidth(Show.drops)
+        sh = Surface_GetHeight(Show.drops)
+        IfCondition LessThan(sw, 1) ThenBlock: { ReturnValue(1) }
+        IfCondition LessThan(sh, 1) ThenBlock: { ReturnValue(1) }
+        o = Modulo(Divide(Multiply(frame, 75), 30), sh)
+        i = 0
+        WhileLoop LessThan(i, 4) {
+            Lamp.surf = Show.drops
+            Lamp.x = Add(125, Multiply(Modulo(i, 2), 141))
+            Lamp.y = Add(54, Multiply(Divide(i, 2), 131))
+            Lamp.w = sw
+            Lamp.h = 104
+            IfCondition LessThan(sh, 104) ThenBlock: { Lamp.h = sh }
+            Lamp.sx = 0
+            Lamp.sy = 0
+            Lamp.sw = sw
+            Lamp.sh = sh
+            Lamp.roll = Show_Roll(Multiply(i, 37), sw)
+            Lamp.roly = Show_Roll(Add(o, Multiply(i, 61)), sh)
+            Lamp.fit = 0
+            Lamp.amt = Divide(Multiply(amt, 750), 1000)
+            Lamp.slide = 0
+            Lamp.clip = 400
+            Pic_Add()
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Sea {
+    Input: frame: Integer
+    Body: {
+        amt = 0
+        amt = Show_I32(frame, 12)
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        Show_PicFull(Show.moon, Divide(Multiply(amt, 850), 1000), 0)
+        Show_PicFull(Show.waves, Divide(Multiply(amt, 700), 1000), Divide(Multiply(frame, 14), 30))
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Doors {
+    Input: frame: Integer
+    Body: {
+        amt = 0
+        colw = 0
+        sh = 0
+        i = 0
+        o = 0
+        w = 0
+        amt = Show_I32(frame, 13)
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(Show.doors, 0) ThenBlock: { ReturnValue(0) }
+        colw = Divide(Surface_GetWidth(Show.doors), 5)
+        sh = Surface_GetHeight(Show.doors)
+        IfCondition LessThan(colw, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(sh, 1) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, 5) {
+            o = Subtract(Divide(Multiply(amt, 11), 5), Multiply(i, 280))
+            IfCondition LessThan(o, 0) ThenBlock: { o = 0 }
+            IfCondition GreaterThan(o, 1000) ThenBlock: { o = 1000 }
+            w = Show_RoundDiv(Multiply(colw, o), 1000)
+            IfCondition GreaterThan(w, 4) ThenBlock: {
+                Lamp.surf = Show.doors
+                Lamp.w = w
+                Lamp.h = sh
+                Lamp.x = Subtract(Add(Multiply(i, colw), Divide(colw, 2)), Divide(w, 2))
+                Lamp.y = 0
+                Lamp.sx = Multiply(i, colw)
+                Lamp.sy = 0
+                Lamp.sw = colw
+                Lamp.sh = sh
+                Lamp.roll = 0
+                Lamp.roly = 0
+                Lamp.fit = 1
+                Lamp.amt = Divide(Multiply(o, 4), 5)
+                Lamp.slide = 0
+                Lamp.clip = 400
+                Pic_Add()
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Pictures {
+    Input: frame: Integer
+    Body: {
+        Show_Stars(frame)
+        Show_Rain(frame)
+        Show_Sea(frame)
+        Show_Doors(frame)
+    }
+}
+
+Function.Show_Abs {
+    Input: n: Integer
+    Output: Integer
+    Body: {
+        IfCondition LessThan(n, 0) ThenBlock: { ReturnValue(Subtract(0, n)) }
+        ReturnValue(n)
+    }
+}
+
+Function.Leaf_One {
+    Input: i: Integer
+    Input: frame: Integer
+    Input: amt: Integer
+    Body: {
+        r0 = 0
+        r40 = 0
+        r9 = 0
+        r200 = 0
+        r5 = 0
+        base = 0
+        rate = 0
+        qu = 0
+        w = 0
+        squ = 0
+        nw = 0
+        nh = 0
+        num = 0
+        cu = 0
+        sv = 0
+        rw = 0
+        rh = 0
+        sway = 0
+        left = 0
+        top = 0
+        fade = 0
+        gate = 0
+        surf = 0
+        k = 0
+        sd = 0
+        sp = 0
+        dd = 0
+        dp = 0
+        oy = 0
+        ox = 0
+        py = 0
+        px = 0
+        relx = 0
+        rely = 0
+        ix = 0
+        iy = 0
+        axu = 0
+        ayu = 0
+        ax = 0
+        ay = 0
+        sux = 0
+        svy = 0
+        soff = 0
+        doff = 0
+        pa = 0
+        ia = 0
+        sb = 0
+        sg = 0
+        sr = 0
+        db = 0
+        dg = 0
+        dr = 0
+        base = Add(4096, Multiply(i, 20))
+        r0 = Show_T32(base)
+        r40 = Show_T32(Add(base, 4))
+        r9 = Show_T32(Add(base, 8))
+        r200 = Show_T32(Add(base, 12))
+        r5 = Show_T32(Add(base, 16))
+        rate = Add(45000, Divide(Multiply(40, r0), 1000))
+        qu = Modulo(Add(r40, Divide(Multiply(frame, rate), 30)), 1000000)
+        gate = Multiply(Subtract(1000000, qu), 8)
+        IfCondition GreaterThan(gate, 1000000) ThenBlock: { gate = 1000000 }
+        IfCondition LessThan(gate, 0) ThenBlock: { gate = 0 }
+        fade = Divide(Multiply(Multiply(amt, 95), gate), 100000000)
+        IfCondition LessEqual(fade, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterThan(fade, 1000) ThenBlock: { fade = 1000 }
+        w = Divide(Add(12000000, Multiply(18, r200)), 1000000)
+        IfCondition LessThan(w, 1) ThenBlock: { ReturnValue(0) }
+        k = Show_SinU(Add(Multiply(frame, 17), Multiply(i, 300)), 300)
+        IfCondition LessThan(k, 0) ThenBlock: { k = Subtract(0, k) }
+        squ = Add(350000, Divide(Multiply(650, k), 1000))
+        nw = Divide(Multiply(w, squ), 1000000)
+        IfCondition LessThan(nw, 3) ThenBlock: { nw = 3 }
+        nh = w
+        num = Add(Multiply(frame, Add(800000, r5)), Multiply(i, 30000000))
+        cu = Show_CosU(num, 30000000)
+        sv = Show_SinU(num, 30000000)
+        rw = Divide(Add(Add(Show_Abs(Multiply(nw, cu)), Show_Abs(Multiply(nh, sv))), 500000), 1000000)
+        rh = Divide(Add(Add(Show_Abs(Multiply(nw, sv)), Show_Abs(Multiply(nh, cu))), 500000), 1000000)
+        IfCondition LessThan(rw, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(rh, 1) ThenBlock: { ReturnValue(0) }
+        sway = Show_SinU(Add(Multiply(frame, 9), Multiply(i, 600)), 300)
+        left = Divide(Subtract(Add(Multiply(960, r9), Multiply(48, sway)), Multiply(rw, 500000)), 1000000)
+        top = Divide(Subtract(Subtract(Multiply(qu, 520), 20000000), Multiply(rh, 500000)), 1000000)
+        k = Modulo(i, 4)
+        surf = Show.leaf0
+        IfCondition EqualTo(k, 1) ThenBlock: { surf = Show.leaf1 }
+        IfCondition EqualTo(k, 2) ThenBlock: { surf = Show.leaf2 }
+        IfCondition EqualTo(k, 3) ThenBlock: { surf = Show.leaf3 }
+        IfCondition EqualTo(surf, 0) ThenBlock: { ReturnValue(0) }
+        sd = Surface_GetData(surf)
+        sp = Surface_GetPitch(surf)
+        dd = Surface_GetData(World.surf)
+        dp = Surface_GetPitch(World.surf)
+        IfCondition EqualTo(sd, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(dd, 0) ThenBlock: { ReturnValue(0) }
+        oy = 0
+        WhileLoop LessThan(oy, rh) {
+            py = Add(top, oy)
+            IfCondition And(GreaterEqual(py, 0), LessThan(py, 540)) ThenBlock: {
+                rely = Subtract(Add(Multiply(oy, 1000000), 500000), Multiply(rh, 500000))
+                ox = 0
+                WhileLoop LessThan(ox, rw) {
+                    px = Add(left, ox)
+                    IfCondition And(GreaterEqual(px, 0), LessThan(px, 960)) ThenBlock: {
+                        relx = Subtract(Add(Multiply(ox, 1000000), 500000), Multiply(rw, 500000))
+                        ix = Show_FloorDiv(Subtract(Multiply(cu, relx), Multiply(sv, rely)), 1000000)
+                        iy = Show_FloorDiv(Add(Multiply(sv, relx), Multiply(cu, rely)), 1000000)
+                        axu = Add(Multiply(nw, 500000), ix)
+                        ayu = Add(Multiply(nh, 500000), iy)
+                        IfCondition And(GreaterEqual(axu, 0), GreaterEqual(ayu, 0)) ThenBlock: {
+                            ax = Divide(axu, 1000000)
+                            ay = Divide(ayu, 1000000)
+                            IfCondition And(LessThan(ax, nw), LessThan(ay, nh)) ThenBlock: {
+                                sux = Divide(Multiply(ax, 64), nw)
+                                svy = Divide(Multiply(ay, 64), nh)
+                                IfCondition GreaterThan(sux, 63) ThenBlock: { sux = 63 }
+                                IfCondition GreaterThan(svy, 63) ThenBlock: { svy = 63 }
+                                soff = Add(Multiply(svy, sp), Multiply(sux, 4))
+                                pa = RDMEM_8(sd, Add(soff, 3))
+                                pa = Divide(Multiply(pa, fade), 1000)
+                                IfCondition GreaterThan(pa, 0) ThenBlock: {
+                                    doff = Add(Multiply(py, dp), Multiply(px, 4))
+                                    IfCondition EqualTo(pa, 255) ThenBlock: {
+                                        WRMEM_8(dd, doff, RDMEM_8(sd, soff))
+                                        WRMEM_8(dd, Add(doff, 1), RDMEM_8(sd, Add(soff, 1)))
+                                        WRMEM_8(dd, Add(doff, 2), RDMEM_8(sd, Add(soff, 2)))
+                                    }
+                                    ElseBlock: {
+                                        sb = RDMEM_8(sd, soff)
+                                        sg = RDMEM_8(sd, Add(soff, 1))
+                                        sr = RDMEM_8(sd, Add(soff, 2))
+                                        db = RDMEM_8(dd, doff)
+                                        dg = RDMEM_8(dd, Add(doff, 1))
+                                        dr = RDMEM_8(dd, Add(doff, 2))
+                                        ia = Subtract(255, pa)
+                                        sb = Divide(Add(Multiply(sb, pa), Multiply(db, ia)), 255)
+                                        sg = Divide(Add(Multiply(sg, pa), Multiply(dg, ia)), 255)
+                                        sr = Divide(Add(Multiply(sr, pa), Multiply(dr, ia)), 255)
+                                        WRMEM_8(dd, doff, sb)
+                                        WRMEM_8(dd, Add(doff, 1), sg)
+                                        WRMEM_8(dd, Add(doff, 2), sr)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ox = Add(ox, 1)
+                }
+            }
+            oy = Add(oy, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Leaves {
+    Input: frame: Integer
+    Body: {
+        amt = 0
+        i = 0
+        IfCondition EqualTo(Show.math, 0) ThenBlock: { ReturnValue(0) }
+        amt = Show_I32(frame, 11)
+        IfCondition LessEqual(amt, 0) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, 46) {
+            Leaf_One(i, frame, amt)
+            i = Add(i, 1)
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Draw {
+    Input: frame: Integer
+    Body: {
+        cell = 0
+        strip = 0
+        col = 0
+        rec = 0
+        x = 0
+        y = 0
+        w = 0
+        h = 0
+        cw = 0
+        ch = 0
+        fx = 0
+        dx = 0
+        dy = 0
+        lit = 0
+        surf = 0
+        xc = 0
+        IfCondition LessThan(frame, 0) ThenBlock: { frame = 0 }
+        IfCondition GreaterEqual(frame, Show.rows) ThenBlock: { frame = Subtract(Show.rows, 1) }
+        Draw_Pix_FillRect(World.surf, 0, 0, 960, 540, BitwiseOr(FB_RGB(3, 4, 8), ShiftLeft(255, 24)))
+        IfCondition NotEqual(Show.floor, 0) ThenBlock: {
+            Blit.fade = 1000
+            Blit.dx = 0
+            Blit.dy = 400
+            Blit_Cell(Show.floor, 0, 0, Surface_GetWidth(Show.floor), Surface_GetHeight(Show.floor))
+        }
+        IfCondition NotEqual(Show.curtain, 0) ThenBlock: {
+            Blit.fade = 1000
+            Blit.dx = 0
+            Blit.dy = 0
+            Blit_Cell(Show.curtain, 0, 0, Surface_GetWidth(Show.curtain), Surface_GetHeight(Show.curtain))
+        }
+        xc = Show_I32(frame, 2)
+        fx = Add(480, Show_FloorDiv(Multiply(xc, 12), 1000))
+        Show_Shade(frame, fx)
+        Show_Haze(frame)
+        Show_Pictures(frame)
+        Show_Band(frame)
+        Show_Beams(frame)
+        Show_Key(frame)
+        lit = Show_I32(frame, 21)
+        IfCondition GreaterThan(lit, 0) ThenBlock: {
+            cell = Show_I32(frame, 1)
+            IfCondition LessThan(cell, 0) ThenBlock: { cell = 0 }
+            strip = Divide(cell, 8)
+            col = Modulo(cell, 8)
+            IfCondition LessThan(strip, Show.nstrip) ThenBlock: {
+                rec = Add(Show.strips, Multiply(strip, 32))
+                x = RDMEM_64(rec)
+                y = RDMEM_64(Add(rec, 8))
+                w = RDMEM_64(Add(rec, 16))
+                h = RDMEM_64(Add(rec, 24))
+                cw = Divide(Multiply(w, 12), 10)
+                ch = Show_StripH(strip)
+                Show_StripPath(strip)
+                surf = Sheet_Find(Show.path, ch)
+                IfCondition NotEqual(surf, 0) ThenBlock: {
+                    dx = Add(fx, Show_RoundDiv(Multiply(Subtract(x, 160), 12), 10))
+                    dy = Add(472, Show_RoundDiv(Multiply(Subtract(y, 327), 12), 10))
+                    IfCondition GreaterThan(lit, 1000) ThenBlock: { lit = 1000 }
+                    Blit.fade = lit
+                    Blit.dx = dx
+                    Blit.dy = dy
+                    Blit_Cell(surf, Multiply(col, cw), 0, cw, ch)
+                }
+            }
+        }
+        Show_Mouth(frame, fx)
+        Show_Leaves(frame)
+        Show_Truss(frame)
+    }
+}
+
+Function.Show_Song {
+    Body: {
+        i = 0
+        k = 0
+        c = 0
+        n = 0
+        IfCondition EqualTo(Show.cab, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(Show.dir, 0) ThenBlock: { ReturnValue(0) }
+        MemorySet(Show.path, 0, 640)
+        WRMEM_8(Show.path, 0, 111)
+        WRMEM_8(Show.path, 1, 110)
+        WRMEM_8(Show.path, 2, 99)
+        WRMEM_8(Show.path, 3, 101)
+        WRMEM_8(Show.path, 4, 58)
+        i = 5
+        k = 0
+        WhileLoop LessThan(k, 500) {
+            c = RDMEM_8(Show.dir, k)
+            IfCondition EqualTo(c, 0) ThenBlock: { BreakLoop }
+            WRMEM_8(Show.path, i, c)
+            i = Add(i, 1)
+            k = Add(k, 1)
+        }
+        n = 0
+        WhileLoop LessThan(n, 32) {
+            c = RDMEM_8("/preview/song.mp3", n)
+            IfCondition EqualTo(c, 0) ThenBlock: { BreakLoop }
+            WRMEM_8(Show.path, i, c)
+            i = Add(i, 1)
+            n = Add(n, 1)
+        }
+        WRMEM_8(Show.path, i, 10)
+        Ipc_Text(15, Show.path, Add(i, 1))
+        Ipc_Text(16, "10 0 0\n", 7)
+    }
+}
+
+// Same screen Gyre uses: dark field, the word, and a bar that fills.
+Function.Show_RowBits {
+    Input: id: Integer
+    Input: row: Integer
+    Output: Integer
+    Body: {
+        bits = 0
+        IfCondition EqualTo(id, 0) ThenBlock: {
+            bits = 16
+            IfCondition EqualTo(row, 6) ThenBlock: { bits = 31 }
+        }
+        IfCondition EqualTo(id, 1) ThenBlock: {
+            bits = 17
+            IfCondition Or(EqualTo(row, 0), EqualTo(row, 6)) ThenBlock: { bits = 14 }
+        }
+        IfCondition EqualTo(id, 2) ThenBlock: {
+            bits = 17
+            IfCondition Or(EqualTo(row, 0), EqualTo(row, 3)) ThenBlock: { bits = 14 }
+            IfCondition EqualTo(row, 3) ThenBlock: { bits = 31 }
+        }
+        IfCondition EqualTo(id, 3) ThenBlock: {
+            bits = 17
+            IfCondition Or(EqualTo(row, 0), EqualTo(row, 6)) ThenBlock: { bits = 30 }
+        }
+        IfCondition EqualTo(id, 4) ThenBlock: {
+            bits = 4
+            IfCondition Or(EqualTo(row, 0), EqualTo(row, 6)) ThenBlock: { bits = 31 }
+        }
+        IfCondition EqualTo(id, 5) ThenBlock: {
+            bits = 17
+            IfCondition EqualTo(row, 1) ThenBlock: { bits = 25 }
+            IfCondition EqualTo(row, 2) ThenBlock: { bits = 21 }
+            IfCondition EqualTo(row, 3) ThenBlock: { bits = 19 }
+        }
+        IfCondition EqualTo(id, 6) ThenBlock: {
+            bits = 17
+            IfCondition Or(EqualTo(row, 0), EqualTo(row, 6)) ThenBlock: { bits = 14 }
+            IfCondition EqualTo(row, 2) ThenBlock: { bits = 16 }
+            IfCondition EqualTo(row, 3) ThenBlock: { bits = 19 }
+        }
+        ReturnValue(bits)
+    }
+}
+
+Function.Show_LoadLetter {
+    Input: id: Integer
+    Input: x: Integer
+    Input: y: Integer
+    Body: {
+        row = 0
+        col = 0
+        bits = 0
+        ink = 0
+        ink = BitwiseOr(FB_RGB(220, 240, 255), ShiftLeft(255, 24))
+        WhileLoop LessThan(row, 7) {
+            bits = Show_RowBits(id, row)
+            col = 0
+            WhileLoop LessThan(col, 5) {
+                IfCondition NotEqual(BitwiseAnd(bits, ShiftLeft(1, Subtract(4, col))), 0) ThenBlock: {
+                    Draw_Pix_FillRect(World.surf, Add(x, Multiply(col, 4)), Add(y, Multiply(row, 4)), 3, 3, ink)
+                }
+                col = Add(col, 1)
+            }
+            row = Add(row, 1)
+        }
+    }
+}
+
+Function.Show_LoadBar {
+    Input: done: Integer
+    Input: total: Integer
+    Body: {
+        span = 480
+        x0 = 240
+        y0 = 286
+        fill = 0
+        i = 0
+        x = 396
+        bg = 0
+        track = 0
+        ink = 0
+        IfCondition LessThan(total, 1) ThenBlock: { total = 1 }
+        IfCondition EqualTo(World.surf, 0) ThenBlock: { ReturnValue(0) }
+        bg = BitwiseOr(FB_RGB(4, 6, 16), ShiftLeft(255, 24))
+        track = BitwiseOr(FB_RGB(20, 28, 40), ShiftLeft(255, 24))
+        ink = BitwiseOr(FB_RGB(80, 170, 220), ShiftLeft(255, 24))
+        Draw_Pix_FillRect(World.surf, 0, 0, 960, 540, bg)
+        i = 0
+        x = 396
+        WhileLoop LessThan(i, 7) {
+            Show_LoadLetter(i, x, 220)
+            x = Add(x, 24)
+            i = Add(i, 1)
+        }
+        Draw_Pix_FillRect(World.surf, x0, y0, span, 18, track)
+        fill = Divide(Multiply(span, done), total)
+        IfCondition GreaterThan(done, 0) ThenBlock: {
+            IfCondition LessThan(fill, 1) ThenBlock: { fill = 1 }
+        }
+        IfCondition GreaterThan(fill, span) ThenBlock: { fill = span }
+        IfCondition GreaterThan(fill, 0) ThenBlock: {
+            Draw_Pix_FillRect(World.surf, x0, y0, fill, 18, ink)
+        }
+        Stage_Present()
+        Ipc_Present()
+    }
+}
+
+// One job. Show.path is the file. Height is the render height.
+Function.Show_JobAdd {
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        rec = 0
+        sz = 0
+        pages = 0
+        reserve = 0
+        IfCondition GreaterEqual(LoadJob.n, 640) ThenBlock: { ReturnValue(0) }
+        sz = TVG_MeasureFile(Show.path, h)
+        IfCondition LessThan(sz, 4) ThenBlock: { ReturnValue(0) }
+        rec = Add(LoadJob.base, Multiply(LoadJob.n, 128))
+        MemorySet(rec, 0, 128)
+        Sheet_Copy(rec, Show.path)
+        WRMEM_64(Add(rec, 80), h)
+        WRMEM_64(Add(rec, 88), TVGMeasure.w)
+        WRMEM_64(Add(rec, 96), sz)
+        WRMEM_64(Add(rec, 104), LoadJob.off)
+        pages = Divide(Add(sz, 4095), 4096)
+        reserve = Multiply(pages, 4096)
+        WRMEM_64(Add(rec, 112), reserve)
+        LoadJob.off = Add(LoadJob.off, reserve)
+        LoadJob.bytes = Add(LoadJob.bytes, sz)
+        LoadJob.n = Add(LoadJob.n, 1)
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Plan {
+    Output: Integer
+    Body: {
+        i = 0
+        kind = 0
+        strip = 0
+        ch = 0
+        IfCondition EqualTo(LoadJob.base, 0) ThenBlock: {
+            LoadJob.base = Allocate(81920)
+        }
+        IfCondition EqualTo(LoadJob.base, 0) ThenBlock: { ReturnValue(0) }
+        MemorySet(LoadJob.base, 0, 81920)
+        LoadJob.n = 0
+        LoadJob.off = 0
+        LoadJob.bytes = 0
+        LoadJob.nw = 8
+        i = 0
+        WhileLoop LessThan(i, Show.nstrip) {
+            IfCondition EqualTo(Ipc_PollCmd(), 1) ThenBlock: {
+                Show.run = 0
+                ReturnValue(2)
+            }
+            Show_StripPath(i)
+            ch = Show_StripH(i)
+            IfCondition EqualTo(Show_JobAdd(ch), 0) ThenBlock: { ReturnValue(0) }
+            i = Add(i, 1)
+        }
+        kind = 0
+        WhileLoop LessThan(kind, 4) {
+            strip = 0
+            WhileLoop LessThan(strip, 9) {
+                ch = 208
+                IfCondition EqualTo(kind, 0) ThenBlock: { ch = 216 }
+                IfCondition EqualTo(kind, 2) ThenBlock: { ch = 200 }
+                IfCondition EqualTo(kind, 3) ThenBlock: { ch = 224 }
+                Show_BandPath(kind, strip)
+                IfCondition EqualTo(Show_JobAdd(ch), 0) ThenBlock: { ReturnValue(0) }
+                strip = Add(strip, 1)
+            }
+            kind = Add(kind, 1)
+        }
+        IfCondition LessThan(LoadJob.n, 1) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+// Fresh read. The counter is written by another process.
+Function.Show_ForkDone {
+    Input: id: Integer
+    Output: Integer
+    Body: {
+        InlineAsm["90"]
+        ReturnValue(RDMEM_64(LoadJob.prog, Multiply(id, 8)))
+    }
+}
+
+// 0 still running. 1 exited 0. Anything else is a failure.
+Function.Show_ForkWait {
+    Input: pid: Integer
+    Output: Integer
+    Body: {
+        got = 0
+        st = 0
+        MemorySet(LoadJob.stat, 0, 8)
+        got = SystemCall(61, pid, LoadJob.stat, 1, 0)
+        IfCondition LessEqual(got, 0) ThenBlock: { ReturnValue(0) }
+        st = RDMEM_64(LoadJob.stat)
+        IfCondition NotEqual(BitwiseAnd(st, 127), 0) ThenBlock: { ReturnValue(Subtract(0, 1)) }
+        ReturnValue(Add(BitwiseAnd(ShiftRight(st, 8), 255), 1))
+    }
+}
+
+Function.Show_ForkKill {
+    Body: {
+        w = 0
+        pid = 0
+        w = 0
+        WhileLoop LessThan(w, LoadJob.nw) {
+            pid = RDMEM_64(LoadJob.pids, Multiply(w, 8))
+            IfCondition GreaterThan(pid, 0) ThenBlock: {
+                SystemCall(62, pid, 9, 0)
+            }
+            w = Add(w, 1)
+        }
+    }
+}
+
+Function.Show_ForkReap {
+    Body: {
+        w = 0
+        pid = 0
+        w = 0
+        WhileLoop LessThan(w, LoadJob.nw) {
+            pid = RDMEM_64(LoadJob.pids, Multiply(w, 8))
+            IfCondition GreaterThan(pid, 0) ThenBlock: {
+                SystemCall(61, pid, LoadJob.stat, 0, 0)
+                WRMEM_64(LoadJob.pids, Multiply(w, 8), 0)
+            }
+            w = Add(w, 1)
+        }
+    }
+}
+
+Function.Show_ForkUnmap {
+    Body: {
+        IfCondition GreaterThan(LoadJob.slab, 0) ThenBlock: {
+            SystemCall(11, LoadJob.slab, LoadJob.off, 0, 0, 0, 0)
+            LoadJob.slab = 0
+        }
+        IfCondition GreaterThan(LoadJob.prog, 0) ThenBlock: {
+            SystemCall(11, LoadJob.prog, 4096, 0, 0, 0, 0)
+            LoadJob.prog = 0
+        }
+    }
+}
+
+// Render this worker's jobs into the shared map, then exit.
+Function.Show_Worker {
+    Input: id: Integer
+    Body: {
+        i = 0
+        rec = 0
+        h = 0
+        sz = 0
+        surf = 0
+        buf = 0
+        dst = 0
+        done = 0
+        wide = 0
+        i = 0
+        WhileLoop LessThan(i, LoadJob.n) {
+            IfCondition EqualTo(Modulo(i, LoadJob.nw), id) ThenBlock: {
+                rec = Add(LoadJob.base, Multiply(i, 128))
+                h = RDMEM_64(Add(rec, 80))
+                sz = RDMEM_64(Add(rec, 96))
+                wide = RDMEM_64(Add(rec, 88))
+                surf = TVG_RenderFile(rec, h)
+                IfCondition EqualTo(surf, 0) ThenBlock: {
+                    SystemCall(60, 1, 0, 0)
+                }
+                IfCondition NotEqual(Surface_GetDataSize(surf), sz) ThenBlock: {
+                    SystemCall(60, 2, 0, 0)
+                }
+                IfCondition NotEqual(Surface_GetWidth(surf), wide) ThenBlock: {
+                    SystemCall(60, 3, 0, 0)
+                }
+                buf = Surface_GetData(surf)
+                dst = Add(LoadJob.slab, RDMEM_64(Add(rec, 104)))
+                MemoryCopy(dst, buf, sz)
+                Surface_Destroy(surf)
+                done = Add(done, 1)
+                WRMEM_64(LoadJob.prog, Multiply(id, 8), done)
+            }
+            i = Add(i, 1)
+        }
+        SystemCall(60, 0, 0, 0)
+    }
+}
+
+// 1 when every worker exited 0. 2 when Esc stopped the load. 0 to fall back.
+Function.Show_ForkGo {
+    Output: Integer
+    Body: {
+        w = 0
+        pid = 0
+        open = 0
+        bad = 0
+        sum = 0
+        got = 0
+        IfCondition LessEqual(LoadJob.off, 0) ThenBlock: { ReturnValue(0) }
+        TVG_KernLoad()
+        LoadJob.slab = SystemCall(9, 0, LoadJob.off, 3, 33, -1, 0)
+        IfCondition LessEqual(LoadJob.slab, 0) ThenBlock: {
+            PrintMessage("load map fail\n")
+            LoadJob.slab = 0
+            ReturnValue(0)
+        }
+        LoadJob.prog = SystemCall(9, 0, 4096, 3, 33, -1, 0)
+        IfCondition LessEqual(LoadJob.prog, 0) ThenBlock: {
+            PrintMessage("load prog fail\n")
+            LoadJob.prog = 0
+            Show_ForkUnmap()
+            ReturnValue(0)
+        }
+        MemorySet(LoadJob.prog, 0, 64)
+        IfCondition EqualTo(LoadJob.pids, 0) ThenBlock: { LoadJob.pids = Allocate(64) }
+        IfCondition EqualTo(LoadJob.stat, 0) ThenBlock: { LoadJob.stat = Allocate(8) }
+        IfCondition EqualTo(LoadJob.pids, 0) ThenBlock: {
+            Show_ForkUnmap()
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(LoadJob.stat, 0) ThenBlock: {
+            Show_ForkUnmap()
+            ReturnValue(0)
+        }
+        MemorySet(LoadJob.pids, 0, 64)
+        MemorySet(LoadJob.stat, 0, 8)
+        PrintMessage("load workers ")
+        PrintNumber(LoadJob.nw)
+        PrintMessage("\n")
+        w = 0
+        WhileLoop LessThan(w, LoadJob.nw) {
+            pid = SystemCall(57, 0, 0, 0)
+            IfCondition LessEqual(pid, 0) ThenBlock: {
+                IfCondition EqualTo(pid, 0) ThenBlock: {
+                    Show_Worker(w)
+                    SystemCall(60, 1, 0, 0)
+                }
+                PrintMessage("load fork fail\n")
+                Show_ForkKill()
+                Show_ForkReap()
+                Show_ForkUnmap()
+                ReturnValue(0)
+            }
+            WRMEM_64(LoadJob.pids, Multiply(w, 8), pid)
+            w = Add(w, 1)
+        }
+        LoadJob.mark = 50
+        open = 1
+        WhileLoop EqualTo(open, 1) {
+            IfCondition EqualTo(Ipc_PollCmd(), 1) ThenBlock: {
+                Show_ForkKill()
+                Show_ForkReap()
+                Show_ForkUnmap()
+                Show.run = 0
+                ReturnValue(2)
+            }
+            open = 0
+            bad = 0
+            sum = 0
+            w = 0
+            WhileLoop LessThan(w, LoadJob.nw) {
+                sum = Add(sum, Show_ForkDone(w))
+                pid = RDMEM_64(LoadJob.pids, Multiply(w, 8))
+                IfCondition GreaterThan(pid, 0) ThenBlock: {
+                    got = Show_ForkWait(pid)
+                    IfCondition NotEqual(got, 0) ThenBlock: {
+                        WRMEM_64(LoadJob.pids, Multiply(w, 8), 0)
+                        IfCondition NotEqual(got, 1) ThenBlock: { bad = 1 }
+                    }
+                    IfCondition EqualTo(got, 0) ThenBlock: { open = 1 }
+                }
+                w = Add(w, 1)
+            }
+            Show_LoadBar(sum, LoadJob.n)
+            IfCondition GreaterEqual(sum, LoadJob.mark) ThenBlock: {
+                PrintMessage("load ")
+                PrintNumber(sum)
+                PrintMessage(" / ")
+                PrintNumber(LoadJob.n)
+                PrintMessage("\n")
+                LoadJob.mark = Add(LoadJob.mark, 50)
+            }
+            IfCondition EqualTo(bad, 1) ThenBlock: {
+                PrintMessage("load worker fail\n")
+                Show_ForkKill()
+                Show_ForkReap()
+                Show_ForkUnmap()
+                ReturnValue(0)
+            }
+            IfCondition EqualTo(open, 1) ThenBlock: { Ipc_Sleep(50) }
+        }
+        ReturnValue(1)
+    }
+}
+
+Function.Show_ForkInstall {
+    Output: Integer
+    Body: {
+        i = 0
+        rec = 0
+        h = 0
+        wdt = 0
+        sz = 0
+        data = 0
+        surf = 0
+        IfCondition EqualTo(Sheet_Init(), 0) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, LoadJob.n) {
+            rec = Add(LoadJob.base, Multiply(i, 128))
+            h = RDMEM_64(Add(rec, 80))
+            wdt = RDMEM_64(Add(rec, 88))
+            sz = RDMEM_64(Add(rec, 96))
+            data = Add(LoadJob.slab, RDMEM_64(Add(rec, 104)))
+            surf = Sheet_Bind(rec, h, data, wdt, sz)
+            IfCondition EqualTo(surf, 0) ThenBlock: {
+                Sheet.miss = Add(Sheet.miss, 1)
+            }
+            i = Add(i, 1)
+        }
+        IfCondition NotEqual(Sheet.miss, 0) ThenBlock: { ReturnValue(0) }
+        ReturnValue(1)
+    }
+}
+
+// 1 installed, 2 Esc, 0 caller should render one sheet at a time.
+Function.Show_ForkAll {
+    Output: Integer
+    Body: {
+        mode = 0
+        t0 = 0
+        t1 = 0
+        t0 = Ipc_NowUs()
+        mode = Show_Plan()
+        IfCondition EqualTo(mode, 2) ThenBlock: { ReturnValue(2) }
+        IfCondition NotEqual(mode, 1) ThenBlock: {
+            PrintMessage("load plan fail\n")
+            ReturnValue(0)
+        }
+        mode = Show_ForkGo()
+        IfCondition NotEqual(mode, 1) ThenBlock: { ReturnValue(mode) }
+        IfCondition EqualTo(Show_ForkInstall(), 0) ThenBlock: {
+            PrintMessage("load bind fail\n")
+            ReturnValue(0)
+        }
+        t1 = Ipc_NowUs()
+        PrintMessage("load ")
+        PrintNumber(LoadJob.n)
+        PrintMessage(" / ")
+        PrintNumber(LoadJob.n)
+        PrintMessage(" miss ")
+        PrintNumber(Sheet.miss)
+        PrintMessage(" bytes ")
+        PrintNumber(Sheet.bytes)
+        PrintMessage(" fork_us ")
+        PrintNumber(Subtract(t1, t0))
+        PrintMessage("\n")
+        ReturnValue(1)
+    }
+}
+
+// Shared map for the poses in the next two seconds. 192 MB.
+Function.Show_SlabBytes {
+    Output: Integer
+    Body: { ReturnValue(201326592) }
+}
+
+Function.Show_Pages {
+    Input: sz: Integer
+    Output: Integer
+    Body: { ReturnValue(Multiply(Divide(Add(sz, 4095), 4096), 4096)) }
+}
+
+Function.Show_Slot {
+    Input: id: Integer
+    Output: Integer
+    Body: { ReturnValue(Add(LoadJob.prog, Multiply(id, 160))) }
+}
+
+// Fresh read. A worker and the parent share this word.
+Function.Show_SlotCmd {
+    Input: id: Integer
+    Output: Integer
+    Body: {
+        InlineAsm["90"]
+        ReturnValue(RDMEM_64(Show_Slot(id), 0))
+    }
+}
+
+Function.Show_SlotSet {
+    Input: id: Integer
+    Input: cmd: Integer
+    Body: { WRMEM_64(Show_Slot(id), 0, cmd) }
+}
+
+Function.Show_SpanCoalesce {
+    Body: {
+        hit = 1
+        WhileLoop EqualTo(hit, 1) {
+            hit = Show_SpanJoin()
+        }
+    }
+}
+
+// Merge one adjacent pair. 1 if a pair joined.
+Function.Show_SpanJoin {
+    Output: Integer
+    Body: {
+        i = 0
+        j = 0
+        a = 0
+        b = 0
+        ao = 0
+        al = 0
+        bo = 0
+        bl = 0
+        i = 0
+        WhileLoop LessThan(i, LoadJob.sn) {
+            a = Add(LoadJob.spans, Multiply(i, 16))
+            ao = RDMEM_64(a, 0)
+            al = RDMEM_64(a, 8)
+            j = Add(i, 1)
+            WhileLoop LessThan(j, LoadJob.sn) {
+                b = Add(LoadJob.spans, Multiply(j, 16))
+                bo = RDMEM_64(b, 0)
+                bl = RDMEM_64(b, 8)
+                IfCondition EqualTo(Add(ao, al), bo) ThenBlock: {
+                    WRMEM_64(a, 8, Add(al, bl))
+                    LoadJob.sn = Subtract(LoadJob.sn, 1)
+                    IfCondition LessThan(j, LoadJob.sn) ThenBlock: {
+                        MemoryCopy(b, Add(LoadJob.spans, Multiply(LoadJob.sn, 16)), 16)
+                    }
+                    ReturnValue(1)
+                }
+                IfCondition EqualTo(Add(bo, bl), ao) ThenBlock: {
+                    WRMEM_64(a, 0, bo)
+                    WRMEM_64(a, 8, Add(al, bl))
+                    LoadJob.sn = Subtract(LoadJob.sn, 1)
+                    IfCondition LessThan(j, LoadJob.sn) ThenBlock: {
+                        MemoryCopy(b, Add(LoadJob.spans, Multiply(LoadJob.sn, 16)), 16)
+                    }
+                    ReturnValue(1)
+                }
+                j = Add(j, 1)
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Show_SpanAlloc {
+    Input: size: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        rec = 0
+        off = 0
+        len = 0
+        IfCondition LessThan(size, 1) ThenBlock: { ReturnValue(Subtract(0, 1)) }
+        IfCondition EqualTo(LoadJob.spans, 0) ThenBlock: { ReturnValue(Subtract(0, 1)) }
+        i = 0
+        WhileLoop LessThan(i, LoadJob.sn) {
+            rec = Add(LoadJob.spans, Multiply(i, 16))
+            off = RDMEM_64(rec, 0)
+            len = RDMEM_64(rec, 8)
+            IfCondition GreaterEqual(len, size) ThenBlock: {
+                IfCondition EqualTo(len, size) ThenBlock: {
+                    LoadJob.sn = Subtract(LoadJob.sn, 1)
+                    IfCondition LessThan(i, LoadJob.sn) ThenBlock: {
+                        MemoryCopy(rec, Add(LoadJob.spans, Multiply(LoadJob.sn, 16)), 16)
+                    }
+                }
+                IfCondition GreaterThan(len, size) ThenBlock: {
+                    WRMEM_64(rec, 0, Add(off, size))
+                    WRMEM_64(rec, 8, Subtract(len, size))
+                }
+                ReturnValue(off)
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(Subtract(0, 1))
+    }
+}
+
+Function.Show_SpanFree {
+    Input: off: Integer
+    Input: size: Integer
+    Body: {
+        rec = 0
+        IfCondition LessThan(off, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(size, 1) ThenBlock: { ReturnValue(0) }
+        IfCondition EqualTo(LoadJob.spans, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(LoadJob.sn, 64) ThenBlock: { Show_SpanCoalesce() }
+        IfCondition GreaterEqual(LoadJob.sn, 64) ThenBlock: { ReturnValue(0) }
+        rec = Add(LoadJob.spans, Multiply(LoadJob.sn, 16))
+        WRMEM_64(rec, 0, off)
+        WRMEM_64(rec, 8, size)
+        LoadJob.sn = Add(LoadJob.sn, 1)
+        Show_SpanCoalesce()
+    }
+}
+
+Function.Show_NeedAdd {
+    Input: h: Integer
+    Body: {
+        i = 0
+        rec = 0
+        IfCondition EqualTo(LoadJob.need, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition GreaterEqual(LoadJob.nn, 48) ThenBlock: { ReturnValue(0) }
+        i = 0
+        WhileLoop LessThan(i, LoadJob.nn) {
+            rec = Add(LoadJob.need, Multiply(i, 96))
+            IfCondition EqualTo(Sheet_Same(rec, Show.path), 1) ThenBlock: {
+                IfCondition EqualTo(RDMEM_64(Add(rec, 80)), h) ThenBlock: { ReturnValue(0) }
+            }
+            i = Add(i, 1)
+        }
+        rec = Add(LoadJob.need, Multiply(LoadJob.nn, 96))
+        MemorySet(rec, 0, 96)
+        Sheet_Copy(rec, Show.path)
+        WRMEM_64(Add(rec, 80), h)
+        LoadJob.nn = Add(LoadJob.nn, 1)
+    }
+}
+
+Function.Show_NeedHas {
+    Input: path: Address
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        i = 0
+        rec = 0
+        i = 0
+        WhileLoop LessThan(i, LoadJob.nn) {
+            rec = Add(LoadJob.need, Multiply(i, 96))
+            IfCondition EqualTo(Sheet_Same(rec, path), 1) ThenBlock: {
+                IfCondition EqualTo(RDMEM_64(Add(rec, 80)), h) ThenBlock: { ReturnValue(1) }
+            }
+            i = Add(i, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Show_NeedBand {
+    Input: sh: Integer
+    Body: {
+        kind = 0
+        ch = 0
+        kind = 0
+        WhileLoop LessThan(kind, 4) {
+            ch = 208
+            IfCondition EqualTo(kind, 0) ThenBlock: { ch = 216 }
+            IfCondition EqualTo(kind, 2) ThenBlock: { ch = 200 }
+            IfCondition EqualTo(kind, 3) ThenBlock: { ch = 224 }
+            Show_BandPath(kind, sh)
+            Show_NeedAdd(ch)
+            kind = Add(kind, 1)
+        }
+    }
+}
+
+// Poses used by frame .. frame+59. That is two seconds at 30 fps.
+Function.Show_NeedScan {
+    Input: frame: Integer
+    Body: {
+        f = 0
+        last = 0
+        lit = 0
+        cell = 0
+        strip = 0
+        band = 0
+        fade = 0
+        bc = 0
+        sh = 0
+        LoadJob.nn = 0
+        IfCondition EqualTo(LoadJob.need, 0) ThenBlock: { ReturnValue(0) }
+        IfCondition LessThan(frame, 0) ThenBlock: { frame = 0 }
+        last = Add(frame, 60)
+        IfCondition GreaterThan(last, Show.rows) ThenBlock: { last = Show.rows }
+        f = frame
+        WhileLoop LessThan(f, last) {
+            lit = Show_I32(f, 21)
+            IfCondition GreaterThan(lit, 0) ThenBlock: {
+                cell = Show_I32(f, 1)
+                IfCondition LessThan(cell, 0) ThenBlock: { cell = 0 }
+                strip = Divide(cell, 8)
+                IfCondition LessThan(strip, Show.nstrip) ThenBlock: {
+                    Show_StripPath(strip)
+                    Show_NeedAdd(Show_StripH(strip))
+                }
+            }
+            band = Show_I32(f, 8)
+            IfCondition GreaterThan(band, 0) ThenBlock: {
+                fade = Divide(Multiply(band, 6), 5)
+                IfCondition GreaterThan(fade, 1000) ThenBlock: { fade = 1000 }
+                IfCondition GreaterThan(fade, 0) ThenBlock: {
+                    bc = Show_I32(f, 24)
+                    IfCondition LessThan(bc, 0) ThenBlock: { bc = 0 }
+                    sh = Divide(bc, 8)
+                    Show_NeedBand(sh)
+                }
+            }
+            f = Add(f, 1)
+        }
+    }
+}
+
+Function.Show_WinBusy {
+    Input: path: Address
+    Input: h: Integer
+    Output: Integer
+    Body: {
+        w = 0
+        cmd = 0
+        slot = 0
+        w = 0
+        WhileLoop LessThan(w, LoadJob.nw) {
+            cmd = Show_SlotCmd(w)
+            IfCondition EqualTo(cmd, 1) ThenBlock: {
+                slot = Show_Slot(w)
+                IfCondition EqualTo(Sheet_Same(Add(slot, 48), path), 1) ThenBlock: {
+                    IfCondition EqualTo(RDMEM_64(Add(slot, 8)), h) ThenBlock: { ReturnValue(1) }
+                }
+            }
+            IfCondition EqualTo(cmd, 2) ThenBlock: {
+                slot = Show_Slot(w)
+                IfCondition EqualTo(Sheet_Same(Add(slot, 48), path), 1) ThenBlock: {
+                    IfCondition EqualTo(RDMEM_64(Add(slot, 8)), h) ThenBlock: { ReturnValue(1) }
+                }
+            }
+            w = Add(w, 1)
+        }
+        ReturnValue(0)
+    }
+}
+
+Function.Show_WinIdle {
+    Output: Integer
+    Body: {
+        w = 0
+        w = 0
+        WhileLoop LessThan(w, LoadJob.nw) {
+            IfCondition EqualTo(Show_SlotCmd(w), 0) ThenBlock: { ReturnValue(w) }
+            w = Add(w, 1)
+        }
+        ReturnValue(Subtract(0, 1))
+    }
+}
+
+Function.Show_WinPost {
+    Input: id: Integer
+    Input: path: Address
+    Input: h: Integer
+    Input: wdt: Integer
+    Input: sz: Integer
+    Input: off: Integer
+    Body: {
+        slot = 0
+        slot = Show_Slot(id)
+        MemorySet(slot, 0, 160)
+        Sheet_Copy(Add(slot, 48), path)
+        WRMEM_64(Add(slot, 8), h)
+        WRMEM_64(Add(slot, 16), wdt)
+        WRMEM_64(Add(slot, 24), sz)
+        WRMEM_64(Add(slot, 32), off)
+        WRMEM_64(Add(slot, 40), Show_Pages(sz))
+        Show_SlotSet(id, 1)
+    }
+}
+
+Function.Show_WinRender {
+    Input: id: Integer
+    Body: {
+        slot = 0
+        h = 0
+        sz = 0
+        wide = 0
+        off = 0
+        surf = 0
+        slot = Show_Slot(id)
+        h = RDMEM_64(Add(slot, 8))
+        wide = RDMEM_64(Add(slot, 16))
+        sz = RDMEM_64(Add(slot, 24))
+        off = RDMEM_64(Add(slot, 32))
+        surf = TVG_RenderFile(Add(slot, 48), h)
+        IfCondition EqualTo(surf, 0) ThenBlock: {
+            Show_SlotSet(id, 3)
+            ReturnValue(0)
+        }
+        IfCondition NotEqual(Surface_GetDataSize(surf), sz) ThenBlock: {
+            Surface_Destroy(surf)
+            Show_SlotSet(id, 3)
+            ReturnValue(0)
+        }
+        IfCondition NotEqual(Surface_GetWidth(surf), wide) ThenBlock: {
+            Surface_Destroy(surf)
+            Show_SlotSet(id, 3)
+            ReturnValue(0)
+        }
+        MemoryCopy(Add(LoadJob.slab, off), Surface_GetData(surf), sz)
+        Surface_Destroy(surf)
+        Show_SlotSet(id, 2)
+    }
+}
+
+Function.Show_WinWorker {
+    Input: id: Integer
+    Body: {
+        cmd = 0
+        cmd = 0
+        // PR_SET_PDEATHSIG, SIGKILL: a worker leaves when the player dies.
+        SystemCall(157, 1, 9, 0, 0, 0)
+        WhileLoop EqualTo(cmd, cmd) {
+            cmd = Show_SlotCmd(id)
+            IfCondition EqualTo(cmd, 4) ThenBlock: { SystemCall(60, 0, 0, 0) }
+            IfCondition EqualTo(cmd, 1) ThenBlock: { Show_WinRender(id) }
+            IfCondition NotEqual(cmd, 1) ThenBlock: { Ipc_Sleep(10) }
+        }
+    }
+}
+
+Function.Show_WinReap {
+    Body: {
+        w = 0
+        cmd = 0
+        slot = 0
+        h = 0
+        wdt = 0
+        sz = 0
+        off = 0
+        w = 0
+        WhileLoop LessThan(w, LoadJob.nw) {
+            cmd = Show_SlotCmd(w)
+            slot = Show_Slot(w)
+            IfCondition EqualTo(cmd, 2) ThenBlock: {
+                h = RDMEM_64(Add(slot, 8))
+                wdt = RDMEM_64(Add(slot, 16))
+                sz = RDMEM_64(Add(slot, 24))
+                off = RDMEM_64(Add(slot, 32))
+                IfCondition EqualTo(Sheet_Bind(Add(slot, 48), h, Add(LoadJob.slab, off), wdt, sz), 0) ThenBlock: {
+                    Show_SpanFree(off, Show_Pages(sz))
+                    Sheet.miss = Add(Sheet.miss, 1)
+                }
+                Show_SlotSet(w, 0)
+            }
+            IfCondition EqualTo(cmd, 3) ThenBlock: {
+                off = RDMEM_64(Add(slot, 32))
+                sz = RDMEM_64(Add(slot, 24))
+                Show_SpanFree(off, Show_Pages(sz))
+                Sheet.miss = Add(Sheet.miss, 1)
+                Show_SlotSet(w, 0)
+            }
+            w = Add(w, 1)
+        }
+    }
+}
+
+Function.Show_WinFork {
+    Input: id: Integer
+    Output: Integer
+    Body: {
+        pid = 0
+        pid = SystemCall(57, 0, 0, 0)
+        IfCondition EqualTo(pid, 0) ThenBlock: {
+            Show_WinWorker(id)
+            SystemCall(60, 1, 0, 0)
+        }
+        IfCondition LessThan(pid, 0) ThenBlock: { ReturnValue(0) }
+        WRMEM_64(LoadJob.pids, Multiply(id, 8), pid)
+        ReturnValue(1)
+    }
+}
+
+// A dead worker would leave its sheet posted forever. Replace it.
+Function.Show_WinHealth {
+    Body: {
+        w = 0
+        pid = 0
+        got = 0
+        cmd = 0
+        slot = 0
+        off = 0
+        sz = 0
+        IfCondition EqualTo(LoadJob.mark, 0) ThenBlock: { ReturnValue(0) }
+        w = 0
+        WhileLoop LessThan(w, LoadJob.nw) {
+            pid = RDMEM_64(LoadJob.pids, Multiply(w, 8))
+            IfCondition GreaterThan(pid, 0) ThenBlock: {
+                got = Show_ForkWait(pid)
+                IfCondition NotEqual(got, 0) ThenBlock: {
+                    cmd = Show_SlotCmd(w)
+                    slot = Show_Slot(w)
+                    IfCondition EqualTo(cmd, 1) ThenBlock: {
+                        off = RDMEM_64(Add(slot, 32))
+                        sz = RDMEM_64(Add(slot, 24))
+                        Show_SpanFree(off, Show_Pages(sz))
+                    }
+                    Show_SlotSet(w, 0)
+                    WRMEM_64(LoadJob.pids, Multiply(w, 8), 0)
+                    IfCondition EqualTo(Show_WinFork(w), 0) ThenBlock: {
+                        PrintMessage("win fork fail\n")
+                    }
+                }
+            }
+            w = Add(w, 1)
+        }
+    }
+}
+
+Function.Show_WinDrop {
+    Body: {
+        i = 0
+        rec = 0
+        h = 0
+        hdr = 0
+        sz = 0
+        data = 0
+        gone = 0
+        i = 0
+        WhileLoop LessThan(i, Sheet.n) {
+            rec = Add(Sheet.base, Multiply(i, 104))
+            h = RDMEM_64(Add(rec, 88))
+            gone = 0
+            IfCondition EqualTo(Show_NeedHas(rec, h), 0) ThenBlock: {
+                hdr = Sheet_Forget(rec, h)
+                IfCondition NotEqual(hdr, 0) ThenBlock: {
+                    data = Surface_GetData(hdr)
+                    sz = Surface_GetDataSize(hdr)
+                    Show_SpanFree(Subtract(data, LoadJob.slab), Show_Pages(sz))
+                    Sheet.bytes = Subtract(Sheet.bytes, sz)
+                    Deallocate(hdr, 48)
+                    gone = 1
+                }
+            }
+            IfCondition EqualTo(gone, 0) ThenBlock: { i = Add(i, 1) }
+        }
+    }
+}
+
+Function.Show_WinQueue {
+    Body: {
+        i = 0
+        rec = 0
+        h = 0
+        sz = 0
+        off = 0
+        slot = 0
+        i = 0
+        WhileLoop LessThan(i, LoadJob.nn) {
+            rec = Add(LoadJob.need, Multiply(i, 96))
+            h = RDMEM_64(Add(rec, 80))
+            IfCondition EqualTo(Sheet_Find(rec, h), 0) ThenBlock: {
+                IfCondition EqualTo(Show_WinBusy(rec, h), 0) ThenBlock: {
+                    slot = Show_WinIdle()
+                    IfCondition LessThan(slot, 0) ThenBlock: { ReturnValue(0) }
+                    sz = TVG_MeasureFile(rec, h)
+                    IfCondition GreaterEqual(sz, 4) ThenBlock: {
+                        off = Show_SpanAlloc(Show_Pages(sz))
+                        IfCondition LessThan(off, 0) ThenBlock: {
+                            Show_SpanCoalesce()
+                            off = Show_SpanAlloc(Show_Pages(sz))
+                        }
+                        IfCondition GreaterEqual(off, 0) ThenBlock: {
+                            Show_WinPost(slot, rec, h, TVGMeasure.w, sz, off)
+                        }
+                    }
+                }
+            }
+            i = Add(i, 1)
+        }
+    }
+}
+
+Function.Show_WinTick {
+    Input: frame: Integer
+    Body: {
+        IfCondition EqualTo(LoadJob.slab, 0) ThenBlock: { ReturnValue(0) }
+        Show_NeedScan(frame)
+        Show_WinReap()
+        Show_WinHealth()
+        Show_WinDrop()
+        Show_WinQueue()
+    }
+}
+
+Function.Show_WinStop {
+    Body: {
+        LoadJob.mark = 0
+        IfCondition NotEqual(LoadJob.pids, 0) ThenBlock: {
+            IfCondition NotEqual(LoadJob.stat, 0) ThenBlock: {
+                Show_ForkKill()
+                Show_ForkReap()
+            }
+        }
+        IfCondition GreaterThan(LoadJob.slab, 0) ThenBlock: {
+            SystemCall(11, LoadJob.slab, Show_SlabBytes(), 0, 0, 0, 0)
+            LoadJob.slab = 0
+        }
+        IfCondition GreaterThan(LoadJob.prog, 0) ThenBlock: {
+            SystemCall(11, LoadJob.prog, 4096, 0, 0, 0, 0)
+            LoadJob.prog = 0
+        }
+    }
+}
+
+// Fork the window workers. The song starts without the full sheet set.
+Function.Show_WinStart {
+    Output: Integer
+    Body: {
+        w = 0
+        TVG_KernLoad()
+        LoadJob.slab = SystemCall(9, 0, Show_SlabBytes(), 3, 33, -1, 0)
+        IfCondition LessEqual(LoadJob.slab, 0) ThenBlock: {
+            PrintMessage("win map fail\n")
+            LoadJob.slab = 0
+            ReturnValue(0)
+        }
+        LoadJob.prog = SystemCall(9, 0, 4096, 3, 33, -1, 0)
+        IfCondition LessEqual(LoadJob.prog, 0) ThenBlock: {
+            PrintMessage("win prog fail\n")
+            LoadJob.prog = 0
+            Show_WinStop()
+            ReturnValue(0)
+        }
+        MemorySet(LoadJob.prog, 0, 4096)
+        LoadJob.need = Allocate(4608)
+        LoadJob.spans = Allocate(1024)
+        LoadJob.pids = Allocate(64)
+        LoadJob.stat = Allocate(8)
+        IfCondition EqualTo(LoadJob.need, 0) ThenBlock: {
+            Show_WinStop()
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(LoadJob.spans, 0) ThenBlock: {
+            Show_WinStop()
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(LoadJob.pids, 0) ThenBlock: {
+            Show_WinStop()
+            ReturnValue(0)
+        }
+        IfCondition EqualTo(LoadJob.stat, 0) ThenBlock: {
+            Show_WinStop()
+            ReturnValue(0)
+        }
+        MemorySet(LoadJob.need, 0, 4608)
+        MemorySet(LoadJob.spans, 0, 1024)
+        MemorySet(LoadJob.pids, 0, 64)
+        MemorySet(LoadJob.stat, 0, 8)
+        LoadJob.nn = 0
+        LoadJob.sn = 1
+        WRMEM_64(LoadJob.spans, 0, 0)
+        WRMEM_64(LoadJob.spans, 8, Show_SlabBytes())
+        LoadJob.nw = 8
+        w = 0
+        WhileLoop LessThan(w, LoadJob.nw) {
+            IfCondition EqualTo(Show_WinFork(w), 0) ThenBlock: {
+                PrintMessage("win fork fail\n")
+                Show_WinStop()
+                ReturnValue(0)
+            }
+            w = Add(w, 1)
+        }
+        LoadJob.mark = 1
+        Debug("win", level=1) {
+            PrintMessage("win 60 ")
+            PrintNumber(Show_SlabBytes())
+            PrintMessage("\n")
+        }
+        ReturnValue(1)
+    }
+}
+
+// Every pose and every band sheet, before the song starts. Esc still quits.
+Function.Show_Preload {
+    Output: Integer
+    Body: {
+        total = 0
+        done = 0
+        i = 0
+        rec = 0
+        h = 0
+        ch = 0
+        kind = 0
+        strip = 0
+        mode = 0
+        total = Add(Show.nstrip, 36)
+        Show_LoadBar(0, total)
+        PrintMessage("load 0 / ")
+        PrintNumber(total)
+        PrintMessage(" h0 ")
+        PrintNumber(Show_StripH(0))
+        PrintMessage(" h173 ")
+        PrintNumber(Show_StripH(173))
+        PrintMessage(" h600 ")
+        PrintNumber(Show_StripH(600))
+        PrintMessage("\n")
+        mode = Show_ForkAll()
+        IfCondition EqualTo(mode, 1) ThenBlock: { ReturnValue(1) }
+        IfCondition EqualTo(Show.run, 0) ThenBlock: { ReturnValue(1) }
+        PrintMessage("load serial\n")
+        i = 0
+        WhileLoop LessThan(i, Show.nstrip) {
+            IfCondition EqualTo(Ipc_PollCmd(), 1) ThenBlock: {
+                Show.run = 0
+                ReturnValue(1)
+            }
+            ch = Show_StripH(i)
+            Show_StripPath(i)
+            Sheet_Get(Show.path, ch)
+            done = Add(done, 1)
+            Show_LoadBar(done, total)
+            IfCondition EqualTo(Modulo(done, 50), 0) ThenBlock: {
+                PrintMessage("load ")
+                PrintNumber(done)
+                PrintMessage(" / ")
+                PrintNumber(total)
+                PrintMessage("\n")
+            }
+            i = Add(i, 1)
+        }
+        kind = 0
+        WhileLoop LessThan(kind, 4) {
+            strip = 0
+            WhileLoop LessThan(strip, 9) {
+                IfCondition EqualTo(Ipc_PollCmd(), 1) ThenBlock: {
+                    Show.run = 0
+                    ReturnValue(1)
+                }
+                ch = 208
+                IfCondition EqualTo(kind, 0) ThenBlock: { ch = 216 }
+                IfCondition EqualTo(kind, 2) ThenBlock: { ch = 200 }
+                IfCondition EqualTo(kind, 3) ThenBlock: { ch = 224 }
+                Show_BandPath(kind, strip)
+                Sheet_Get(Show.path, ch)
+                done = Add(done, 1)
+                Show_LoadBar(done, total)
+                strip = Add(strip, 1)
+            }
+            kind = Add(kind, 1)
+        }
+        PrintMessage("load ")
+        PrintNumber(done)
+        PrintMessage(" / ")
+        PrintNumber(total)
+        PrintMessage(" miss ")
+        PrintNumber(Sheet.miss)
+        PrintMessage(" bytes ")
+        PrintNumber(Sheet.bytes)
+        PrintMessage("\n")
+        ReturnValue(1)
+    }
+}
+
+Function.Show_Stage {
+    Body: {
+        buf = 0
+        buf = Show_ReadAll("data/leaf_math.i32")
+        IfCondition EqualTo(buf, 0) ThenBlock: {
+            PrintMessage("leaf miss\n")
+            Show.math = 0
+            Show.mlen = 0
+        }
+        ElseBlock: {
+            Show.math = buf
+            Show.mlen = Show.ns
+            IfCondition LessThan(Show.mlen, 5016) ThenBlock: {
+                PrintMessage("leaf miss\n")
+                Show.math = 0
+                Show.mlen = 0
+            }
+            Show.path = Allocate(640)
+            MemorySet(Show.path, 0, 640)
+        }
+        Show.stars = Sheet_Pin("assets_tvg/stage-stars.tvg", 400)
+        Show.panes = Sheet_Pin("assets_tvg/stage-rain-panes.tvg", 400)
+        Show.drops = Sheet_Pin("assets_tvg/stage-rain-drops.tvg", 240)
+        Show.moon = Sheet_Pin("assets_tvg/stage-sea-moon.tvg", 400)
+        Show.waves = Sheet_Pin("assets_tvg/stage-sea-waves.tvg", 400)
+        Show.doors = Sheet_Pin("assets_tvg/stage-doors.tvg", 400)
+        Show.leaf0 = Sheet_Pin("assets_tvg/stage-leaf.tvg", 64)
+        Show.leaf1 = Sheet_Pin("assets_tvg/stage-leaf-1.tvg", 64)
+        Show.leaf2 = Sheet_Pin("assets_tvg/stage-leaf-2.tvg", 64)
+        Show.leaf3 = Sheet_Pin("assets_tvg/stage-leaf-3.tvg", 64)
+    }
+}
+
+Function.Show_Boot {
+    Output: Integer
+    Body: {
+        hit = 0
+        hit = Show_Strips()
+        IfCondition LessThan(hit, 1) ThenBlock: { ReturnValue(0) }
+        hit = Show_Timeline()
+        IfCondition LessThan(hit, 1) ThenBlock: { ReturnValue(0) }
+        Show_Lights()
+        Debug("timeline", level=1) {
+            Show_Check()
+            rec = Show.strips
+            PrintMessage("strip0 ")
+            PrintNumber(RDMEM_64(rec))
+            PrintMessage(" ")
+            PrintNumber(RDMEM_64(Add(rec, 8)))
+            PrintMessage(" ")
+            PrintNumber(RDMEM_64(Add(rec, 16)))
+            PrintMessage(" ")
+            PrintNumber(RDMEM_64(Add(rec, 24)))
+            PrintMessage("\n")
+        }
+        Show.curtain = Sheet_Pin("assets_tvg/curtain.tvg", 400)
+        Show.floor = Sheet_Pin("assets_tvg/floor.tvg", 140)
+        IfCondition EqualTo(Show.curtain, 0) ThenBlock: { PrintMessage("curtain miss\n") }
+        IfCondition EqualTo(Show.floor, 0) ThenBlock: { PrintMessage("floor miss\n") }
+        Show_Stage()
+        Show_WinStart()
+        IfCondition EqualTo(Show.run, 0) ThenBlock: { ReturnValue(1) }
+        Ipc_Text(14, "0\n", 2)
+        Show_Song()
+        ReturnValue(1)
+    }
+}

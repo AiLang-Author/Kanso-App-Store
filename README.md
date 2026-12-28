@@ -56,7 +56,7 @@ cmake --build build --target kanso_bin_BeSpider
 
 An app with a recipe and a `kanso.build` file builds with [App-Store-Scripts-Tools-Packager/kpac-port.sh](App-Store-Scripts-Tools-Packager/README.md).
 
-The Kanso system image takes three programs from here: Mail Hound's launcher, the Assistant and its workspace.
+The Kanso system image takes four programs from here: Mail Hound's launcher, the Assistant, its workspace and First Night.
 
 ## License
 
