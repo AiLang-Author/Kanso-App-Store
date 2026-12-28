@@ -44,13 +44,17 @@ The window has five tabs: Calculator, Medications, Schedule, Log and Readings.
   - *Add insulin* adds an insulin taken by units: its strength (units per mL, 100 for U-100), a pen or a syringe, the units a dose, and the units left in the pen or vial. With *Ask the units each time*, *Take dose now* asks how many units were taken. With a syringe made for another strength, the dose also shows in mL and in the syringe's marks.
 
   Each medication has a schedule: every day, every few days, or chosen weekdays, 1 to 6 times a day or at given times of day ("06:00, 14:00, 22:00"), from a start day, and can be paused. A course or cycle can end: give the last day, or a number of days ("10", "60") counted from the start; after it no doses are due. The status shows today's doses taken, what is left in the vial or supply, and the day to mix a new vial, start a new pen or restock. *Take dose now* records a dose.
+
+  **Stock.** *In stock* is the unopened vials, pens or bottles besides the one in use; *Each holds* is what one pen or bottle holds (a stock vial is the same as the vial in use). The status then counts every dose left, stock and all, and the day it runs out. *New vial mixed now*, *Started a new pen* or *Opened a new bottle* starts the next one and takes it from the stock. *Warn me* (3 days to start, 0 for off) marks a medication as running low that many days before it runs out: the Schedule tab lists it at the top under *Running low*, and a message says so when the app opens and at midnight.
 - **Schedule.** A day, a week or a month: each day's doses, taken or due, with their times, and totals for the period: doses, units, mg (per peptide in a blend), vials needed, pills, insulin units due and taken, and the units for each kind of syringe added up.
 - **Log.** Every dose taken, newest first. Take a dose of any medication now, or remove one recorded by mistake (it asks first).
 - **Readings.** Glucose meter readings, in mg/dL or mmol/L: the value, when it was taken (fasting, before a meal, after a meal, bedtime, other), the time (now, or a time you give), and a note. For a day, a week or a month it shows the count, average, lowest and highest, and how many were in the target range you set (70 to 180 mg/dL to start). A chart draws the readings over the period against the target range, out-of-range readings marked, and insulin doses with their units along the bottom. *Export CSV* saves every dose and reading in one file for a spreadsheet or a clinician.
 
+  **Sensors.** *Import sensor CSV* reads the file Dexcom Clarity or LibreView exports (Clarity: Export; LibreView: Download glucose data). It takes the sensor readings, in mg/dL or mmol/L, and skips readings already here, so a newer export can be imported again; rows where the sensor wrote Low or High instead of a number are left out and counted. The list shows a sensor's readings as one line a day (count, average, lowest to highest, time in range), the chart as a line broken where the sensor had a gap, with meter readings as ringed dots. Nothing is fetched from a Dexcom or Abbott account.
+
 Medication Manager records and adds up. It does not suggest doses, and it does not work out insulin correction doses.
 
-Everything is kept in a SQLite database, `MedicationManager.sqlite` in the user's settings folder, with `meds`, `doses` and `readings` tables. Version 2 of the database added the cycle end; version 3 added amounts in hundredths, times of day, insulin and the readings table. An older database is brought up to version 3 when opened, in one transaction, and keeps its rows; a counted supply of whole doses becomes the same count in hundredths. Deleting a medication deletes its doses (it asks first, with the count).
+Everything is kept in a SQLite database, `MedicationManager.sqlite` in the user's settings folder, with `meds`, `doses` and `readings` tables. Version 2 of the database added the cycle end; version 3 added amounts in hundredths, times of day, insulin and the readings table; version 4 the stock, the pen or bottle size and the warning days. An older database is brought up to version 3 when opened, in one transaction, and keeps its rows; a counted supply of whole doses becomes the same count in hundredths. Deleting a medication deletes its doses (it asks first, with the count).
 
 ## Build
 
@@ -76,7 +80,7 @@ Productivity-Office/medicationmanager/tests/run_tests.sh
 
 It prints `PASS: dose math`, `PASS: tracker` and `PASS: tracker store`. The store test needs `sqlite3.h`: a host without the SQLite development package uses the one in the Kanso Buildroot sysroot (`KANSO_BR_OUT`, default `~/kanso-br`).
 
-The tracker checks cover the calendar, schedules, times of day, half tablets, an antibiotic course, insulin units and volumes, glucose parsing in both units, the period statistics, the CSV text, and the database round trip with the version 1 and 2 upgrades.
+The tracker checks cover the calendar, schedules, times of day, half tablets, an antibiotic course, insulin units and volumes, glucose parsing in both units, the period statistics, the CSV text, stock counts and the running-low warning, the Dexcom and LibreView readers (US and day-first dates, mg/dL and mmol/L, Low and High rows, importing the same file twice), and the database round trip with the version 1, 2 and 3 upgrades. It prints `PASS: sensor import` as well.
 
 Then start Medication Manager. With the starting values (5 mg vial, 2 mL water, 250 mcg, U-100 1 mL syringe) the answer reads "Draw 10 units (0.1 mL) for 250 mcg", and the drawn syringe is filled to 10.
 
@@ -85,6 +89,8 @@ Then start Medication Manager. With the starting values (5 mg vial, 2 mL water, 
 - Seen on the R4.1 test VM on 2026-12-28: the window opens; the calculator, the Medications tab for pills and for insulin, the Schedule, the Log and the Readings tab (week and month, mg/dL and mmol/L, with the chart) show a database filled by a test program; a version 2 database from 1.0.1 opened, moved to the new name and kept its schedule. The insulin units window was opened by a test program, and typing 7.5 and Enter sent 7.5 units. Typing into the main window's fields, clicking its buttons and the CSV save panel have not been recorded by hand yet.
 - No reminders or notifications: the schedule shows what is due, it does not alert. Kanso OS has no notification server yet.
 - Readings are glucose only; other measurements (blood pressure, weight) are not kept.
+- The sensor readers follow the column layout of Clarity and LibreView exports as documented; they have not been tried on a real export yet. The import was run on the VM through a test program on a generated week of 5-minute Dexcom data (1847 readings, a second import added none), not through the file panel. A 90-day file of 23,728 readings imports in under half a second.
+- The running-low message shows inside the app only; with the app closed nothing warns.
 - No icon of its own yet.
 - No BMessage scripting suite yet.
 

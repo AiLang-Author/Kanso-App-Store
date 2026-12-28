@@ -514,12 +514,12 @@ DosesLeft(const Book& book, const Med& med)
 }
 
 
-int64_t
-RunsOutDay(const Book& book, const Med& med, int64_t today)
+// The first day left doses cannot cover every dose due.
+static int64_t
+ShortDay(const Book& book, const Med& med, int64_t today, int64_t left)
 {
 	if (!med.active)
 		return -1;
-	int64_t left = DosesLeft(book, med);
 	for (int64_t offset = 0; offset < kLookAheadDays; offset++) {
 		const int64_t dayNumber = today + offset;
 		int64_t due = DosesOn(med, dayNumber);
@@ -533,6 +533,69 @@ RunsOutDay(const Book& book, const Med& med, int64_t today)
 		left -= due;
 	}
 	return -1;
+}
+
+
+int64_t
+RunsOutDay(const Book& book, const Med& med, int64_t today)
+{
+	return ShortDay(book, med, today, DosesLeft(book, med));
+}
+
+
+int64_t
+DosesPerContainer(const Med& med)
+{
+	if (med.kind == kVialMed)
+		return med.mix.doseNg > 0 ? med.mix.vialNg / med.mix.doseNg : 0;
+	return med.amount > 0 ? med.perContainer / med.amount : 0;
+}
+
+
+int64_t
+DosesLeftWithStock(const Book& book, const Med& med)
+{
+	const int32_t stock = med.stock > 0 ? med.stock : 0;
+	return DosesLeft(book, med) + stock * DosesPerContainer(med);
+}
+
+
+int64_t
+StockRunsOutDay(const Book& book, const Med& med, int64_t today)
+{
+	return ShortDay(book, med, today, DosesLeftWithStock(book, med));
+}
+
+
+bool
+SupplyKnown(const Med& med)
+{
+	return med.kind == kVialMed || med.supply > 0 || med.stock > 0;
+}
+
+
+bool
+IsRunningLow(const Book& book, const Med& med, int64_t today)
+{
+	if (!med.active || med.warnDays <= 0 || !SupplyKnown(med))
+		return false;
+	if (med.endDay >= 0 && today > med.endDay)
+		return false;
+	const int64_t shortDay = StockRunsOutDay(book, med, today);
+	return shortDay >= 0 && shortDay - today <= med.warnDays;
+}
+
+
+void
+OpenNewContainer(const Book& book, Med& med, int64_t now)
+{
+	if (med.kind == kCountMed)
+		med.supply = SupplyLeft(book, med) + med.perContainer;
+	else if (med.kind == kInsulinMed && med.perContainer > 0)
+		med.supply = med.perContainer;
+	med.vialTime = now;
+	if (med.stock > 0)
+		med.stock--;
 }
 
 
@@ -572,6 +635,7 @@ AddMed(Book& book, const std::string& name, int64_t now)
 	med.timesPerDay = 1;
 	med.amount = kAmountScale;
 	med.unitsPerMl = kDefaultUnitsPerMl;
+	med.warnDays = kDefaultWarnDays;
 	med.startDay = LocalDay(now);
 	med.endDay = -1;
 	med.vialTime = now;
@@ -723,6 +787,8 @@ TagName(int32_t tag)
 			return "After a meal";
 		case kTagBedtime:
 			return "Bedtime";
+		case kTagSensor:
+			return "Sensor";
 		default:
 			return "Other";
 	}
@@ -741,8 +807,13 @@ AddReading(Book& book, int64_t time, int32_t deciMgDl, int32_t tag,
 	reading.deciMgDl = deciMgDl;
 	reading.tag = tag >= 0 && tag < kTagCount ? tag : kTagOther;
 	reading.note = note;
-	book.readings.push_back(reading);
-	return book.readings.back();
+	// The book keeps readings oldest first: a reading entered for an
+	// earlier time goes in its place.
+	auto place = std::upper_bound(book.readings.begin(), book.readings.end(),
+		reading, [](const Reading& a, const Reading& b) {
+			return a.time < b.time;
+		});
+	return *book.readings.insert(place, reading);
 }
 
 

@@ -53,6 +53,10 @@ private:
 			void			_Remove(int64_t readingId);
 			void			_AskExport();
 			void			_Export(BMessage* message);
+			void			_AskImport();
+			void			_Import(BMessage* message);
+			void			_AppendSensorDay(int64_t day, int64_t from,
+								int64_t to);
 
 			TrackerHost*	fHost;
 			bool			fMmol;
@@ -63,6 +67,7 @@ private:
 			int32			fTag;
 			std::vector<int64_t> fListIds;
 			BFilePanel*		fSavePanel;
+			BFilePanel*		fOpenPanel;
 
 			BTextControl*	fValue;
 			BStringView*	fUnitLabel;
@@ -85,6 +90,7 @@ private:
 			BListView*		fList;
 			BButton*		fRemove;
 			BButton*		fExport;
+			BButton*		fImport;
 };
 
 #endif	// MEDICATION_MANAGER_READINGS_VIEW_H

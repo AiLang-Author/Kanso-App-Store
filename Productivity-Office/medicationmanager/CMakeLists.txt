@@ -4,7 +4,7 @@ kanso_port_program(MedicationManager
     PACKAGE_MENU "Medication Manager"
     PACKAGE_SUMMARY "Medications, doses, insulin and glucose readings"
     OUTPUT_NAME MedicationManager
-    PACKAGE_VERSION 1.1.1
+    PACKAGE_VERSION 1.2.0
     LIBS sqlite3
 )
 # The CSV export's save panel is BFilePanel, in libtracker.

@@ -51,7 +51,10 @@ enum {
 	kMsgAskAmount = 'mask',
 	kMsgDevice = 'mdev',
 	kMsgConcentration = 'mcon',
-	kMsgClock = 'mclk'
+	kMsgClock = 'mclk',
+	kMsgStock = 'mstk',
+	kMsgPerContainer = 'mper',
+	kMsgWarnDays = 'mwrn'
 };
 
 static const char* kWeekdayLetters[] = {
@@ -154,16 +157,16 @@ MedsView::_BuildLayout()
 	fRepeat = new BMenuField("repeat", "Repeat:", repeatMenu);
 
 	fEveryDays = _Field("every", "Every:", kMsgEveryDays);
-	BStringView* daysLabel = new BStringView("days_label", "days");
+	fDaysLabel = new BStringView("days_label", "days");
 
-	BGroupView* weekdayRow = new BGroupView(B_HORIZONTAL,
+	fWeekdayRow = new BGroupView(B_HORIZONTAL,
 		B_USE_SMALL_SPACING);
 	for (int32 day = 0; day < 7; day++) {
 		BMessage* message = new BMessage(kMsgWeekday);
 		message->AddInt32("day", day);
 		fWeekdays[day] = new BCheckBox(kWeekdayLetters[day],
 			kWeekdayLetters[day], message);
-		weekdayRow->GroupLayout()->AddView(fWeekdays[day]);
+		fWeekdayRow->GroupLayout()->AddView(fWeekdays[day]);
 	}
 
 	BPopUpMenu* timesMenu = new BPopUpMenu("times");
@@ -185,6 +188,19 @@ MedsView::_BuildLayout()
 	fSupply = _Field("supply", "On hand:", kMsgSupply);
 	fSupply->SetToolTip("How many you have now: pills, or units left in the "
 		"pen or vial. The count goes down with each dose taken.");
+	fStock = _Field("stock", "In stock:", kMsgStock);
+	fStock->SetToolTip("Unopened vials, pens or bottles besides the one in "
+		"use. A stock vial is the same as the vial in use.");
+	fStockUnit = new BStringView("stock_unit", "unopened");
+	fPerContainer = _Field("per_container", "Each holds:", kMsgPerContainer);
+	fPerContainer->SetToolTip("What one new bottle or pen holds: tablets in a "
+		"bottle, or units in a pen (300 for a 3 mL U-100 pen).");
+	fPerUnit = new BStringView("per_unit", "");
+	fWarnDays = _Field("warn", "Warn me:", kMsgWarnDays);
+	fWarnDays->SetToolTip("How many days before it runs out, stock and all, "
+		"to show it as running low. 0 for no warning.");
+	BStringView* warnUnit = new BStringView("warn_unit",
+		"days before it runs out");
 	fActive = new BCheckBox("active", "On the schedule",
 		new BMessage(kMsgActive));
 
@@ -199,7 +215,8 @@ MedsView::_BuildLayout()
 		line * 4));
 
 	fNewVial = _Button("New vial mixed now", kMsgNewVial);
-	fNewVial->SetToolTip("Starts counting from a full vial from now.");
+	fNewVial->SetToolTip("Starts the next vial, pen or bottle now, and takes "
+		"one from the stock if there is one.");
 	fTake = _Button("Take dose now", kMsgTake);
 	fTake->SetToolTip("Records one dose of this medication now, in the Log.");
 
@@ -223,14 +240,20 @@ MedsView::_BuildLayout()
 				.AddTextControl(fConcentration, 0, 6)
 				.AddMenuField(fRepeat, 0, 7)
 				.AddTextControl(fEveryDays, 0, 8)
-				.Add(daysLabel, 2, 8)
-				.Add(weekdayRow, 1, 9, 2)
+				.Add(fDaysLabel, 2, 8)
+				.Add(fWeekdayRow, 1, 9, 2)
 				.SetColumnWeight(1, 2.0f)
 				.AddMenuField(fTimes, 0, 10)
 				.AddTextControl(fClock, 0, 11)
 				.AddTextControl(fStart, 0, 12)
 				.AddTextControl(fEnd, 0, 13)
 				.AddTextControl(fSupply, 0, 14)
+				.AddTextControl(fStock, 0, 15)
+				.Add(fStockUnit, 2, 15)
+				.AddTextControl(fPerContainer, 0, 16)
+				.Add(fPerUnit, 2, 16)
+				.AddTextControl(fWarnDays, 0, 17)
+				.Add(warnUnit, 2, 17)
 			.End()
 			.Add(fActive)
 			.Add(fStatus)
@@ -241,6 +264,22 @@ MedsView::_BuildLayout()
 				.Add(fTake)
 			.End()
 		.End();
+
+	// The fields keep a sensible width when the weekday row is hidden.
+	const float fieldWidth = be_plain_font->StringWidth("m") * 22;
+	BTextControl* fields[] = { fName, fDoseLabel, fParts, fAmount,
+		fConcentration, fEveryDays, fClock, fStart, fEnd, fSupply, fStock,
+		fPerContainer, fWarnDays };
+	for (BTextControl* field : fields) {
+		field->CreateTextViewLayoutItem()->SetExplicitMinSize(
+			BSize(fieldWidth, B_SIZE_UNSET));
+	}
+	fRepeat->CreateMenuBarLayoutItem()->SetExplicitMinSize(
+		BSize(fieldWidth, B_SIZE_UNSET));
+	fTimes->CreateMenuBarLayoutItem()->SetExplicitMinSize(
+		BSize(fieldWidth, B_SIZE_UNSET));
+	fDevice->CreateMenuBarLayoutItem()->SetExplicitMinSize(
+		BSize(fieldWidth, B_SIZE_UNSET));
 }
 
 
@@ -270,6 +309,9 @@ MedsView::AttachedToWindow()
 	fStart->SetTarget(this);
 	fEnd->SetTarget(this);
 	fSupply->SetTarget(this);
+	fStock->SetTarget(this);
+	fPerContainer->SetTarget(this);
+	fWarnDays->SetTarget(this);
 	fActive->SetTarget(this);
 	fNewVial->SetTarget(this);
 	fTake->SetTarget(this);
@@ -325,6 +367,9 @@ MedsView::MessageReceived(BMessage* message)
 		case kMsgAskAmount:
 		case kMsgConcentration:
 		case kMsgClock:
+		case kMsgStock:
+		case kMsgPerContainer:
+		case kMsgWarnDays:
 			_ApplyField(message->what);
 			break;
 		case kMsgRepeat:
@@ -439,7 +484,12 @@ MedsView::_EnableEditor(const Med* med)
 	_ShowIf(fDevice, insulin);
 	_ShowIf(fConcentration, insulin);
 	_ShowIf(fUseCalculator, !chosen || vial);
-	_ShowIf(fNewVial, !chosen || vial);
+	_ShowIf(fPerContainer, counted || insulin);
+	_ShowIf(fPerUnit, counted || insulin);
+	// The repeat's own fields only for that repeat.
+	_ShowIf(fEveryDays, chosen && med->repeat == kEveryNDays);
+	_ShowIf(fDaysLabel, chosen && med->repeat == kEveryNDays);
+	_ShowIf(fWeekdayRow, chosen && med->repeat == kOnWeekdays);
 	fParts->SetEnabled(vial);
 	fUseCalculator->SetEnabled(vial);
 	fRepeat->SetEnabled(chosen);
@@ -452,7 +502,10 @@ MedsView::_EnableEditor(const Med* med)
 	fEnd->SetEnabled(chosen);
 	fSupply->SetEnabled(chosen && !vial);
 	fActive->SetEnabled(chosen);
-	fNewVial->SetEnabled(vial);
+	fNewVial->SetEnabled(chosen);
+	fStock->SetEnabled(chosen);
+	fPerContainer->SetEnabled(counted || insulin);
+	fWarnDays->SetEnabled(chosen);
 	fTake->SetEnabled(chosen);
 }
 
@@ -494,6 +547,23 @@ MedsView::_ShowSelected()
 	}
 	_SetField(fClock, FormatTimes(med->times).c_str());
 	fSupply->SetLabel(med->kind == kInsulinMed ? "Units left:" : "On hand:");
+	fNewVial->SetLabel(med->kind == kVialMed ? "New vial mixed now"
+		: med->kind == kInsulinMed ? "Started a new pen" : "Opened a new bottle");
+	BString stockUnit("unopened ");
+	stockUnit << ContainerName(*med, 2);
+	fStockUnit->SetText(stockUnit.String());
+	fPerUnit->SetText(med->kind == kInsulinMed ? "units"
+		: med->doseLabel.empty() ? "each" : med->doseLabel.c_str());
+	BString stock;
+	stock << med->stock;
+	_SetField(fStock, stock.String());
+	BString per;
+	if (med->kind != kVialMed && med->perContainer > 0)
+		AppendAmount(per, med->perContainer);
+	_SetField(fPerContainer, per.String());
+	BString warn;
+	warn << med->warnDays;
+	_SetField(fWarnDays, warn.String());
 	fAmount->SetLabel(med->kind == kInsulinMed ? "Units a dose:" : "Per dose:");
 
 	BMenuItem* repeat = fRepeat->Menu()->ItemAt(
@@ -604,6 +674,24 @@ MedsView::_ShowStatus(const Med& med)
 		text << "Enough for the next ten years at this schedule.";
 	} else {
 		text << "Paused: not on the schedule.";
+	}
+
+	if (med.stock > 0) {
+		const int64_t all = DosesLeftWithStock(book, med);
+		text << "\nWith " << med.stock << " " << ContainerName(med, med.stock)
+			<< " in stock: " << all << (all == 1 ? " dose" : " doses");
+		const int64_t stockShort = StockRunsOutDay(book, med, today);
+		if (stockShort > today) {
+			text << ", enough until ";
+			AppendDay(text, stockShort - 1);
+		}
+		text << ".";
+		if (med.kind != kVialMed && med.perContainer <= 0)
+			text << " Enter what each one holds to count them.";
+	}
+	if (IsRunningLow(book, med, today)) {
+		text << "\nRunning low: ";
+		AppendLowLine(text, book, med, today);
 	}
 	fStatus->SetText(text.String());
 }
@@ -837,6 +925,41 @@ MedsView::_ApplyField(uint32 what)
 			med.vialTime = Now();
 			break;
 		}
+		case kMsgStock:
+		{
+			const long stock = strtol(fStock->Text(), NULL, 10);
+			if (stock < 0 || stock > kMaxStock
+				|| (fStock->Text()[0] < '0' || fStock->Text()[0] > '9')) {
+				fHost->ShowError("Enter how many are in stock.",
+					"A whole number from 0 to 1000: unopened vials, pens or "
+					"bottles.");
+				_ShowSelected();
+				return;
+			}
+			med.stock = static_cast<int32_t>(stock);
+			break;
+		}
+		case kMsgPerContainer:
+		{
+			int64_t per;
+			if (!_ReadAmount(fPerContainer, "Enter what one holds.", per))
+				return;
+			med.perContainer = per;
+			break;
+		}
+		case kMsgWarnDays:
+		{
+			const long days = strtol(fWarnDays->Text(), NULL, 10);
+			if (days < 0 || days > kMaxWarnDays
+				|| (fWarnDays->Text()[0] < '0' || fWarnDays->Text()[0] > '9')) {
+				fHost->ShowError("Enter how many days ahead to warn.",
+					"A whole number from 0 to 90. 0 turns the warning off.");
+				_ShowSelected();
+				return;
+			}
+			med.warnDays = static_cast<int32_t>(days);
+			break;
+		}
 		case kMsgAmount:
 		{
 			int64_t amount;
@@ -947,9 +1070,9 @@ void
 MedsView::_NewVial()
 {
 	Med med;
-	if (!_Selected(med) || med.kind != kVialMed)
+	if (!_Selected(med))
 		return;
-	med.vialTime = Now();
+	OpenNewContainer(fHost->Meds().Data(), med, Now());
 	_Apply(med);
 }
 

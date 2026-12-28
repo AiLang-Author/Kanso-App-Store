@@ -12,6 +12,10 @@ ${CXX:-g++} -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
 	-o "$out/tracker_test" "$here/tracker_test.cpp" "$here/../Tracker.cpp" \
 	"$here/../DoseMath.cpp"
 "$out/tracker_test"
+${CXX:-g++} -std=c++17 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+	-o "$out/import_test" "$here/import_test.cpp" "$here/../SensorImport.cpp" \
+	"$here/../Tracker.cpp" "$here/../DoseMath.cpp"
+"$out/import_test"
 
 # The store needs sqlite3.h. A host without the development package uses
 # the header from the Kanso Buildroot sysroot, the SQLite the app ships

@@ -38,6 +38,9 @@ constexpr int32_t kMaxTimesPerDay = 6;
 constexpr int32_t kMaxEveryDays = 365;
 // Bit 0 is Monday, bit 6 Sunday.
 constexpr int32_t kAllWeekdays = 0x7f;
+constexpr int32_t kMaxStock = 1000;
+constexpr int32_t kDefaultWarnDays = 3;
+constexpr int32_t kMaxWarnDays = 90;
 // How far ahead RunsOutDay looks.
 constexpr int64_t kLookAheadDays = 3650;
 
@@ -67,7 +70,9 @@ enum ReadingTag {
 	kTagBeforeMeal = 2,
 	kTagAfterMeal = 3,
 	kTagBedtime = 4,
-	kTagCount = 5
+	// A continuous sensor's reading, from an import.
+	kTagSensor = 5,
+	kTagCount = 6
 };
 
 // Glucose is kept in tenths of mg/dL; 1 mmol/L is 18.0182 mg/dL.
@@ -98,6 +103,14 @@ struct Med {
 	// the units each time. With askAmount, amount is the usual dose.
 	int32_t		unitsPerMl;
 	bool		askAmount;
+	// Unopened vials, pens or bottles besides the one in use. A stock vial
+	// is the same as the vial in use; a pen or bottle holds perContainer
+	// (hundredths of units or pills).
+	int32_t		stock;
+	int64_t		perContainer;
+	// Warn this many days before the medication runs out, counting the
+	// stock. 0 is no warning.
+	int32_t		warnDays;
 	int32_t		repeat;
 	int32_t		everyDays;		// kEveryNDays
 	int32_t		weekdays;		// kOnWeekdays
@@ -226,6 +239,22 @@ int64_t DosesLeft(const Book& book, const Med& med);
 // schedule's pace, counting only the doses still due today. -1 when the
 // medication is off or the supply outlasts kLookAheadDays.
 int64_t RunsOutDay(const Book& book, const Med& med, int64_t today);
+// Doses in one unopened vial, pen or bottle of the stock.
+int64_t DosesPerContainer(const Med& med);
+// Doses left counting the stock: the one in use and every unopened one.
+int64_t DosesLeftWithStock(const Book& book, const Med& med);
+// As RunsOutDay, counting the stock.
+int64_t StockRunsOutDay(const Book& book, const Med& med, int64_t today);
+// Whether the app knows how much of it there is: a vial always, pills and
+// insulin once a supply or a stock has been entered.
+bool SupplyKnown(const Med& med);
+// Whether it runs out, stock and all, within warnDays of today.
+bool IsRunningLow(const Book& book, const Med& med, int64_t today);
+// Starts the next container: a vial mixed, a pen or a bottle opened, now.
+// Takes one from the stock when there is one. Pills left in the old
+// bottle still count; an insulin pen's last units do not. A pen whose
+// size is not known keeps the supply as it is.
+void OpenNewContainer(const Book& book, Med& med, int64_t now);
 
 Med* FindMed(Book& book, int64_t id);
 const Med* FindMed(const Book& book, int64_t id);

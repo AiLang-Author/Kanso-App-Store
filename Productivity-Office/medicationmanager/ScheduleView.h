@@ -51,6 +51,7 @@ private:
 			void			_AppendBold(BString& text, const BString& part);
 			void			_AppendDay(BString& text, int64_t day,
 								int64_t today);
+			void			_AppendLow(BString& text, int64_t today);
 			void			_AppendTotals(BString& text, int64_t from,
 								int64_t to);
 			void			_Show(const BString& text);

@@ -226,6 +226,29 @@ ScheduleView::_AppendDay(BString& text, int64_t day, int64_t today)
 }
 
 
+// What runs out within its warning days, stock and all, before the days.
+void
+ScheduleView::_AppendLow(BString& text, int64_t today)
+{
+	const Book& book = fHost->Meds().Data();
+	bool any = false;
+	for (const Med& med : book.meds) {
+		if (!IsRunningLow(book, med, today))
+			continue;
+		if (!any) {
+			_AppendBold(text, BString("Running low"));
+			text << "\n";
+			any = true;
+		}
+		text << "  ";
+		AppendLowLine(text, book, med, today);
+		text << "\n";
+	}
+	if (any)
+		text << "\n";
+}
+
+
 void
 ScheduleView::_AppendTotals(BString& text, int64_t from, int64_t to)
 {
@@ -353,6 +376,7 @@ ScheduleView::Refresh()
 		_Show(text);
 		return;
 	}
+	_AppendLow(text, today);
 	for (int64_t day = from; day < to; day++)
 		_AppendDay(text, day, today);
 	_AppendTotals(text, from, to);

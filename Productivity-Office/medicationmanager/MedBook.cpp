@@ -4,6 +4,8 @@
  */
 #include "MedBook.h"
 
+#include <algorithm>
+
 namespace dose {
 
 bool
@@ -138,6 +140,25 @@ MedBook::AddReading(int64_t time, int32_t deciMgDl, int32_t tag,
 	const Reading& reading = dose::AddReading(fBook, time, deciMgDl, tag,
 		note);
 	return _Reload(fStore.SaveReading(reading, error));
+}
+
+
+bool
+MedBook::AddReadings(std::vector<Reading> readings, std::string& error)
+{
+	if (!IsOpen()) {
+		error = "The database is not open.";
+		return false;
+	}
+	if (fBook.nextId < 1)
+		fBook.nextId = 1;
+	for (Reading& reading : readings) {
+		reading.id = fBook.nextId++;
+		fBook.readings.push_back(reading);
+	}
+	std::stable_sort(fBook.readings.begin(), fBook.readings.end(),
+		[](const Reading& a, const Reading& b) { return a.time < b.time; });
+	return _Reload(fStore.SaveReadings(readings, error));
 }
 
 

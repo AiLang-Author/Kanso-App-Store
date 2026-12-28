@@ -222,6 +222,9 @@ GlucoseChart::_DrawTimeLabels()
 }
 
 
+// A sensor's readings as a line, broken where it has a gap; meter readings
+// as dots, joined only when there is no sensor line. Out of range is the
+// failure color.
 void
 GlucoseChart::_DrawReadings()
 {
@@ -229,29 +232,62 @@ GlucoseChart::_DrawReadings()
 		return;
 	const rgb_color normal = ui_color(B_CONTROL_HIGHLIGHT_COLOR);
 	const rgb_color outside = ui_color(B_FAILURE_COLOR);
+	// More than half an hour between sensor readings is a gap.
+	const int64_t kGap = 30 * 60;
+
+	bool anySensor = false;
+	for (const Reading& reading : fBook->readings) {
+		if (reading.tag == kTagSensor && reading.time >= fFrom
+			&& reading.time < fTo) {
+			anySensor = true;
+			break;
+		}
+	}
+
 	SetPenSize(2.0f);
+	SetHighColor(normal);
 	bool first = true;
 	BPoint last;
+	int64_t lastTime = 0;
 	// Readings are kept oldest first.
-	SetHighColor(normal);
 	for (const Reading& reading : fBook->readings) {
 		if (reading.time < fFrom || reading.time >= fTo)
 			continue;
+		if (anySensor && reading.tag != kTagSensor)
+			continue;
 		const BPoint point(_X(reading.time), _Y(reading.deciMgDl));
-		if (!first)
+		const bool gap = anySensor && reading.time - lastTime > kGap;
+		if (!first && !gap)
 			StrokeLine(last, point);
 		last = point;
+		lastTime = reading.time;
 		first = false;
 	}
 	SetPenSize(1.0f);
+
 	for (const Reading& reading : fBook->readings) {
 		if (reading.time < fFrom || reading.time >= fTo)
 			continue;
 		const bool inRange = reading.deciMgDl >= fLow
 			&& reading.deciMgDl <= fHigh;
+		if (reading.tag == kTagSensor) {
+			// Out-of-range stretches of the line get their own color.
+			if (!inRange) {
+				SetHighColor(outside);
+				FillEllipse(BPoint(_X(reading.time), _Y(reading.deciMgDl)),
+					1.5f, 1.5f);
+			}
+			continue;
+		}
 		SetHighColor(inRange ? normal : outside);
 		FillEllipse(BPoint(_X(reading.time), _Y(reading.deciMgDl)),
 			kDotRadius, kDotRadius);
+		if (anySensor) {
+			// A meter dot on a sensor line gets a ring to stand out.
+			SetHighColor(ui_color(B_DOCUMENT_TEXT_COLOR));
+			StrokeEllipse(BPoint(_X(reading.time), _Y(reading.deciMgDl)),
+				kDotRadius + 1.0f, kDotRadius + 1.0f);
+		}
 	}
 }
 

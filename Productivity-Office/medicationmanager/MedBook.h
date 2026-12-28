@@ -42,6 +42,9 @@ public:
 							int32_t tag, const std::string& note,
 							std::string& error);
 			bool		RemoveReading(int64_t id, std::string& error);
+			// Adds imported readings, giving each an id. All or none.
+			bool		AddReadings(std::vector<Reading> readings,
+							std::string& error);
 
 private:
 			bool		_Reload(bool saved);

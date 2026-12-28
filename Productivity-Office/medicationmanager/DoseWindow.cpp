@@ -54,7 +54,8 @@ DoseWindow::DoseWindow(const BMessage& settings)
 			| B_ASYNCHRONOUS_CONTROLS),
 	fMode(kSolveDraw),
 	fSyringe(2),
-	fDoseInMg(false)
+	fDoseInMg(false),
+	fWarnedDay(-1)
 {
 	const int32 savedMode = settings.FindInt32("mode");
 	if (savedMode == kSolveWater || savedMode == kSolveStrength)
@@ -146,6 +147,8 @@ DoseWindow::DoseWindow(const BMessage& settings)
 			"calculator works; medications and doses are not saved.",
 			fOpenError);
 	}
+	fWarnedDay = -1;
+	_WarnLow();
 }
 
 
@@ -827,6 +830,36 @@ DoseWindow::BookChanged()
 	fScheduleView->Refresh();
 	fLogView->Refresh();
 	fReadingsView->Refresh();
+	// At midnight the schedule refreshes the tabs: warn for the new day.
+	if (LocalDay(static_cast<int64_t>(time(NULL))) != fWarnedDay)
+		_WarnLow();
+}
+
+
+// Once a day, lists what runs out within its warning days.
+void
+DoseWindow::_WarnLow()
+{
+	const Book& book = fMedBook.Data();
+	const int64_t today = LocalDay(static_cast<int64_t>(time(NULL)));
+	fWarnedDay = today;
+	BString text("Running low\n\n");
+	bool any = false;
+	for (const Med& med : book.meds) {
+		if (!IsRunningLow(book, med, today))
+			continue;
+		AppendLowLine(text, book, med, today);
+		text << "\n";
+		any = true;
+	}
+	if (!any)
+		return;
+	text << "\nThe Schedule tab lists these at the top until there is "
+		"enough again. Enter new stock in the Medications tab.";
+	BAlert* alert = new BAlert("Running low", text.String(), "OK", NULL,
+		NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+	alert->Go(NULL);
 }
 
 

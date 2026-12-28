@@ -88,6 +88,13 @@ private:
 			BTextControl*	fStart;
 			BTextControl*	fEnd;
 			BTextControl*	fSupply;
+			BTextControl*	fStock;
+			BStringView*	fStockUnit;
+			BTextControl*	fPerContainer;
+			BStringView*	fPerUnit;
+			BTextControl*	fWarnDays;
+			BStringView*	fDaysLabel;
+			BGroupView*		fWeekdayRow;
 			BCheckBox*		fActive;
 			BTextView*		fStatus;
 			BButton*		fNewVial;

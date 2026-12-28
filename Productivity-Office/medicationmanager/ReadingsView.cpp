@@ -26,6 +26,7 @@
 
 #include "Format.h"
 #include "GlucoseChart.h"
+#include "SensorImport.h"
 #include "TrackerHost.h"
 
 using namespace dose;
@@ -43,8 +44,13 @@ enum {
 	kMsgRemove = 'rrem',
 	kMsgRemoveAnswer = 'rrma',
 	kMsgExport = 'rexp',
-	kMsgExportTo = 'rext'
+	kMsgExportTo = 'rext',
+	kMsgImport = 'rimp',
+	kMsgImportFrom = 'rimf'
 };
+
+// A sensor file of more than this is not a few months of readings.
+static const off_t kMaxImportBytes = 64 * 1024 * 1024;
 
 
 static int64_t
@@ -64,7 +70,8 @@ ReadingsView::ReadingsView(TrackerHost* host, const BMessage& settings)
 	fPeriod(kPeriodWeek),
 	fFirstDay(0),
 	fTag(kTagOther),
-	fSavePanel(NULL)
+	fSavePanel(NULL),
+	fOpenPanel(NULL)
 {
 	_Restore(settings);
 	_BuildLayout();
@@ -75,6 +82,7 @@ ReadingsView::ReadingsView(TrackerHost* host, const BMessage& settings)
 ReadingsView::~ReadingsView()
 {
 	delete fSavePanel;
+	delete fOpenPanel;
 }
 
 
@@ -117,7 +125,8 @@ ReadingsView::_BuildLayout()
 	fUnitLabel = new BStringView("unit", fMmol ? "mmol/L" : "mg/dL");
 
 	BPopUpMenu* tagMenu = new BPopUpMenu("tag");
-	for (int32 tag = 0; tag < kTagCount; tag++) {
+	// Sensor readings come from an import, not from this menu.
+	for (int32 tag = 0; tag < kTagSensor; tag++) {
 		BMessage* message = new BMessage(kMsgTag);
 		message->AddInt32("tag", tag);
 		BMenuItem* item = new BMenuItem(TagName(tag), message);
@@ -189,6 +198,11 @@ ReadingsView::_BuildLayout()
 		new BMessage(kMsgExport));
 	fExport->SetToolTip("Saves every dose and reading as a CSV file, for a "
 		"spreadsheet or to show your clinician.");
+	fImport = new BButton("import", "Import sensor CSV" B_UTF8_ELLIPSIS,
+		new BMessage(kMsgImport));
+	fImport->SetToolTip("Adds the readings from a Dexcom Clarity or LibreView "
+		"CSV export. Readings already here are skipped, so a newer export "
+		"can be imported again.");
 
 	BLayoutBuilder::Group<>(this, B_VERTICAL)
 		.SetInsets(B_USE_WINDOW_SPACING)
@@ -219,6 +233,7 @@ ReadingsView::_BuildLayout()
 		.AddGroup(B_HORIZONTAL)
 			.Add(fRemove)
 			.AddGlue()
+			.Add(fImport)
 			.Add(fExport)
 		.End();
 	_ShowRangeFields();
@@ -242,6 +257,7 @@ ReadingsView::AttachedToWindow()
 	fList->SetTarget(this);
 	fRemove->SetTarget(this);
 	fExport->SetTarget(this);
+	fImport->SetTarget(this);
 	Refresh();
 }
 
@@ -284,8 +300,13 @@ ReadingsView::MessageReceived(BMessage* message)
 			_ApplyRange();
 			break;
 		case kMsgSelect:
-			fRemove->SetEnabled(fList->CurrentSelection() >= 0);
+		{
+			const int32 index = fList->CurrentSelection();
+			fRemove->SetEnabled(index >= 0
+				&& index < static_cast<int32>(fListIds.size())
+				&& fListIds[index] >= 0);
 			break;
+		}
 		case kMsgRemove:
 			_AskRemove();
 			break;
@@ -305,6 +326,12 @@ ReadingsView::MessageReceived(BMessage* message)
 			break;
 		case kMsgExportTo:
 			_Export(message);
+			break;
+		case kMsgImport:
+			_AskImport();
+			break;
+		case kMsgImportFrom:
+			_Import(message);
 			break;
 		default:
 			BGroupView::MessageReceived(message);
@@ -390,11 +417,22 @@ ReadingsView::_ShowList(int64_t from, int64_t to)
 	while (fList->CountItems() > 0)
 		delete fList->RemoveItem(fList->CountItems() - 1);
 	fListIds.clear();
-	// Newest first, as the Log shows doses.
+	// Newest first, as the Log shows doses. A sensor reads every few
+	// minutes: its readings show as one line a day, before that day's
+	// meter readings.
+	int64_t sensorDay = -1;
 	for (size_t i = book.readings.size(); i-- > 0;) {
 		const Reading& reading = book.readings[i];
 		if (reading.time < from || reading.time >= to)
 			continue;
+		if (reading.tag == kTagSensor) {
+			const int64_t day = LocalDay(reading.time);
+			if (day != sensorDay) {
+				sensorDay = day;
+				_AppendSensorDay(day, from, to);
+			}
+			continue;
+		}
 		BString text;
 		AppendTime(text, reading.time);
 		text << "    ";
@@ -407,6 +445,47 @@ ReadingsView::_ShowList(int64_t from, int64_t to)
 		fListIds.push_back(reading.id);
 	}
 	fRemove->SetEnabled(false);
+}
+
+
+// "Mon 2026-12-28    Sensor: 288 readings, average 132, 82 to 210 mg/dL,
+// 91% in range". Not a reading of its own: Remove leaves it alone.
+void
+ReadingsView::_AppendSensorDay(int64_t day, int64_t from, int64_t to)
+{
+	int64_t start = LocalMidnight(day);
+	int64_t end = LocalMidnight(day + 1);
+	start = start > from ? start : from;
+	end = end < to ? end : to;
+	ReadingStats stats = {};
+	const Book& book = fHost->Meds().Data();
+	for (const Reading& reading : book.readings) {
+		if (reading.tag != kTagSensor || reading.time < start
+			|| reading.time >= end)
+			continue;
+		if (stats.count == 0 || reading.deciMgDl < stats.minDeci)
+			stats.minDeci = reading.deciMgDl;
+		if (stats.count == 0 || reading.deciMgDl > stats.maxDeci)
+			stats.maxDeci = reading.deciMgDl;
+		stats.count++;
+		stats.sumDeci += reading.deciMgDl;
+		if (reading.deciMgDl >= fLow && reading.deciMgDl <= fHigh)
+			stats.inRange++;
+	}
+	BString text;
+	AppendDay(text, day);
+	text << "    Sensor: " << stats.count
+		<< (stats.count == 1 ? " reading" : " readings") << ", average ";
+	AppendGlucose(text, AverageDeci(stats), fMmol);
+	text << ", ";
+	AppendGlucose(text, stats.minDeci, fMmol);
+	text << " to ";
+	AppendGlucose(text, stats.maxDeci, fMmol);
+	text << (fMmol ? " mmol/L, " : " mg/dL, ")
+		<< MulDivRound(stats.inRange, 100, stats.count) << "% in range";
+	fList->AddItem(new BStringItem(text.String()));
+	// No reading to remove for a summary line.
+	fListIds.push_back(-1);
 }
 
 
@@ -507,7 +586,8 @@ void
 ReadingsView::_AskRemove()
 {
 	const int32 index = fList->CurrentSelection();
-	if (index < 0 || index >= static_cast<int32>(fListIds.size()))
+	if (index < 0 || index >= static_cast<int32>(fListIds.size())
+		|| fListIds[index] < 0)
 		return;
 	BStringItem* item = dynamic_cast<BStringItem*>(fList->ItemAt(index));
 	BString text("Remove this reading?\n\n");
@@ -570,4 +650,79 @@ ReadingsView::_Export(BMessage* message)
 	}
 	BNodeInfo info(&file);
 	info.SetType("text/csv");
+}
+
+
+void
+ReadingsView::_AskImport()
+{
+	if (fOpenPanel == NULL) {
+		BMessenger target(this);
+		fOpenPanel = new BFilePanel(B_OPEN_PANEL, &target, NULL, B_FILE_NODE,
+			false, new BMessage(kMsgImportFrom));
+	}
+	fOpenPanel->Show();
+}
+
+
+void
+ReadingsView::_Import(BMessage* message)
+{
+	entry_ref ref;
+	if (message->FindRef("refs", &ref) != B_OK)
+		return;
+	BFile file(&ref, B_READ_ONLY);
+	off_t size = 0;
+	if (file.InitCheck() != B_OK || file.GetSize(&size) != B_OK) {
+		fHost->ShowError("The file cannot be opened.", "");
+		return;
+	}
+	if (size > kMaxImportBytes) {
+		fHost->ShowError("The file is too big to be a sensor export.",
+			"Export a shorter period from Clarity or LibreView: up to a few "
+			"months at a time.");
+		return;
+	}
+	std::string text(static_cast<size_t>(size), '\0');
+	if (file.Read(&text[0], text.size()) != static_cast<ssize_t>(size)) {
+		fHost->ShowError("The file cannot be read.", "");
+		return;
+	}
+
+	SensorFile sensor;
+	std::string error;
+	if (!ReadSensorCsv(text, sensor, error)) {
+		fHost->ShowError("Nothing was imported.", error);
+		return;
+	}
+	const std::vector<Reading> fresh = NewReadings(fHost->Meds().Data(),
+		sensor.readings);
+	if (!fresh.empty() && !fHost->Meds().AddReadings(fresh, error)) {
+		fHost->ShowError("The readings were not saved.", error);
+		fHost->BookChanged();
+		return;
+	}
+
+	BString report;
+	report << (sensor.format == kDexcomFormat ? "Dexcom" : "LibreView")
+		<< " file: " << fresh.size() << " new "
+		<< (fresh.size() == 1 ? "reading" : "readings") << " added";
+	const int64_t known = static_cast<int64_t>(sensor.readings.size())
+		- static_cast<int64_t>(fresh.size());
+	if (known > 0)
+		report << ", " << known << " already here";
+	report << ".";
+	if (sensor.skipped > 0) {
+		report << "\n\n" << sensor.skipped << " rows were left out: the sensor "
+			"wrote Low or High instead of a number, or the row did not read.";
+	}
+	if (!fresh.empty()) {
+		// Show the period of the newest reading imported.
+		fFirstDay = PeriodStart(fPeriod, LocalDay(fresh.back().time));
+	}
+	fHost->BookChanged();
+	BAlert* alert = new BAlert("Import", report.String(), "OK", NULL, NULL,
+		B_WIDTH_AS_USUAL, B_INFO_ALERT);
+	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+	alert->Go(NULL);
 }

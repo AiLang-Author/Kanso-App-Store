@@ -39,6 +39,9 @@ public:
 			bool		SaveReading(const Reading& reading,
 							std::string& error);
 			bool		DeleteReading(int64_t id, std::string& error);
+	// Saves many readings in one transaction: all of them or none.
+			bool		SaveReadings(const std::vector<Reading>& readings,
+							std::string& error);
 
 private:
 			bool		_Exec(const char* sql, std::string& error);

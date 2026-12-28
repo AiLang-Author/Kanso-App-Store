@@ -80,6 +80,9 @@ main(int argc, char** argv)
 	counted.active = false;
 	Med& insulin = AddInsulinMed(book, "Rapid", now);
 	insulin.unitsPerMl = 200;
+	insulin.stock = 4;
+	insulin.perContainer = 30000;
+	insulin.warnDays = 7;
 	AddReading(book, now, 1040, kTagFasting, "before run");
 	const int64_t vialId = book.meds[0].id;
 	const int64_t countedId = book.meds[1].id;
@@ -120,6 +123,9 @@ main(int argc, char** argv)
 		CheckInt("insulin pen", pen->mix.syringe, kPenDevice);
 		CheckInt("insulin U-200", pen->unitsPerMl, 200);
 		CheckInt("insulin asks", pen->askAmount, 1);
+		CheckInt("insulin stock", pen->stock, 4);
+		CheckInt("insulin pen size", pen->perContainer, 30000);
+		CheckInt("insulin warn", pen->warnDays, 7);
 	}
 	// Doses load by time: vial, counted, insulin, vial.
 	CheckInt("insulin dose amount", loaded.doses[2].amount, 450);
@@ -270,6 +276,8 @@ main(int argc, char** argv)
 				29);
 			CheckInt("v2 vial dose amount", migrated.doses[0].amount, 0);
 			CheckInt("v2 pill dose amount", migrated.doses[1].amount, 100);
+			CheckInt("v2 no stock", migrated.meds[1].stock, 0);
+			CheckInt("v2 warn", migrated.meds[1].warnDays, 3);
 		}
 		CheckOk("v2 reading", store.SaveReading(Reading{50, 100, 900, 0, ""},
 			error), error);
@@ -281,7 +289,7 @@ main(int argc, char** argv)
 	{
 		sqlite3* db = NULL;
 		sqlite3_open(path, &db);
-		sqlite3_exec(db, "PRAGMA user_version = 4", NULL, NULL, NULL);
+		sqlite3_exec(db, "PRAGMA user_version = 5", NULL, NULL, NULL);
 		sqlite3_close(db);
 		TrackerStore store;
 		CheckInt("newer refused", store.Open(path, error), 0);

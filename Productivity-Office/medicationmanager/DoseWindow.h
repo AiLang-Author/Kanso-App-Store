@@ -72,6 +72,7 @@ private:
 			void			_ShowWater(int64_t waterNl);
 			void			_ShowAbout();
 			void			_TakeAmount(BMessage* message);
+			void			_WarnLow();
 
 			dose::Mode		fMode;
 			int32_t			fSyringe;
@@ -99,6 +100,8 @@ private:
 			ScheduleView*	fScheduleView;
 			LogView*		fLogView;
 			ReadingsView*	fReadingsView;
+			// The day the running-low alert was last shown.
+			int64_t			fWarnedDay;
 };
 
 #endif	// PEPTIDE_DOSE_WINDOW_H

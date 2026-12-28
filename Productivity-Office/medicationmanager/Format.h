@@ -41,6 +41,12 @@ const char* DeviceName(const dose::Med& med);
 void AppendParts(BString& text, const dose::Med& med, int64_t doseNg);
 // "5 mg in 2 mL, 250 mcg = 10 units on Insulin U-100, 1 mL (100 units)".
 void AppendMixSummary(BString& text, const dose::Mix& mix);
+// "vial", "pen" or "bottle", with "s" for any count but 1.
+const char* ContainerName(const dose::Med& med, int64_t count);
+// "CJC-1295: runs out Thu 2027-01-21, in 2 days. No vials in stock." for
+// a medication running low.
+void AppendLowLine(BString& text, const dose::Book& book,
+	const dose::Med& med, int64_t today);
 // "Every day", "Every 3 days", "Mon, Wed, Fri", then " (2 a day)" or
 // " at 08:00, 21:00".
 void AppendRepeat(BString& text, const dose::Med& med);

@@ -162,6 +162,39 @@ AppendMedDose(BString& text, const Med& med)
 }
 
 
+const char*
+ContainerName(const Med& med, int64_t count)
+{
+	const bool one = count == 1;
+	if (med.kind == kVialMed)
+		return one ? "vial" : "vials";
+	if (med.kind == kInsulinMed)
+		return one ? "pen" : "pens";
+	return one ? "bottle" : "bottles";
+}
+
+
+void
+AppendLowLine(BString& text, const Book& book, const Med& med, int64_t today)
+{
+	const int64_t shortDay = StockRunsOutDay(book, med, today);
+	text << med.name.c_str() << ": ";
+	if (shortDay <= today) {
+		text << "not enough left for today's doses.";
+	} else {
+		const int64_t days = shortDay - today;
+		text << "enough until ";
+		AppendDay(text, shortDay - 1);
+		text << ", " << days << (days == 1 ? " day" : " days") << " from now.";
+	}
+	if (med.stock > 0)
+		text << " " << med.stock << " " << ContainerName(med, med.stock)
+			<< " in stock.";
+	else
+		text << " None in stock.";
+}
+
+
 void
 AppendTakenDose(BString& text, const Med& med, const Dose& dose)
 {

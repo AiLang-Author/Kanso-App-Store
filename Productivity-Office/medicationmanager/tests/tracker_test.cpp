@@ -228,6 +228,60 @@ TestCounted()
 
 
 static void
+TestStock()
+{
+	const int64_t monday = 20815;
+	Book book = {};
+	// 20 doses a vial, once a day, 2 more vials in stock: 60 doses.
+	Med& vial = AddVialMed(book, "BPC", FiveMgMix(), Noon(monday) - 60);
+	CheckInt("warn default", vial.warnDays, 3);
+	CheckInt("no stock", DosesLeftWithStock(book, vial), 20);
+	vial.stock = 2;
+	CheckInt("per vial", DosesPerContainer(vial), 20);
+	CheckInt("with stock", DosesLeftWithStock(book, vial), 60);
+	CheckInt("stock runs out", StockRunsOutDay(book, vial, monday),
+		monday + 60);
+	CheckInt("not low", IsRunningLow(book, vial, monday), 0);
+	// It runs short 60 days from today: a 60-day warning is due, 59 not.
+	vial.warnDays = 60;
+	CheckInt("low at 60 days", IsRunningLow(book, vial, monday), 1);
+	vial.warnDays = 59;
+	CheckInt("not low at 59 days", IsRunningLow(book, vial, monday), 0);
+	vial.warnDays = 0;
+	CheckInt("warning off", IsRunningLow(book, vial, monday + 59), 0);
+	vial.warnDays = 3;
+	vial.endDay = monday + 30;
+	vial.warnDays = 90;
+	CheckInt("cycle ends first", IsRunningLow(book, vial, monday), 0);
+	vial.endDay = -1;
+	OpenNewContainer(book, vial, Noon(monday) + 60);
+	CheckInt("stock taken", vial.stock, 1);
+	CheckInt("vial time", vial.vialTime, Noon(monday) + 60);
+
+	// Pills: 4 left in the bottle, bottles of 30, 1 a dose.
+	Med& pills = AddCountMed(book, "Pills", "tablet", Noon(monday) - 60);
+	CheckInt("pills unknown", SupplyKnown(pills), 0);
+	CheckInt("unknown not low", IsRunningLow(book, pills, monday), 0);
+	pills.supply = 400;
+	pills.perContainer = 3000;
+	pills.stock = 1;
+	CheckInt("pills with stock", DosesLeftWithStock(book, pills), 34);
+	OpenNewContainer(book, pills, Noon(monday));
+	CheckInt("bottle added", pills.supply, 3400);
+	CheckInt("bottle stock", pills.stock, 0);
+
+	// An insulin pen of 300 units replaces the old one.
+	Med& pen = AddInsulinMed(book, "Pen", Noon(monday) - 60);
+	pen.supply = 1200;
+	OpenNewContainer(book, pen, Noon(monday));
+	CheckInt("pen size unknown", pen.supply, 1200);
+	pen.perContainer = 30000;
+	OpenNewContainer(book, pen, Noon(monday));
+	CheckInt("new pen", pen.supply, 30000);
+}
+
+
+static void
 TestTimes()
 {
 	std::vector<int32_t> times;
@@ -326,6 +380,10 @@ TestReadings()
 	AddReading(book, noon + 60, 1200, kTagAfterMeal, "pasta, \"big\"");
 	AddReading(book, noon + 120, 2100, kTagBedtime, "");
 	AddReading(book, noon + 86400, 1000, kTagOther, "");
+	// A reading entered for an earlier time goes in its place.
+	AddReading(book, noon - 3600, 900, kTagOther, "");
+	CheckInt("reading order", book.readings[0].time, noon - 3600);
+	RemoveReading(book, book.readings[0].id);
 	ReadingStats stats = StatsBetween(book, noon, noon + 86400,
 		kDefaultLowDeci, kDefaultHighDeci);
 	CheckInt("stats count", stats.count, 3);
@@ -406,6 +464,7 @@ main()
 	TestVial();
 	TestCounted();
 	TestParts();
+	TestStock();
 	TestTimes();
 	TestPeriods();
 	TestInsulin();

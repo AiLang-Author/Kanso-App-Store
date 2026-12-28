@@ -14,7 +14,8 @@ namespace dose {
 // a newer Medication Manager and is left alone.
 // Version 2 added meds.end_day. Version 3 added amounts, times of day,
 // insulin and the readings table, and counts supplies in hundredths.
-static const int kSchemaVersion = 3;
+// Version 4 added the stock, the size of a pen or bottle, and the warning.
+static const int kSchemaVersion = 4;
 
 static const char* kCreateMeds =
 	"CREATE TABLE IF NOT EXISTS meds ("
@@ -39,7 +40,10 @@ static const char* kCreateMeds =
 	" amount INTEGER NOT NULL DEFAULT 100,"
 	" units_per_ml INTEGER NOT NULL DEFAULT 100,"
 	" ask_amount INTEGER NOT NULL DEFAULT 0,"
-	" times TEXT NOT NULL DEFAULT '')";
+	" times TEXT NOT NULL DEFAULT '',"
+	" stock INTEGER NOT NULL DEFAULT 0,"
+	" per_container INTEGER NOT NULL DEFAULT 0,"
+	" warn_days INTEGER NOT NULL DEFAULT 3)";
 
 static const char* kAddEndDay =
 	"ALTER TABLE meds ADD COLUMN end_day INTEGER NOT NULL DEFAULT -1";
@@ -55,6 +59,14 @@ static const char* kToVersion3[] = {
 	"UPDATE meds SET supply = supply * 100 WHERE kind = 1",
 	"UPDATE doses SET amount = 100"
 	" WHERE med_id IN (SELECT id FROM meds WHERE kind = 1)",
+	NULL
+};
+
+// Version 3 to 4.
+static const char* kToVersion4[] = {
+	"ALTER TABLE meds ADD COLUMN stock INTEGER NOT NULL DEFAULT 0",
+	"ALTER TABLE meds ADD COLUMN per_container INTEGER NOT NULL DEFAULT 0",
+	"ALTER TABLE meds ADD COLUMN warn_days INTEGER NOT NULL DEFAULT 3",
 	NULL
 };
 
@@ -85,15 +97,16 @@ static const char* kSaveMed =
 	"INSERT INTO meds (id, name, kind, syringe, vial_ng, water_nl, dose_ng,"
 	" dose_label, supply, repeat, every_days, weekdays, times_per_day,"
 	" start_day, vial_time, active, parts, end_day, amount, units_per_ml,"
-	" ask_amount, times)"
+	" ask_amount, times, stock, per_container, warn_days)"
 	" VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,"
-	" ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)"
+	" ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)"
 	" ON CONFLICT(id) DO UPDATE SET name = ?2, kind = ?3, syringe = ?4,"
 	" vial_ng = ?5, water_nl = ?6, dose_ng = ?7, dose_label = ?8,"
 	" supply = ?9, repeat = ?10, every_days = ?11, weekdays = ?12,"
 	" times_per_day = ?13, start_day = ?14, vial_time = ?15, active = ?16,"
 	" parts = ?17, end_day = ?18, amount = ?19, units_per_ml = ?20,"
-	" ask_amount = ?21, times = ?22";
+	" ask_amount = ?21, times = ?22, stock = ?23, per_container = ?24,"
+	" warn_days = ?25";
 
 static const char* kSaveDose =
 	"INSERT INTO doses (id, med_id, time, dose_ng, draw_nl, amount)"
@@ -111,7 +124,7 @@ static const char* kLoadMeds =
 	"SELECT id, name, kind, syringe, vial_ng, water_nl, dose_ng, dose_label,"
 	" supply, repeat, every_days, weekdays, times_per_day, start_day,"
 	" vial_time, active, parts, end_day, amount, units_per_ml, ask_amount,"
-	" times FROM meds ORDER BY id";
+	" times, stock, per_container, warn_days FROM meds ORDER BY id";
 
 static const char* kLoadDoses =
 	"SELECT id, med_id, time, dose_ng, draw_nl, amount FROM doses"
@@ -255,7 +268,7 @@ TrackerStore::_CreateTables(std::string& error)
 		|| !_Exec(kCreateMeds, error) || !_Exec(kCreateDoses, error)
 		|| !_Exec(kCreateDoseIndex, error) || !_Exec(kCreateReadings, error)
 		|| !_Exec(kCreateReadingIndex, error)
-		|| !_Exec("PRAGMA user_version = 3", error)) {
+		|| !_Exec("PRAGMA user_version = 4", error)) {
 		std::string rollbackError;
 		_Exec("ROLLBACK", rollbackError);
 		return false;
@@ -272,6 +285,12 @@ TrackerStore::_Upgrade(int version, std::string& error)
 	if (version == 1 || version == 2) {
 		for (int i = 0; kToVersion3[i] != NULL; i++) {
 			if (!_Exec(kToVersion3[i], error))
+				return false;
+		}
+	}
+	if (version >= 1 && version <= 3) {
+		for (int i = 0; kToVersion4[i] != NULL; i++) {
+			if (!_Exec(kToVersion4[i], error))
 				return false;
 		}
 	}
@@ -313,6 +332,9 @@ TrackerStore::_LoadMeds(Book& book, std::string& error)
 		med.unitsPerMl = sqlite3_column_int(statement, 19);
 		med.askAmount = sqlite3_column_int(statement, 20) != 0;
 		med.times = DecodeTimes(ColumnText(statement, 21));
+		med.stock = sqlite3_column_int(statement, 22);
+		med.perContainer = sqlite3_column_int64(statement, 23);
+		med.warnDays = sqlite3_column_int(statement, 24);
 		if (!med.times.empty())
 			med.timesPerDay = static_cast<int32_t>(med.times.size());
 		if (med.unitsPerMl <= 0)
@@ -451,6 +473,9 @@ TrackerStore::SaveMed(const Med& med, std::string& error)
 	sqlite3_bind_int(statement, 21, med.askAmount ? 1 : 0);
 	const std::string times = EncodeTimes(med.times);
 	sqlite3_bind_text(statement, 22, times.c_str(), -1, SQLITE_TRANSIENT);
+	sqlite3_bind_int(statement, 23, med.stock);
+	sqlite3_bind_int64(statement, 24, med.perContainer);
+	sqlite3_bind_int(statement, 25, med.warnDays);
 	const int status = sqlite3_step(statement);
 	sqlite3_finalize(statement);
 	if (status != SQLITE_DONE) {
@@ -553,6 +578,27 @@ bool
 TrackerStore::DeleteDose(int64_t id, std::string& error)
 {
 	return _DeleteById("DELETE FROM doses WHERE id = ?1", id, error);
+}
+
+
+bool
+TrackerStore::SaveReadings(const std::vector<Reading>& readings,
+	std::string& error)
+{
+	if (fDb == NULL) {
+		error = "The database is not open.";
+		return false;
+	}
+	if (!_Exec("BEGIN", error))
+		return false;
+	for (const Reading& reading : readings) {
+		if (!SaveReading(reading, error)) {
+			std::string rollbackError;
+			_Exec("ROLLBACK", rollbackError);
+			return false;
+		}
+	}
+	return _Exec("COMMIT", error);
 }
 
 
