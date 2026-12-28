@@ -128,6 +128,7 @@ author can claim the work at any time, and that claim controls.
 | namp | 0.8.0 | MIT. The text is `Multimedia-Audio/namp/LICENSE`. https://github.com/rations/NAMp-rations |
 | rations-pedals | 0.2.0 | MIT. The text is `Multimedia-Audio/rations-pedals/LICENSE`. https://github.com/rations/rations-pedals |
 | big-bubble-muff | 0.1.0 | MIT. The text is `Multimedia-Audio/big-bubble-muff/LICENSE`. https://github.com/rations/Big-Bubble-Muff-VST3 |
+| chow-tape | 2.11.4 | GPL-3.0. The text is `Multimedia-Audio/chow-tape/LICENSE`. https://github.com/jatinchowdhury18/AnalogTapeModel |
 | chowcentaur | 1.4.0 | BSD 3-Clause. The text is `Multimedia-Audio/chowcentaur/LICENSE`. https://github.com/jatinchowdhury18/KlonCentaur |
 | dragonfly-reverb | 3.2.11 | GPL-3.0-or-later. The text is `Multimedia-Audio/dragonfly-reverb/LICENSE`. Freeverb3 is GPL-2.0-or-later, KISS FFT is BSD 3-Clause; their texts are in the package. https://github.com/michaelwillis/dragonfly-reverb |
 | nightandday | 0.1.2 | GNU GPL v2. The text is `Desktop-Input/nightandday/License`. https://github.com/HaikuArchives/NightAndDay |

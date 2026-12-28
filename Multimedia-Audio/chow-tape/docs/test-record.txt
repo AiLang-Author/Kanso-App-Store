@@ -1,0 +1,37 @@
+date: 2026-12-27
+commit: the one that adds this file
+version: 2.11.4
+machine: QEMU, Kanso OS V1 Beta R4.1, the MediaWerks 9.11.0.6 sources
+result: OK
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from the FX panel of a track and closes
+             again, also when the effect is taken away or MediaWerks quits.
+             Tried: all tabs, a knob by drag, wheel, arrow keys and
+             double-click, a slider by click, power, the menus for oversampling,
+             tape mode, mix group, presets and wow in time with the song, the
+             preset arrows, the credits, Tab and Space, making the window
+             smaller and larger. The scope and the levels move while it plays.
+Sound        With all stages off a mixdown is the dry track to the bit, with 2x,
+             1x linear and 4x linear oversampling: the delay is made up for.
+             Two mixdowns with wow are the same to the bit.
+Mix group    Two tapes in group 1: the second takes the settings of the first,
+             and a knob turned in one turns in the other.
+Song         Saved, quit and opened again: the same mixdown to the bit, with the
+             preset, mode and oversampling back in the window.
+
+Against the original, on the build machine at 48 kHz, difference below full
+scale: filters 120 dB, tone 113, balance 143, compression 87, tape in all modes
+and all oversampling 72 (the 32-bit rounding of a 35 Hz filter in the original),
+loss 64, azimuth 59, degradation 124 without variance and 42 with it (smoothed on
+purpose), chew 61, wow and flutter 53. All 94 presets load the same values; most
+are 55 dB down or better from end to end, all within 0.01 dB in level.
+
+Also there   The same for any block size. A jump of any setting from end to end
+             stays 45 dB down in clicks, apart from Wow Depth, which bends the
+             pitch. Random settings and bad samples at 8 to 384 kHz, address and
+             undefined behaviour sanitizers clean.
+Load         At 48 kHz and 2x: RK2 3% of a core of the build machine, NR4 with
+             all stages on 9%, NR8 11%. 16x takes up to 79%.
+
+Not tested   An instrument played live, a real sound card, mono tracks.
