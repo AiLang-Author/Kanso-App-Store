@@ -70,6 +70,9 @@ struct Med {
 	int32_t		weekdays;		// kOnWeekdays
 	int32_t		timesPerDay;
 	int64_t		startDay;
+	// The last day of the cycle, or -1 for no end. After it no doses are
+	// due.
+	int64_t		endDay;
 	// When the vial in use was mixed, or the supply counted. Doses from
 	// then on come out of it.
 	int64_t		vialTime;
@@ -123,8 +126,8 @@ int64_t PartsNg(const std::vector<Part>& parts);
 // The draw for one dose of a mix.
 int64_t DrawNlFor(const Mix& mix);
 
-// Doses due on a day: 0 when the medication is off, has not started or
-// does not fall on that day.
+// Doses due on a day: 0 when the medication is off, has not started, its
+// cycle has ended, or the day is not one of its days.
 int32_t DosesOn(const Med& med, int64_t dayNumber);
 
 struct Totals {

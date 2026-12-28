@@ -36,11 +36,11 @@ It does arithmetic only. The window says so, and so does the About box.
 
 The window has four tabs: Calculator, Medications, Schedule and Log.
 
-- **Medications.** *Add from calculator* saves the vial, water, dose and syringe in the Calculator tab as a peptide. *Add other medication* adds a tablet, capsule or anything else, with its dose written out ("1 tablet, 50 mg") and a count of doses on hand. A peptide vial can be a blend: write each peptide and its mg in the vial, "CJC-1295 5, Ipamorelin 5", and every dose shows each peptide's share. Each medication has a schedule: every day, every few days, or chosen weekdays, 1 to 4 times a day, from a start day, and can be paused. Its status shows today's doses taken, what is left in the vial or supply, and the day to mix a new vial or restock. *Take dose now* records a dose; *New vial mixed now* starts a full vial.
+- **Medications.** *Add from calculator* saves the vial, water, dose and syringe in the Calculator tab as a peptide. *Add other medication* adds a tablet, capsule or anything else, with its dose written out ("1 tablet, 50 mg") and a count of doses on hand. A peptide vial can be a blend: write each peptide and its mg in the vial, "CJC-1295 5, Ipamorelin 5", and every dose shows each peptide's share. Each medication has a schedule: every day, every few days, or chosen weekdays, 1 to 4 times a day, from a start day, and can be paused. A cycle can end: give the last day, or a number of days ("60") counted from the start; after it no doses are due, and the status shows the day of the cycle. Its status shows today's doses taken, what is left in the vial or supply, and the day to mix a new vial or restock. *Take dose now* records a dose; *New vial mixed now* starts a full vial.
 - **Schedule.** A day, a week or a month: each day's doses, taken or due, and totals for the period: doses, units, mg (per peptide in a blend), vials needed, and the units for each kind of syringe added up.
 - **Log.** Every dose taken, newest first. Take a dose of any medication now, or remove one recorded by mistake (it asks first).
 
-Everything is kept in a SQLite database, `PeptideDose.sqlite` in the user's settings folder, with a `meds` table and a `doses` table. Deleting a medication deletes its doses (it asks first, with the count).
+Everything is kept in a SQLite database, `PeptideDose.sqlite` in the user's settings folder, with a `meds` table and a `doses` table. Version 2 of the database added the cycle end (`meds.end_day`); a version 1 database gains the column when opened. Deleting a medication deletes its doses (it asks first, with the count).
 
 ## Build
 

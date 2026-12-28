@@ -70,6 +70,7 @@ main(int argc, char** argv)
 	vial.repeat = kOnWeekdays;
 	vial.weekdays = 1 | 4 | 16;
 	vial.timesPerDay = 2;
+	vial.endDay = 20815 + 59;
 	ParseParts("BPC-157 3, TB-500 2", vial.parts);
 	Med& counted = AddCountMed(book, "Vitamin D", "1 capsule, 2000 IU", now);
 	counted.supply = 90;
@@ -109,11 +110,13 @@ main(int argc, char** argv)
 		CheckInt("vial times", back->timesPerDay, 2);
 		CheckInt("vial start", back->startDay, 20815);
 		CheckInt("vial active", back->active, 1);
+		CheckInt("vial end", back->endDay, 20815 + 59);
 		CheckText("vial parts", FormatParts(back->parts),
 			"BPC-157 3, TB-500 2");
 	}
 	back = FindMed(loaded, countedId);
 	if (back != NULL) {
+		CheckInt("counted no end", back->endDay, -1);
 		CheckText("counted label", back->doseLabel, "1 capsule, 2000 IU");
 		CheckInt("counted supply", back->supply, 90);
 		CheckInt("counted paused", back->active, 0);
@@ -151,11 +154,46 @@ main(int argc, char** argv)
 		CheckInt("orphan refused", store.SaveDose(orphan, error), 0);
 	}
 
+	// A version 1 database, before end_day, gains the column and keeps
+	// its rows.
+	{
+		const std::string old = std::string(path) + ".v1";
+		sqlite3* db = NULL;
+		sqlite3_open(old.c_str(), &db);
+		sqlite3_exec(db, "CREATE TABLE meds (id INTEGER PRIMARY KEY,"
+			" name TEXT NOT NULL, kind INTEGER NOT NULL,"
+			" syringe INTEGER NOT NULL, vial_ng INTEGER NOT NULL,"
+			" water_nl INTEGER NOT NULL, dose_ng INTEGER NOT NULL,"
+			" dose_label TEXT NOT NULL, supply INTEGER NOT NULL,"
+			" repeat INTEGER NOT NULL, every_days INTEGER NOT NULL,"
+			" weekdays INTEGER NOT NULL, times_per_day INTEGER NOT NULL,"
+			" start_day INTEGER NOT NULL, vial_time INTEGER NOT NULL,"
+			" active INTEGER NOT NULL, parts TEXT NOT NULL DEFAULT '');"
+			" INSERT INTO meds VALUES (7, 'Old', 0, 2, 5000000, 2000000,"
+			" 250000, '', 0, 0, 2, 127, 1, 20815, 0, 1, '');"
+			" PRAGMA user_version = 1;", NULL, NULL, NULL);
+		sqlite3_close(db);
+		TrackerStore store;
+		CheckOk("open v1", store.Open(old.c_str(), error), error);
+		Book migrated = {};
+		CheckOk("load v1", store.Load(migrated, error), error);
+		CheckInt("v1 row kept", migrated.meds.size(), 1);
+		if (!migrated.meds.empty()) {
+			CheckText("v1 name", migrated.meds[0].name, "Old");
+			CheckInt("v1 no end", migrated.meds[0].endDay, -1);
+		}
+		Med changed = migrated.meds[0];
+		changed.endDay = 20900;
+		CheckOk("v1 save end", store.SaveMed(changed, error), error);
+		store.Close();
+		remove(old.c_str());
+	}
+
 	// A database from a newer version is left alone.
 	{
 		sqlite3* db = NULL;
 		sqlite3_open(path, &db);
-		sqlite3_exec(db, "PRAGMA user_version = 2", NULL, NULL, NULL);
+		sqlite3_exec(db, "PRAGMA user_version = 3", NULL, NULL, NULL);
 		sqlite3_close(db);
 		TrackerStore store;
 		CheckInt("newer refused", store.Open(path, error), 0);

@@ -10,7 +10,8 @@ namespace dose {
 
 // The schema this code writes. A database with a higher version came from
 // a newer Peptide Dose and is left alone.
-static const int kSchemaVersion = 1;
+// Version 2 added meds.end_day.
+static const int kSchemaVersion = 2;
 
 static const char* kCreateMeds =
 	"CREATE TABLE IF NOT EXISTS meds ("
@@ -30,7 +31,11 @@ static const char* kCreateMeds =
 	" start_day INTEGER NOT NULL,"
 	" vial_time INTEGER NOT NULL,"
 	" active INTEGER NOT NULL,"
-	" parts TEXT NOT NULL DEFAULT '')";
+	" parts TEXT NOT NULL DEFAULT '',"
+	" end_day INTEGER NOT NULL DEFAULT -1)";
+
+static const char* kAddEndDay =
+	"ALTER TABLE meds ADD COLUMN end_day INTEGER NOT NULL DEFAULT -1";
 
 static const char* kCreateDoses =
 	"CREATE TABLE IF NOT EXISTS doses ("
@@ -46,14 +51,14 @@ static const char* kCreateDoseIndex =
 static const char* kSaveMed =
 	"INSERT INTO meds (id, name, kind, syringe, vial_ng, water_nl, dose_ng,"
 	" dose_label, supply, repeat, every_days, weekdays, times_per_day,"
-	" start_day, vial_time, active, parts)"
+	" start_day, vial_time, active, parts, end_day)"
 	" VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,"
-	" ?15, ?16, ?17)"
+	" ?15, ?16, ?17, ?18)"
 	" ON CONFLICT(id) DO UPDATE SET name = ?2, kind = ?3, syringe = ?4,"
 	" vial_ng = ?5, water_nl = ?6, dose_ng = ?7, dose_label = ?8,"
 	" supply = ?9, repeat = ?10, every_days = ?11, weekdays = ?12,"
 	" times_per_day = ?13, start_day = ?14, vial_time = ?15, active = ?16,"
-	" parts = ?17";
+	" parts = ?17, end_day = ?18";
 
 static const char* kSaveDose =
 	"INSERT INTO doses (id, med_id, time, dose_ng, draw_nl)"
@@ -64,7 +69,7 @@ static const char* kSaveDose =
 static const char* kLoadMeds =
 	"SELECT id, name, kind, syringe, vial_ng, water_nl, dose_ng, dose_label,"
 	" supply, repeat, every_days, weekdays, times_per_day, start_day,"
-	" vial_time, active, parts FROM meds ORDER BY id";
+	" vial_time, active, parts, end_day FROM meds ORDER BY id";
 
 static const char* kLoadDoses =
 	"SELECT id, med_id, time, dose_ng, draw_nl FROM doses ORDER BY time, id";
@@ -163,12 +168,23 @@ TrackerStore::_CreateTables(std::string& error)
 		return false;
 	}
 
-	return _Exec("BEGIN", error)
-		&& _Exec(kCreateMeds, error)
-		&& _Exec(kCreateDoses, error)
-		&& _Exec(kCreateDoseIndex, error)
-		&& _Exec("PRAGMA user_version = 1", error)
-		&& _Exec("COMMIT", error);
+	// A version 1 database gains the end_day column; a new one is created
+	// with it.
+	if (!_Exec("BEGIN", error))
+		return false;
+	if (version == 1 && !_Exec(kAddEndDay, error)) {
+		std::string rollbackError;
+		_Exec("ROLLBACK", rollbackError);
+		return false;
+	}
+	if (!_Exec(kCreateMeds, error) || !_Exec(kCreateDoses, error)
+		|| !_Exec(kCreateDoseIndex, error)
+		|| !_Exec("PRAGMA user_version = 2", error)) {
+		std::string rollbackError;
+		_Exec("ROLLBACK", rollbackError);
+		return false;
+	}
+	return _Exec("COMMIT", error);
 }
 
 
@@ -201,6 +217,7 @@ TrackerStore::_LoadMeds(Book& book, std::string& error)
 		med.vialTime = sqlite3_column_int64(statement, 14);
 		med.active = sqlite3_column_int(statement, 15) != 0;
 		med.parts = DecodeParts(ColumnText(statement, 16));
+		med.endDay = sqlite3_column_int64(statement, 17);
 		if (med.mix.syringe < 0 || med.mix.syringe >= kSyringeCount)
 			med.mix.syringe = 0;
 		book.meds.push_back(med);
@@ -292,6 +309,7 @@ TrackerStore::SaveMed(const Med& med, std::string& error)
 	sqlite3_bind_int(statement, 16, med.active ? 1 : 0);
 	const std::string parts = EncodeParts(med.parts);
 	sqlite3_bind_text(statement, 17, parts.c_str(), -1, SQLITE_TRANSIENT);
+	sqlite3_bind_int64(statement, 18, med.endDay);
 	const int status = sqlite3_step(statement);
 	sqlite3_finalize(statement);
 	if (status != SQLITE_DONE) {

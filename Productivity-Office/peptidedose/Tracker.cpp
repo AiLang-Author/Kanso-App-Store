@@ -270,6 +270,8 @@ DosesOn(const Med& med, int64_t dayNumber)
 {
 	if (!med.active || dayNumber < med.startDay)
 		return 0;
+	if (med.endDay >= 0 && dayNumber > med.endDay)
+		return 0;
 	int32_t times = med.timesPerDay;
 	if (times < 1)
 		times = 1;
@@ -402,6 +404,7 @@ AddMed(Book& book, const std::string& name, int64_t now)
 	med.weekdays = kAllWeekdays;
 	med.timesPerDay = 1;
 	med.startDay = LocalDay(now);
+	med.endDay = -1;
 	med.vialTime = now;
 	med.active = true;
 	book.meds.push_back(med);

@@ -133,6 +133,14 @@ TestSchedule()
 	CheckInt("mwf tuesday", DosesOn(med, monday + 1), 0);
 	CheckInt("mwf week", Scheduled(med, monday, monday + 7).doses, 3);
 
+	// A 60-day cycle from Monday: day 59 is the last.
+	med.repeat = kEveryDay;
+	med.endDay = monday + 59;
+	CheckInt("cycle last day", DosesOn(med, monday + 59), 1);
+	CheckInt("cycle over", DosesOn(med, monday + 60), 0);
+	CheckInt("cycle doses", Scheduled(med, monday, monday + 400).doses, 60);
+	med.endDay = -1;
+
 	med.active = false;
 	CheckInt("paused", DosesOn(med, monday), 0);
 	CheckInt("paused runs out", RunsOutDay(book, med, monday), -1);
@@ -164,6 +172,11 @@ TestVial()
 	// A new vial mixed after that dose starts full again.
 	FindMed(book, 1)->vialTime = Noon(monday) + 60;
 	CheckInt("new vial", DosesLeft(book, *FindMed(book, 1)), 20);
+	// A cycle that ends before the vial does: it never runs short.
+	FindMed(book, 1)->endDay = monday + 10;
+	CheckInt("cycle outlasted", RunsOutDay(book, *FindMed(book, 1), monday),
+		-1);
+	FindMed(book, 1)->endDay = -1;
 
 	const int64_t doseId = book.doses[0].id;
 	RemoveDose(book, doseId);

@@ -269,6 +269,8 @@ ScheduleView::_AppendDay(BString& text, int64_t day, int64_t today)
 		if (due > 1)
 			text << due << " x ";
 		AppendMedDose(text, med);
+		if (day == med.endDay)
+			text << "  (last day of the cycle)";
 		text << "\n";
 	}
 	if (!any)

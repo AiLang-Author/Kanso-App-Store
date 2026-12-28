@@ -41,6 +41,7 @@ enum {
 	kMsgWeekday = 'mwdy',
 	kMsgTimes = 'mtim',
 	kMsgStart = 'mstr',
+	kMsgEnd = 'mend',
 	kMsgSupply = 'msup',
 	kMsgActive = 'mact',
 	kMsgNewVial = 'mvia',
@@ -144,6 +145,10 @@ MedsView::_BuildLayout()
 
 	fStart = _Field("start", "Starts:", kMsgStart);
 	fStart->SetToolTip("The first day, as 2026-12-28.");
+	fEnd = _Field("end", "Ends:", kMsgEnd);
+	fEnd->SetToolTip("The last day of the cycle, as 2027-02-25, or a number "
+		"of days such as 60 (counted from the start day). Empty for no "
+		"end.");
 	fSupply = _Field("supply", "Doses on hand:", kMsgSupply);
 	fSupply->SetToolTip("How many doses you have now. The count goes down "
 		"with each dose taken.");
@@ -185,7 +190,8 @@ MedsView::_BuildLayout()
 				.SetColumnWeight(1, 2.0f)
 				.AddMenuField(fTimes, 0, 7)
 				.AddTextControl(fStart, 0, 8)
-				.AddTextControl(fSupply, 0, 9)
+				.AddTextControl(fEnd, 0, 9)
+				.AddTextControl(fSupply, 0, 10)
 			.End()
 			.Add(fActive)
 			.Add(fStatus)
@@ -217,6 +223,7 @@ MedsView::AttachedToWindow()
 		fWeekdays[day]->SetTarget(this);
 	fTimes->Menu()->SetTargetForItems(this);
 	fStart->SetTarget(this);
+	fEnd->SetTarget(this);
 	fSupply->SetTarget(this);
 	fActive->SetTarget(this);
 	fNewVial->SetTarget(this);
@@ -263,6 +270,7 @@ MedsView::MessageReceived(BMessage* message)
 		case kMsgParts:
 		case kMsgEveryDays:
 		case kMsgStart:
+		case kMsgEnd:
 		case kMsgSupply:
 		case kMsgActive:
 			_ApplyField(message->what);
@@ -360,6 +368,7 @@ MedsView::_EnableEditor(const Med* med)
 		fWeekdays[day]->SetEnabled(chosen && med->repeat == kOnWeekdays);
 	fTimes->SetEnabled(chosen);
 	fStart->SetEnabled(chosen);
+	fEnd->SetEnabled(chosen);
 	fSupply->SetEnabled(chosen && !vial);
 	fActive->SetEnabled(chosen);
 	fNewVial->SetEnabled(vial);
@@ -404,6 +413,10 @@ MedsView::_ShowSelected()
 	char start[32];
 	FormatDay(med->startDay, start, sizeof(start));
 	_SetField(fStart, start);
+	char end[32] = "";
+	if (med->endDay >= 0)
+		FormatDay(med->endDay, end, sizeof(end));
+	_SetField(fEnd, end);
 	BString supply;
 	if (med->kind != kVialMed)
 		supply << DosesLeft(fHost->Meds().Data(), *med);
@@ -430,6 +443,26 @@ MedsView::_ShowStatus(const Med& med)
 	text << ". ";
 	AppendRepeat(text, med);
 	text << ".\n";
+
+	if (med.endDay >= 0) {
+		const int64_t length = med.endDay - med.startDay + 1;
+		if (today > med.endDay) {
+			text << "Cycle of " << length << " days ended ";
+			AppendDay(text, med.endDay);
+			text << ".\n";
+		} else if (today >= med.startDay) {
+			text << "Cycle: day " << today - med.startDay + 1 << " of "
+				<< length << ", last day ";
+			AppendDay(text, med.endDay);
+			text << ".\n";
+		} else {
+			text << "Cycle of " << length << " days, ";
+			AppendDay(text, med.startDay);
+			text << " to ";
+			AppendDay(text, med.endDay);
+			text << ".\n";
+		}
+	}
 
 	const int32 due = DosesOn(med, today);
 	const int32 taken = TakenOn(book, med.id, today);
@@ -632,6 +665,29 @@ MedsView::_ApplyField(uint32 what)
 				return;
 			}
 			med.startDay = day;
+			break;
+		}
+		case kMsgEnd:
+		{
+			// A date, a number of days from the start, or empty.
+			const char* text = fEnd->Text();
+			char* rest = NULL;
+			const long days = strtol(text, &rest, 10);
+			int64_t day;
+			if (text[0] == '\0') {
+				med.endDay = -1;
+			} else if (rest != text && *rest == '\0' && days >= 1
+				&& days <= 3650) {
+				med.endDay = med.startDay + days - 1;
+			} else if (ParseDay(text, day) && day >= med.startDay) {
+				med.endDay = day;
+			} else {
+				fHost->ShowError("Enter the last day of the cycle.",
+					"A day on or after the start, as 2027-02-25, or a number "
+					"of days such as 60. Leave it empty for no end.");
+				_ShowSelected();
+				return;
+			}
 			break;
 		}
 		case kMsgSupply:

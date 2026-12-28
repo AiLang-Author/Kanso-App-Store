@@ -76,6 +76,7 @@ private:
 			BCheckBox*		fWeekdays[7];
 			BMenuField*		fTimes;
 			BTextControl*	fStart;
+			BTextControl*	fEnd;
 			BTextControl*	fSupply;
 			BCheckBox*		fActive;
 			BTextView*		fStatus;
