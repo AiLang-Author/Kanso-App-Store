@@ -1,6 +1,6 @@
-date: 2026-12-27
-commit: 539fa49
-version: 9.11.0.6
+date: 2026-12-28
+commit: e2800d3
+version: 9.11.0.7
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -153,3 +153,8 @@ Not tested   A real sound card, real MIDI hardware, clips longer than 10
              the mixdown, and the song sounds the same after save, quit and
              open. Resizing by the corner keeps the pedal's shape. NAMp Rations
              and Rations Boost still open at their own size.
+
+9.11.0.7     Quit with a menu open: ZL Equalizer, BYOD with a submenu open, and
+             MediaWerks' own Session menu. The first two hung in 9.11.0.6. An
+             effect taken away while the song plays and its menu is open goes at
+             once, and undo brings it back with its settings.

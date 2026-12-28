@@ -6,8 +6,9 @@ result: OK
 screenshot: docs/screenshot.png
 
 Window       Opens in a native window from the FX panel of a track and closes
-             again, also when the effect is taken away while it plays, or when
-             MediaWerks quits with a menu of the plug-in open. Tried: adding
+             again, also when the effect is taken away while it plays. With a
+             menu of the plug-in open, MediaWerks 9.11.0.6 does not quit; this
+             record said otherwise at first. 9.11.0.7 does. Tried: adding
              bands in the graph, dragging, wheel, the menus of a band and of the
              graph, dynamic and learn, the keyboard, the credits, making the
              window smaller and larger. The spectrum and the gain of a dynamic
