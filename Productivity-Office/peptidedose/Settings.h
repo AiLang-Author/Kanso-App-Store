@@ -16,4 +16,9 @@ void LoadSettings(BMessage& settings);
 
 status_t SaveSettings(const BMessage& settings);
 
+class BPath;
+
+// The medication tracker's SQLite database, beside the settings file.
+status_t DatabasePath(BPath& path);
+
 #endif	// PEPTIDE_DOSE_SETTINGS_H

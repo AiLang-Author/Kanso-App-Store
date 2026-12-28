@@ -9,6 +9,7 @@
 #include <Path.h>
 
 static const char* kSettingsName = "PeptideDose_settings";
+static const char* kDatabaseName = "PeptideDose.sqlite";
 
 
 static status_t
@@ -48,4 +49,14 @@ SaveSettings(const BMessage& settings)
 	if (status != B_OK)
 		return status;
 	return settings.Flatten(&file);
+}
+
+
+status_t
+DatabasePath(BPath& path)
+{
+	status_t status = find_directory(B_USER_SETTINGS_DIRECTORY, &path, true);
+	if (status != B_OK)
+		return status;
+	return path.Append(kDatabaseName);
 }

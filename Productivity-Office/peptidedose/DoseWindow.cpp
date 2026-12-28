@@ -11,14 +11,20 @@
 #include <MenuField.h>
 #include <MenuItem.h>
 #include <PopUpMenu.h>
+#include <Path.h>
 #include <Screen.h>
 #include <SeparatorView.h>
 #include <StringView.h>
+#include <TabView.h>
 #include <TextControl.h>
 #include <TextView.h>
 
 #include <cstring>
 
+#include "Format.h"
+#include "LogView.h"
+#include "MedsView.h"
+#include "ScheduleView.h"
 #include "Settings.h"
 #include "SyringeView.h"
 
@@ -36,39 +42,6 @@ enum {
 static const char* kNote = "Peptide Dose does arithmetic only. Check every "
 	"dose against the product's label and your clinician's instructions "
 	"before you draw it.";
-
-
-// "250 mcg" under 1 mg, "2.5 mg" from 1 mg up.
-static void
-AppendMass(BString& text, int64_t ng)
-{
-	char number[32];
-	if (ng >= kNgPerMg) {
-		FormatFixed(MulDivRound(ng, 1, kNgPerMcg), 3, number, sizeof(number));
-		text << number << " mg";
-		return;
-	}
-	FormatFixed(MulDivRound(ng, 1, 10), 2, number, sizeof(number));
-	text << number << " mcg";
-}
-
-
-static void
-AppendMl(BString& text, int64_t nl)
-{
-	char number[32];
-	FormatFixed(MulDivRound(nl, 1, 1000), 3, number, sizeof(number));
-	text << number << " mL";
-}
-
-
-static void
-AppendReading(BString& text, const Syringe& syringe, int64_t nl)
-{
-	char reading[64];
-	FormatOnSyringe(syringe, nl, reading, sizeof(reading));
-	text << reading;
-}
 
 
 DoseWindow::DoseWindow(const BMessage& settings)
@@ -132,8 +105,50 @@ DoseWindow::DoseWindow(const BMessage& settings)
 	fMixTable->SetExplicitMinSize(BSize(
 		be_plain_font->StringWidth("m") * 26, line * 9));
 
+	_OpenDatabase();
+	fMedsView = new MedsView(this);
+	fScheduleView = new ScheduleView(this);
+	fLogView = new LogView(this);
+
+	fTabs = new BTabView("tabs", B_WIDTH_FROM_LABEL);
+	fTabs->AddTab(_BuildCalculator());
+	fTabs->AddTab(fMedsView);
+	fTabs->AddTab(fScheduleView);
+	fTabs->AddTab(fLogView);
+	fTabs->SetBorder(B_NO_BORDER);
+
 	BLayoutBuilder::Group<>(this, B_VERTICAL, 0)
 		.Add(_BuildMenuBar())
+		.Add(fTabs);
+
+	int32 tab;
+	if (settings.FindInt32("tab", &tab) == B_OK && tab >= 0
+		&& tab < fTabs->CountTabs())
+		fTabs->Select(tab);
+	int32 period;
+	if (settings.FindInt32("period", &period) == B_OK)
+		fScheduleView->SetPeriod(period);
+	// The schedule checks once a minute whether the day has changed.
+	SetPulseRate(60 * 1000000);
+
+	_Restore(settings);
+	_UpdateModeControls();
+	_UpdateUnitLabels();
+	_Recalculate();
+	fVialControl->MakeFocus(true);
+	if (!fOpenError.empty()) {
+		ShowError("The medication tracker cannot open its database. The "
+			"calculator works; medications and doses are not saved.",
+			fOpenError);
+	}
+}
+
+
+BView*
+DoseWindow::_BuildCalculator()
+{
+	BGroupView* calculator = new BGroupView("Calculator", B_VERTICAL);
+	BLayoutBuilder::Group<>(calculator, B_VERTICAL, 0)
 		.AddGroup(B_VERTICAL, B_USE_DEFAULT_SPACING)
 			.SetInsets(B_USE_WINDOW_SPACING)
 			.AddGrid(B_USE_DEFAULT_SPACING, B_USE_SMALL_SPACING)
@@ -157,12 +172,28 @@ DoseWindow::DoseWindow(const BMessage& settings)
 				.Add(fMixTable, 2)
 			.End()
 		.End();
+	return calculator;
+}
 
-	_Restore(settings);
-	_UpdateModeControls();
-	_UpdateUnitLabels();
-	_Recalculate();
-	fVialControl->MakeFocus(true);
+
+
+DoseWindow::~DoseWindow()
+{
+}
+
+
+void
+DoseWindow::_OpenDatabase()
+{
+	BPath path;
+	if (DatabasePath(path) != B_OK) {
+		fOpenError = "The settings folder cannot be found.";
+		return;
+	}
+	if (!fMedBook.Open(path.Path(), fOpenError) && fOpenError.empty())
+		fOpenError = "The database cannot be opened.";
+	else if (fMedBook.IsOpen())
+		fOpenError.clear();
 }
 
 
@@ -320,6 +351,8 @@ DoseWindow::SaveTo(BMessage& settings) const
 	settings.AddString("dose", fDoseControl->Text());
 	settings.AddString("target", fTargetControl->Text());
 	settings.AddString("strength", fStrengthControl->Text());
+	settings.AddInt32("tab", fTabs->Selection());
+	settings.AddInt32("period", fScheduleView->CurrentPeriod());
 }
 
 
@@ -749,6 +782,54 @@ DoseWindow::_Show(const char* heading, const char* body)
 		&color);
 	fAnswer->SetFontAndColor(0, strlen(heading), be_bold_font, B_FONT_ALL,
 		&color);
+}
+
+
+dose::MedBook&
+DoseWindow::Meds()
+{
+	return fMedBook;
+}
+
+
+bool
+DoseWindow::CalculatorMix(Mix& mix, BString& problem)
+{
+	Input input = {};
+	if (!_ReadInput(input, problem))
+		return false;
+	Result result = Solve(input);
+	if (result.problem != kNoProblem) {
+		problem = "the calculator shows a problem with these values.";
+		return false;
+	}
+	mix.syringe = fSyringe;
+	mix.vialNg = input.vialNg;
+	mix.waterNl = result.waterNl;
+	mix.doseNg = input.doseNg;
+	return true;
+}
+
+
+void
+DoseWindow::BookChanged()
+{
+	fMedsView->Refresh();
+	fScheduleView->Refresh();
+	fLogView->Refresh();
+}
+
+
+void
+DoseWindow::ShowError(const char* what, const std::string& error)
+{
+	BString text(what);
+	if (!error.empty())
+		text << "\n\n" << error.c_str();
+	BAlert* alert = new BAlert("Peptide Dose", text.String(), "OK", NULL,
+		NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT);
+	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+	alert->Go(NULL);
 }
 
 

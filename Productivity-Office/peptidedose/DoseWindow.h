@@ -12,26 +12,43 @@
 #include <Window.h>
 
 #include "DoseMath.h"
+#include "MedBook.h"
+#include "TrackerHost.h"
 
 class BMenuBar;
 class BMenuField;
 class BPopUpMenu;
 class BStringView;
+class BTabView;
+class LogView;
+class MedsView;
+class ScheduleView;
 class BTextControl;
 class BTextView;
 class SyringeView;
 
-class DoseWindow : public BWindow {
+class DoseWindow : public BWindow, public TrackerHost {
 public:
 							DoseWindow(const BMessage& settings);
+	virtual					~DoseWindow();
 
 	virtual	void			MessageReceived(BMessage* message);
 	virtual	bool			QuitRequested();
 
 			void			SaveTo(BMessage& settings) const;
 
+	// TrackerHost
+	virtual	dose::MedBook&	Meds();
+	virtual	bool			CalculatorMix(dose::Mix& mix,
+								BString& problem);
+	virtual	void			BookChanged();
+	virtual	void			ShowError(const char* what,
+								const std::string& error);
+
 private:
 			BMenuBar*		_BuildMenuBar();
+			BView*			_BuildCalculator();
+			void			_OpenDatabase();
 			BPopUpMenu*		_BuildModeMenu();
 			BPopUpMenu*		_BuildSyringeMenu();
 			BPopUpMenu*		_BuildDoseUnitMenu();
@@ -71,6 +88,13 @@ private:
 			SyringeView*	fSyringeView;
 			BTextView*		fAnswer;
 			BTextView*		fMixTable;
+
+			dose::MedBook	fMedBook;
+			std::string		fOpenError;
+			BTabView*		fTabs;
+			MedsView*		fMedsView;
+			ScheduleView*	fScheduleView;
+			LogView*		fLogView;
 };
 
 #endif	// PEPTIDE_DOSE_WINDOW_H
