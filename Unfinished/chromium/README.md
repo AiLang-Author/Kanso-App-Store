@@ -83,7 +83,13 @@ the library path:
 A window opened, example.com and Wikipedia loaded, and the address bar took a
 mouse click, typed text and Enter. Cursor changes and window moves worked.
 Not tested: menus, dialogs, scrolling, resize, maximize, full screen, several
-windows, closing, sound, video, a real PC.
+windows, closing, a real PC.
+
+A page that asks for a passkey used to abort the browser, because a build
+without udev has no HID service. It now gets a normal refusal. The number pad
+follows Num Lock and sends the number pad key codes. A 440 Hz tone, recorded
+at the ALSA output, was complete, with no gaps. Nobody has listened to it: the
+VM has no speaker.
 
 `--in-process-gpu` is required. The window belongs to the browser process, and
 a separate GPU process cannot draw in it.
@@ -92,11 +98,18 @@ a separate GPU process cannot draw in it.
 
 - **Compiled by Chromium's clang.** `kpac-sign.sh` refuses any ELF that the
   Kanso GCC did not build, so this cannot be signed yet.
-- **Runs with `--no-sandbox`.** The sandbox has not been tried on Kanso.
+- **The sandbox needs a root helper.** The Kanso kernel has no user
+  namespaces. Build `chrome_sandbox` and install it beside `chrome` as
+  `chrome-sandbox`, owner root, mode 4755. Then leave out `--no-sandbox`. The
+  new tab page came up this way, with seccomp on in every page process. Sites,
+  sound and video have not been tested with the sandbox on.
 - **No GPU drawing.** Frames are drawn in software.
 - **No system clipboard.** Copy and paste stay inside Chromium.
 - **No input method text.** Composed text is dropped.
-- **No sound.** `headless.gn` turns ALSA off.
+- **No USB security keys or passkeys.** They need udev.
+- **No H.264 or AAC, and no Widevine.** This build has
+  `proprietary_codecs = false` and `enable_widevine = false`, so Prime Video
+  and similar sites cannot play.
 - Some scripts have no font and show as boxes.
 - **No NSS, no D-Bus.** The link uses stubs; real NSS comes after chrome
   links.

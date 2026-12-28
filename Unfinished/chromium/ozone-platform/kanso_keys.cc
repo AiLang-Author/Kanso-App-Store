@@ -144,6 +144,38 @@ DomCode CodeForNativeKey(int32_t native) {
   return DomCode::NONE;
 }
 
+struct NumpadRow {
+  DomCode code;
+  KeyboardCode digit;
+  DomKey::Base key;
+  KeyboardCode key_code;
+};
+
+// The number pad keys that Num Lock changes: the key code with a digit, and
+// the key without one.
+constexpr NumpadRow kNumpadRows[] = {
+    {DomCode::NUMPAD0, VKEY_NUMPAD0, DomKey::INSERT, VKEY_INSERT},
+    {DomCode::NUMPAD1, VKEY_NUMPAD1, DomKey::END, VKEY_END},
+    {DomCode::NUMPAD2, VKEY_NUMPAD2, DomKey::ARROW_DOWN, VKEY_DOWN},
+    {DomCode::NUMPAD3, VKEY_NUMPAD3, DomKey::PAGE_DOWN, VKEY_NEXT},
+    {DomCode::NUMPAD4, VKEY_NUMPAD4, DomKey::ARROW_LEFT, VKEY_LEFT},
+    {DomCode::NUMPAD5, VKEY_NUMPAD5, DomKey::CLEAR, VKEY_CLEAR},
+    {DomCode::NUMPAD6, VKEY_NUMPAD6, DomKey::ARROW_RIGHT, VKEY_RIGHT},
+    {DomCode::NUMPAD7, VKEY_NUMPAD7, DomKey::HOME, VKEY_HOME},
+    {DomCode::NUMPAD8, VKEY_NUMPAD8, DomKey::ARROW_UP, VKEY_UP},
+    {DomCode::NUMPAD9, VKEY_NUMPAD9, DomKey::PAGE_UP, VKEY_PRIOR},
+    {DomCode::NUMPAD_DECIMAL, VKEY_DECIMAL, DomKey::DEL, VKEY_DELETE},
+};
+
+const NumpadRow* NumpadRowForCode(DomCode code) {
+  for (const NumpadRow& row : kNumpadRows) {
+    if (row.code == code) {
+      return &row;
+    }
+  }
+  return nullptr;
+}
+
 std::optional<base_icu::UChar32> FirstCharacter(
     const kanso_ozone_event& event) {
   if (event.text_len <= 0 || event.text_len > KANSO_OZONE_TEXT_MAX) {
@@ -217,6 +249,19 @@ KeyEvent KansoKeyEvent(const kanso_ozone_event& event, bool repeat) {
   KeyboardCode key_code = VKEY_UNKNOWN;
   if (!DomCodeToUsLayoutDomKey(code, flags, &key, &key_code)) {
     key_code = DomCodeToUsLayoutNonLocatedKeyboardCode(code);
+  }
+
+  // Num Lock and Shift choose between the digit and the other key, the same
+  // rule as BKeymap::GetChars().
+  if (const NumpadRow* row = NumpadRowForCode(code)) {
+    const bool num_lock = flags & EF_NUM_LOCK_ON;
+    const bool shift = flags & EF_SHIFT_DOWN;
+    if (num_lock != shift) {
+      key_code = row->digit;
+    } else {
+      key = DomKey(row->key);
+      key_code = row->key_code;
+    }
   }
 
   // Named keys keep the name. A printing key takes the character of the

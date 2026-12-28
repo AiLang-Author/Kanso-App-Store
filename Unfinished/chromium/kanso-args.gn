@@ -38,3 +38,6 @@ use_siso = false
 # repository, and it opens libkanso_ozone.so at run time.
 ozone_extra_path = "//ui/ozone/platform/kanso/ozone_extra.gni"
 ozone_platform = "kanso"
+
+# Sound. headless.gn turns ALSA off.
+use_alsa = true
