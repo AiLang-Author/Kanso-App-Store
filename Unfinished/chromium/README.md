@@ -94,6 +94,12 @@ VM has no speaker.
 `--in-process-gpu` is required. The window belongs to the browser process, and
 a separate GPU process cannot draw in it.
 
+## Search
+
+`searxng-policy.json` goes to `/etc/chromium/policies/managed/searxng.json`. It
+makes the system's own SearXNG the address bar search and the new tab page, and
+turns search suggestions off. Chromium then says that it is managed.
+
 ## What does not work
 
 - **Compiled by Chromium's clang.** `kpac-sign.sh` refuses any ELF that the

@@ -1,0 +1,8 @@
+{
+	"DefaultSearchProviderEnabled": true,
+	"DefaultSearchProviderName": "SearXNG",
+	"DefaultSearchProviderKeyword": "searxng",
+	"DefaultSearchProviderSearchURL": "http://127.0.0.1:8888/search?q={searchTerms}",
+	"SearchSuggestEnabled": false,
+	"NewTabPageLocation": "http://127.0.0.1:8888/"
+}
