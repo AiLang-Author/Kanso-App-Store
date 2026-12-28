@@ -1,0 +1,5 @@
+# The engine, version 1.4.2, with the two libraries that it has as submodules.
+git zl-equalizer https://github.com/ZL-Audio/ZLEqualizer.git ba876721091e6288a4e6b21ab4e7de29f066a810
+git zl-equalizer-highway https://github.com/ZL-Audio/highway 2607d3b5b0113992fe84d3848859eae13b3b52c1
+git zl-equalizer-fft https://github.com/ZL-Audio/zldsp_fft 73e96f1c05b8d8846b8a514bdb6e0931e55f3693
+use System-Libraries/audio-plugins/vst3-renku

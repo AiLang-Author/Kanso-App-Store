@@ -1,0 +1,36 @@
+date: 2026-12-27
+commit: the one that adds this file
+version: 1.4.2
+machine: QEMU, Kanso OS V1 Beta R4.1, the MediaWerks 9.11.0.6 sources
+result: OK
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from the FX panel of a track and closes
+             again, also when the effect is taken away while it plays, or when
+             MediaWerks quits with a menu of the plug-in open. Tried: adding
+             bands in the graph, dragging, wheel, the menus of a band and of the
+             graph, dynamic and learn, the keyboard, the credits, making the
+             window smaller and larger. The spectrum and the gain of a dynamic
+             band move while it plays. About 330 random clicks, drags and keys
+             during playback: no crash.
+Sound        Without bands a mixdown is the dry track to the bit in Minimum
+             Phase, and in Zero Phase, which has a delay of 8192 samples, there
+             is no measurable difference. Two mixdowns with a dynamic band are
+             the same to the bit once Learn is off.
+Song         Saved, quit and opened again: the bands and settings are back.
+
+On the build machine
+Curves       All six structures at 48 kHz: a peak of 6 dB at 1 kHz gives 6.00 to
+             6.02 dB, the delay is what the plug-in reports (0, 0, 0, 512, 1024
+             and 8192 samples).
+Dynamics     A target of -12 dB with a threshold of -30 dB: 0 dB for a tone at
+             -50 dB, -5.67 at -30, -12.00 at -20. The same from the side-chain.
+Also         The same for any block size, and again after a restart. Random
+             settings and bad samples, 8 to 384 kHz: no faults. Address and
+             undefined behaviour sanitizers clean.
+Clicks       A jump of gain, frequency, Q or output from end to end stays 48 dB
+             down or better. Turning on or off and changing the kind of filter
+             comes to 21 to 25 dB down, as in the original.
+Load         24 bands at 48 kHz, half of them dynamic: up to 7% of a core.
+
+Not tested   A real sound card, mono tracks, a side-chain in MediaWerks.
