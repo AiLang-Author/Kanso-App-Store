@@ -1,0 +1,31 @@
+date: 2026-12-28
+commit: the one that adds this file
+version: 1.22
+machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.9
+result: OK
+screenshot: docs/screenshot.png
+
+Window       Opens in a native window from an audio track. Tried: each slider by
+             mouse, a double-click, the wheel, Tab and the arrow keys, Bypass.
+             The bar and its color follow the voice while the song plays. The
+             plug-in goes with undo while its window is open, and redo brings
+             it back with its settings. MediaWerks quits during playback with
+             the window open. 130 random clicks, drags and keys during
+             playback: no crash.
+Sound        A recording of speech with the noise of a fan 9 dB below it. Without
+             speech the mixdown is silent, with speech it keeps its level. It
+             is the same to the bit after save, quit and open. With Open early
+             at 0 and at 100 ms it is in time, also right after a change.
+Sample rate  In a song with 44100 Hz the window says that it does not work there.
+
+On the build machine
+Original     The tests of its makers pass, with checks for undefined behavior. The
+             mixdown against the engine of the original, run by itself: the
+             difference is 40 dB or more below the sound. It comes from where
+             the blocks of 10 ms begin; the original differs from itself more
+             than that when the sound is moved by 160 samples.
+Guitar       Plucked strings get 3 to 30 dB lower, with both settings tried. It is
+             not made for that.
+
+Not tested   A microphone, a track with one channel, the sound of a song with
+             44100 Hz.
