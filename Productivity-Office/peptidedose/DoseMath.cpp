@@ -157,6 +157,14 @@ UnitNl(const Syringe& syringe)
 }
 
 
+int64_t
+WaterForStrengthNl(const Syringe& syringe, int64_t vialNg,
+	int64_t ngPerUnit)
+{
+	return MulDivRound(vialNg, UnitNl(syringe), ngPerUnit);
+}
+
+
 const int64_t kMixWaterNl[] = {
 	500000, 1000000, 1500000, 2000000, 2500000, 3000000, 4000000, 5000000
 };
@@ -209,6 +217,21 @@ Solve(const Input& input)
 			input.targetNl);
 		if (result.waterNl > kMaxVolumeNl) {
 			result.problem = kWaterTooMuch;
+			return result;
+		}
+	} else if (input.mode == kSolveStrength) {
+		if (input.ngPerUnit <= 0) {
+			result.problem = kZeroInput;
+			return result;
+		}
+		result.waterNl = WaterForStrengthNl(syringe, input.vialNg,
+			input.ngPerUnit);
+		if (result.waterNl > kMaxVolumeNl) {
+			result.problem = kWaterTooMuch;
+			return result;
+		}
+		if (result.waterNl < UnitNl(syringe)) {
+			result.problem = kWaterTooLittle;
 			return result;
 		}
 	} else {

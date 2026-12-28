@@ -12,11 +12,14 @@ Works out how much to draw into a syringe for a dose from a vial of peptide powd
 Pick what to work out:
 
 - **How much to draw.** You know the water. Enter the peptide in the vial (mg), the bacteriostatic water you added (mL) and the dose (mcg or mg). It tells you the units or mL to draw.
-- **How much water to mix.** You know the draw. Enter the vial, the dose and how much each dose should fill the syringe. It tells you the water to add.
+- **How much water to mix (I know the units per dose).** Enter the vial, the dose and how much each dose should fill the syringe. It tells you the water to add.
+- **How much water to mix (I know the mcg per unit).** Enter the vial and how much peptide one unit of the syringe should hold (0.01 mL on a syringe marked in mL). It tells you the water to add, for example 10 mg at 50 mcg per unit is 2 mL (200 units).
+
+Both water answers give the water in mL and, on an insulin syringe, in units.
 
 Syringes: U-100 insulin 0.3, 0.5 and 1 mL; U-40 insulin 1 mL; tuberculin 1 mL (0.01 mL marks); Luer 3 mL and 5 mL. The window draws the chosen syringe with its marks, filled to the dose.
 
-Beside the answer, the **mix ratio** table lists, for the vial, what each amount of water gives: 0.5 to 5 mL, what one unit holds (0.01 mL on a syringe marked in mL), and how many units your dose is. Your own mix is the bold row. The answer repeats it in one line, for example "Mix ratio: 5 mg in 2 mL of water, 1 unit holds 25 mcg."
+Beside the answer, the **mix ratio** table lists, for the vial, what each amount of water gives: 0.5 to 5 mL (with the units on an insulin syringe), what one unit holds (0.01 mL on a syringe marked in mL), and how many units your dose is. Your own mix is the bold row. The answer repeats it in one line, for example "Mix ratio: 5 mg in 2 mL of water, 1 unit holds 25 mcg."
 
 The answer also gives:
 
@@ -57,7 +60,7 @@ Then start Peptide Dose. With the starting values (5 mg vial, 2 mL water, 250 mc
 
 ## What does not work
 
-- Seen on the R4.1 test VM on 2026-12-28: the window opens, the answer, the mix ratio table and the syringe drawing appear. Typing into the fields and switching modes by hand have not been recorded yet.
+- Seen on the R4.1 test VM on 2026-12-28: the window opens, the answer, the mix ratio table and the syringe drawing appear, in the draw mode and the mcg-per-unit mode. Typing into the fields and switching modes by hand have not been recorded yet.
 - No icon of its own yet.
 - No BMessage scripting suite yet.
 

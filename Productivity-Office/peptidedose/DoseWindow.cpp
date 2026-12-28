@@ -80,8 +80,9 @@ DoseWindow::DoseWindow(const BMessage& settings)
 	fSyringe(2),
 	fDoseInMg(false)
 {
-	if (settings.FindInt32("mode") == kSolveWater)
-		fMode = kSolveWater;
+	const int32 savedMode = settings.FindInt32("mode");
+	if (savedMode == kSolveWater || savedMode == kSolveStrength)
+		fMode = static_cast<Mode>(savedMode);
 	int32 syringe;
 	if (settings.FindInt32("syringe", &syringe) == B_OK
 		&& syringe >= 0 && syringe < kSyringeCount)
@@ -96,6 +97,10 @@ DoseWindow::DoseWindow(const BMessage& settings)
 	fDoseUnitField = new BMenuField("dose_unit", NULL, _BuildDoseUnitMenu());
 	fTargetControl = _BuildNumberField("target", "Draw for each dose:");
 	fTargetUnit = new BStringView("target_unit", "units");
+	fStrengthControl = _BuildNumberField("strength", "Each unit holds:");
+	fStrengthUnit = new BStringView("strength_unit", "mcg");
+	fStrengthControl->SetToolTip("How much peptide one unit of the syringe "
+		"should hold after mixing, in mcg.");
 
 	fVialControl->SetToolTip("The amount printed on the vial, in mg.");
 	fWaterControl->SetToolTip("The water you add to the vial, in mL.");
@@ -121,7 +126,7 @@ DoseWindow::DoseWindow(const BMessage& settings)
 	fMixTable->SetWordWrap(false);
 	fMixTable->SetStylable(true);
 	fMixTable->AdoptSystemColors();
-	fMixTable->SetTabWidth(be_plain_font->StringWidth("1 unit holds  "));
+	fMixTable->SetTabWidth(be_plain_font->StringWidth("2.5 mL (250 units)  "));
 	fMixTable->SetExplicitMinSize(BSize(
 		be_plain_font->StringWidth("m") * 26, line * 9));
 
@@ -140,6 +145,8 @@ DoseWindow::DoseWindow(const BMessage& settings)
 				.Add(fDoseUnitField, 2, 4)
 				.AddTextControl(fTargetControl, 0, 5)
 				.Add(fTargetUnit, 2, 5)
+				.AddTextControl(fStrengthControl, 0, 6)
+				.Add(fStrengthUnit, 2, 6)
 			.End()
 			.Add(new BSeparatorView(B_HORIZONTAL))
 			.Add(fSyringeView)
@@ -184,9 +191,10 @@ DoseWindow::_BuildModeMenu()
 	BPopUpMenu* menu = new BPopUpMenu("mode");
 	const char* labels[] = {
 		"How much to draw (I know the water)",
-		"How much water to mix (I know the draw)"
+		"How much water to mix (I know the units per dose)",
+		"How much water to mix (I know the mcg per unit)"
 	};
-	for (int32 i = 0; i < 2; i++) {
+	for (int32 i = 0; i < 3; i++) {
 		BMessage* message = new BMessage(kMsgMode);
 		message->AddInt32("mode", i);
 		BMenuItem* item = new BMenuItem(labels[i], message);
@@ -277,6 +285,10 @@ DoseWindow::_Restore(const BMessage& settings)
 		fTargetControl->SetText(text);
 	else
 		fTargetControl->SetText("10");
+	if (settings.FindString("strength", &text) == B_OK)
+		fStrengthControl->SetText(text);
+	else
+		fStrengthControl->SetText("25");
 }
 
 
@@ -287,6 +299,7 @@ DoseWindow::_ResetValues()
 	fWaterControl->SetText("");
 	fDoseControl->SetText("");
 	fTargetControl->SetText("");
+	fStrengthControl->SetText("");
 	fVialControl->MakeFocus(true);
 	_Recalculate();
 }
@@ -304,6 +317,7 @@ DoseWindow::SaveTo(BMessage& settings) const
 	settings.AddString("water", fWaterControl->Text());
 	settings.AddString("dose", fDoseControl->Text());
 	settings.AddString("target", fTargetControl->Text());
+	settings.AddString("strength", fStrengthControl->Text());
 }
 
 
@@ -329,7 +343,8 @@ DoseWindow::MessageReceived(BMessage* message)
 		{
 			int32 mode;
 			if (message->FindInt32("mode", &mode) == B_OK)
-				fMode = mode == kSolveWater ? kSolveWater : kSolveDraw;
+				fMode = mode == kSolveWater || mode == kSolveStrength
+					? static_cast<Mode>(mode) : kSolveDraw;
 			_UpdateModeControls();
 			_Recalculate();
 			break;
@@ -371,13 +386,17 @@ DoseWindow::_UpdateModeControls()
 {
 	fWaterControl->SetEnabled(fMode == kSolveDraw);
 	fTargetControl->SetEnabled(fMode == kSolveWater);
+	fStrengthControl->SetEnabled(fMode == kSolveStrength);
 }
 
 
 void
 DoseWindow::_UpdateUnitLabels()
 {
-	fTargetUnit->SetText(kSyringes[fSyringe].unitsPerMl > 0 ? "units" : "mL");
+	const bool units = kSyringes[fSyringe].unitsPerMl > 0;
+	fTargetUnit->SetText(units ? "units" : "mL");
+	fStrengthControl->SetLabel(units ? "Each unit holds:"
+		: "Each 0.01 mL holds:");
 }
 
 
@@ -409,6 +428,18 @@ DoseWindow::_ReadInput(Input& input, BString& error)
 		}
 		// Thousandths of a mL to nanolitres.
 		input.waterNl *= 1000;
+		return true;
+	}
+
+	if (fMode == kSolveStrength) {
+		if (!ParseFixed(fStrengthControl->Text(), 3, kMaxMassNg,
+				input.ngPerUnit)
+			|| input.ngPerUnit == 0) {
+			error = syringe.unitsPerMl > 0
+				? "Enter how many mcg each unit should hold."
+				: "Enter how many mcg each 0.01 mL should hold.";
+			return false;
+		}
 		return true;
 	}
 
@@ -462,7 +493,15 @@ DoseWindow::_Recalculate()
 		case kWaterTooMuch:
 			fSyringeView->SetFill(fSyringe, 0, false);
 			_Show("That needs more than 100 mL of water.",
-				"Choose a larger draw for each dose, or a smaller vial.");
+				fMode == kSolveStrength
+					? "Choose a stronger mix (more mcg per unit)."
+					: "Choose a larger draw for each dose, or a smaller vial.");
+			return;
+		case kWaterTooLittle:
+			fSyringeView->SetFill(fSyringe, 0, false);
+			_Show("That is less water than one unit of the syringe.",
+				"Each unit cannot hold more than the whole vial. Check the "
+				"mcg per unit and the vial amount.");
 			return;
 		case kZeroInput:
 			fSyringeView->SetFill(fSyringe, 0, false);
@@ -486,9 +525,14 @@ DoseWindow::_DescribeResult(const Input& input, const Result& result,
 {
 	const Syringe& syringe = kSyringes[fSyringe];
 
-	if (input.mode == kSolveWater) {
+	if (input.mode == kSolveWater || input.mode == kSolveStrength) {
 		heading << "Mix ";
 		AppendMl(heading, result.waterNl);
+		if (syringe.unitsPerMl > 0) {
+			heading << " (";
+			AppendReading(heading, syringe, result.waterNl);
+			heading << ")";
+		}
 		heading << " of bacteriostatic water into the ";
 		AppendMass(heading, input.vialNg);
 		heading << " vial.";
@@ -621,6 +665,12 @@ DoseWindow::_ShowMixTable(const Input& input, int64_t yourWaterNl)
 
 	for (int32 i = 0; i < count; i++) {
 		AppendMl(text, waters[i]);
+		if (units) {
+			// The water as this syringe measures it.
+			text << " (";
+			AppendReading(text, syringe, waters[i]);
+			text << ")";
+		}
 		text << "\t";
 		AppendMass(text, MulDivRound(input.vialNg, unitNl, waters[i]));
 		text << "\t";

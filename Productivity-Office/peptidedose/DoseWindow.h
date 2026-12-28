@@ -64,6 +64,8 @@ private:
 			BMenuField*		fDoseUnitField;
 			BTextControl*	fTargetControl;
 			BStringView*	fTargetUnit;
+			BTextControl*	fStrengthControl;
+			BStringView*	fStrengthUnit;
 			SyringeView*	fSyringeView;
 			BTextView*		fAnswer;
 			BTextView*		fMixTable;

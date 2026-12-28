@@ -77,6 +77,10 @@ int64_t UnitNl(const Syringe& syringe);
 extern const int64_t kMixWaterNl[];
 extern const int32_t kMixWaterCount;
 
+// Water that makes one UnitNl of the mixed vial hold ngPerUnit.
+int64_t WaterForStrengthNl(const Syringe& syringe, int64_t vialNg,
+	int64_t ngPerUnit);
+
 // Formats a volume as the syringe reads it: "25 units" on an insulin
 // syringe, "0.25 mL" on one marked in mL.
 void FormatOnSyringe(const Syringe& syringe, int64_t volumeNl,
@@ -84,7 +88,8 @@ void FormatOnSyringe(const Syringe& syringe, int64_t volumeNl,
 
 enum Mode {
 	kSolveDraw = 0,		// water given: how much to draw
-	kSolveWater = 1		// draw given: how much water to add
+	kSolveWater = 1,	// draw given: how much water to add
+	kSolveStrength = 2	// mass per unit given: how much water to add
 };
 
 struct Input {
@@ -94,12 +99,14 @@ struct Input {
 	int64_t		waterNl;	// kSolveDraw
 	int64_t		doseNg;
 	int64_t		targetNl;	// kSolveWater
+	int64_t		ngPerUnit;	// kSolveStrength: what one UnitNl holds
 };
 
 enum Problem {
 	kNoProblem = 0,
 	kDoseOverVial,		// the dose is more than the whole vial
-	kWaterTooMuch,		// kSolveWater asked for more than kMaxVolumeNl
+	kWaterTooMuch,		// the water asked for is over kMaxVolumeNl
+	kWaterTooLittle,	// kSolveStrength: less water than one unit
 	kZeroInput
 };
 

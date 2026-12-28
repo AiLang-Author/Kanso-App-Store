@@ -231,6 +231,47 @@ TestMixRatio()
 
 
 static void
+TestSolveStrength()
+{
+	// 5 mg vial, each U-100 unit should hold 25 mcg: 2 mL of water.
+	Input input = {};
+	input.mode = kSolveStrength;
+	input.syringe = 2;
+	input.vialNg = 5 * kNgPerMg;
+	input.doseNg = 250 * kNgPerMcg;
+	input.ngPerUnit = 25 * kNgPerMcg;
+	Result r = Solve(input);
+	CheckInt("strength problem", r.problem, kNoProblem);
+	CheckInt("strength water", r.waterNl, 2 * kNlPerMl);
+	CheckInt("strength draw", r.drawNl, 100000);
+
+	// 10 mg, 100 mcg per unit: 1 mL. On U-40, 100 mcg per unit: 2.5 mL.
+	input.vialNg = 10 * kNgPerMg;
+	input.ngPerUnit = 100 * kNgPerMcg;
+	CheckInt("strength 10mg", Solve(input).waterNl, 1 * kNlPerMl);
+	input.syringe = 3;
+	CheckInt("strength U-40", Solve(input).waterNl, 2500000);
+
+	// Tuberculin: 0.01 mL holds 50 mcg of a 5 mg vial: 1 mL.
+	input.syringe = 4;
+	input.vialNg = 5 * kNgPerMg;
+	input.ngPerUnit = 50 * kNgPerMcg;
+	CheckInt("strength tuberculin", Solve(input).waterNl, 1 * kNlPerMl);
+
+	// More per unit than the vial holds: under one unit of water.
+	input.ngPerUnit = 6 * kNgPerMg;
+	CheckInt("strength too little", Solve(input).problem, kWaterTooLittle);
+	// 1 ng per unit of 1000 mg: far over 100 mL.
+	input.vialNg = kMaxMassNg;
+	input.ngPerUnit = 1;
+	input.doseNg = 1;
+	CheckInt("strength too much", Solve(input).problem, kWaterTooMuch);
+	input.ngPerUnit = 0;
+	CheckInt("strength zero", Solve(input).problem, kZeroInput);
+}
+
+
+static void
 TestProblems()
 {
 	Input input = {};
@@ -285,6 +326,7 @@ main()
 	TestTooSmall();
 	TestSolveWater();
 	TestMixRatio();
+	TestSolveStrength();
 	TestProblems();
 	TestLimits();
 	if (sFailures != 0) {
