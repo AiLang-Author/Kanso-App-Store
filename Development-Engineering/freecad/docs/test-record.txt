@@ -1,0 +1,27 @@
+date: 2026-12-28
+commit: the one that adds this file
+version: 1.1.4
+machine: QEMU, Kanso OS V1 Beta R4.1, qt6-base 6.10.3.4, no graphics card
+result: OK
+screenshot: docs/screenshot.png
+
+The gaps are in README.md, under What does not work.
+
+Window       Start page, menus, Preferences, German and back to English. New
+             document, body, sketch with a rectangle, pad with its live preview,
+             zoom, navigation cube, panels over the 3D view. Open and save through
+             the file window. Alt+Q asks about unsaved changes. All workbenches
+             open. The Addon Manager loads its list from the internet.
+             92 times into a sketch and out again, with the mouse over the
+             toolbars: no crash and no freeze (with an earlier build of the
+             package that had the same FreeCAD).
+Features     From a script in the window: sketch, pad, pocket, fillet; a drawing
+             page saved as PDF and SVG; a CAM job with a profile; an FEM analysis
+             without solving it; a BIM wall; saving, STEP export.
+No window    FreeCADCmd: the modules load. A cut solid has the right volume, also
+             after STEP, STL, and save and open. File names with accents.
+
+Not tested   A graphics card. Large models. Installing an add-on. Starting from the
+             menu, which needs the signed package. Printing. A build from newly
+             downloaded sources with build.sh in one go: the parts were built one
+             after the other by the scripts it calls, or by the same commands.

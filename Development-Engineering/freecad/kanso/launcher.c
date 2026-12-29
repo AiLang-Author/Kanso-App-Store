@@ -1,31 +1,49 @@
+/*
+ * /usr/bin/FreeCAD and /usr/bin/FreeCADCmd for the freecad package.
+ *
+ * Qt comes from the qt6-base and qt6-svg library packages, which this
+ * package requires. The launcher points Qt at their plug-ins, asks Kanso's
+ * window plug-in for OpenGL, which it leaves off for other programs, and
+ * runs the program of the same name from the package.
+ *
+ * Python takes the encoding of file names from the locale, and Kanso sets no
+ * locale variables. Without LC_CTYPE a file name with an accent fails.
+ *
+ * Build: gcc -O2 -o FreeCAD launcher.c
+ */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
-int main(int argc, char **argv) {
-    (void)argc;
-    setenv("HOME", "/users/admin", 1);
-    setenv("USER", "admin", 1);
-    setenv("LOGNAME", "admin", 1);
-    setenv("XDG_CONFIG_HOME", "/users/admin/.config", 1);
-    setenv("XDG_CACHE_HOME", "/users/admin/.cache", 1);
-    setenv("XDG_RUNTIME_DIR", "/tmp", 1);
-    setenv("QT_QPA_PLATFORM", "haiku", 1);
-    setenv("QT_PLUGIN_PATH",
-           "/usr/local/freecad/plugins:/usr/lib/kanso/lib/qt6-base/plugins", 1);
-    setenv("QT_QPA_PLATFORM_PLUGIN_PATH", "/usr/local/freecad/plugins/platforms", 1);
-    setenv("LD_LIBRARY_PATH",
-           "/usr/lib/kanso/lib/qt6-base/lib:/usr/lib/kanso/lib/qt6-svg/lib:"
-           "/usr/local/freecad/lib:/usr/local/freecad/extra", 1);
-    setenv("LD_PRELOAD", "/usr/local/freecad/extra/libfcgl.so", 1);
-    setenv("QT_WIDGETS_RHI", "0", 1);
-    /* Isolated Python config ignores PYTHONUTF8. The filesystem encoding is
-       whatever setlocale(LC_ALL, "") picked up. This guest has C.UTF-8. */
-    setenv("LANG", "C.UTF-8", 1);
-    setenv("LC_ALL", "C.UTF-8", 1);
-    if (chdir("/users/admin/FreeCAD") != 0)
-        perror("chdir");
-    argv[0] = "/usr/local/freecad/bin/FreeCAD";
-    execv(argv[0], argv);
-    perror("exec FreeCAD");
-    return 127;
+
+#define PKG "/usr/lib/kanso/freecad"
+#define LIB "/usr/lib/kanso/lib"
+
+static int
+is_set(const char* name)
+{
+	const char* value = getenv(name);
+	return value != NULL && *value != '\0';
+}
+
+int
+main(int argc, char** argv)
+{
+	const char* name = argc > 0 ? strrchr(argv[0], '/') : NULL;
+	const char* program = PKG "/bin/FreeCAD";
+
+	name = name != NULL ? name + 1 : argc > 0 ? argv[0] : "";
+	if (strcmp(name, "FreeCADCmd") == 0)
+		program = PKG "/bin/FreeCADCmd";
+
+	setenv("QT_PLUGIN_PATH", LIB "/qt6-base/plugins:" LIB "/qt6-svg/plugins", 1);
+	setenv("QT_QPA_PLATFORM", "haiku", 1);
+	setenv("KANSO_QT_OPENGL", "1", 1);
+	if (!is_set("LC_ALL") && !is_set("LC_CTYPE") && !is_set("LANG"))
+		setenv("LC_CTYPE", "C.UTF-8", 1);
+
+	execv(program, argv);
+	fprintf(stderr, "%s: cannot start %s: %s\n", name, program, strerror(errno));
+	return 127;
 }

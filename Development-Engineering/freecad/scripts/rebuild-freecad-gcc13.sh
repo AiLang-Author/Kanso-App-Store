@@ -45,7 +45,7 @@ if [ ! -x "$CXX" ]; then
   die "missing $CXX"
 fi
 mkdir -p "$PREFIX/bin" "$PREFIX/include/GL" "$PREFIX/share" "$ROOT/build" "$ROOT/stamps"
-command -v swig >/dev/null || [ -x "$PREFIX/bin/swig" ] || die "swig is missing: build-deps.sh builds it"
+command -v swig >/dev/null || [ -x "$PREFIX/bin/swig" ] || die "swig 4 is missing"
 for h in gl.h glext.h glcorearb.h; do
   ln -sfn "$GLINC/$h" "$PREFIX/include/GL/$h"
 done
