@@ -1,0 +1,2468 @@
+Gives Cardinal a native Kanso window, file panel and folders, and leaves out Carla and Ildaeil.
+MediaWerks gives plug-ins a BView, not an X11 window, and every window has a thread of its own.
+
+diff --git a/plugins/Cardinal/src/ImGuiWidget.cpp b/plugins/Cardinal/src/ImGuiWidget.cpp
+index de259e7..f463a96 100644
+--- a/plugins/Cardinal/src/ImGuiWidget.cpp
++++ b/plugins/Cardinal/src/ImGuiWidget.cpp
+@@ -303,8 +303,8 @@ void ImGuiWidget::onHover(const HoverEvent& e)
+     ImGui::SetCurrentContext(imData->context);
+ 
+     ImGuiIO& io(ImGui::GetIO());
+-    io.MousePos.x = e.pos.x + e.mouseDelta.x;
+-    io.MousePos.y = e.pos.y + e.mouseDelta.y;
++    io.MousePos.x = e.pos.x;
++    io.MousePos.y = e.pos.y;
+ 
+     if (d_isNotEqual(imData->scaleFactor, 1.0f))
+     {
+@@ -318,8 +318,8 @@ void ImGuiWidget::onDragHover(const DragHoverEvent& e)
+     ImGui::SetCurrentContext(imData->context);
+ 
+     ImGuiIO& io(ImGui::GetIO());
+-    io.MousePos.x = e.pos.x + e.mouseDelta.x;
+-    io.MousePos.y = e.pos.y + e.mouseDelta.y;
++    io.MousePos.x = e.pos.x;
++    io.MousePos.y = e.pos.y;
+ 
+     if (d_isNotEqual(imData->scaleFactor, 1.0f))
+     {
+diff --git a/plugins/Makefile b/plugins/Makefile
+index f14a2e4..84779f8 100644
+--- a/plugins/Makefile
++++ b/plugins/Makefile
+@@ -258,10 +258,12 @@ endif
+ ifneq ($(MOD_BUILD),true)
+ PLUGIN_FILES += Cardinal/src/AudioFile.cpp
+ ifneq ($(WASM),true)
++ifneq ($(HAIKU),true)
+ PLUGIN_FILES += Cardinal/src/Carla.cpp
+ PLUGIN_FILES += Cardinal/src/Ildaeil.cpp
+ endif
+ endif
++endif
+ 
+ ifneq ($(HEADLESS),true)
+ PLUGIN_FILES += Cardinal/src/ImGuiWidget.cpp
+diff --git a/plugins/plugins.cpp b/plugins/plugins.cpp
+index ac13d31..81d663b 100644
+--- a/plugins/plugins.cpp
++++ b/plugins/plugins.cpp
+@@ -1182,7 +1182,7 @@ static void initStatic__Cardinal()
+        #else
+         spl.removeModule("AudioFile");
+        #endif
+-       #if !(defined(DISTRHO_OS_WASM) || defined(__MOD_DEVICES__))
++       #if !(defined(DISTRHO_OS_WASM) || defined(__MOD_DEVICES__) || defined(DISTRHO_KANSO))
+         p->addModel(modelCarla);
+         p->addModel(modelIldaeil);
+        #else
+diff --git a/src/CardinalCommon.cpp b/src/CardinalCommon.cpp
+index 2875e59..cbd0aed 100644
+--- a/src/CardinalCommon.cpp
++++ b/src/CardinalCommon.cpp
+@@ -626,7 +626,12 @@ Initializer::Initializer(const CardinalBasePlugin* const plugin, const CardinalB
+ 
+     if (asset::userDir.empty())
+     {
++       #ifdef DISTRHO_OS_HAIKU
++        // everything that belongs to MediaWerks is in one folder
++        asset::userDir = system::join(getSpecialDir(kSpecialDirHome), "MediaWerks", "Presets", "Cardinal");
++       #else
+         asset::userDir = system::join(getSpecialDir(kSpecialDirDocuments), "Cardinal");
++       #endif
+ 
+         if (isRealInstance)
+         {
+@@ -637,7 +642,7 @@ Initializer::Initializer(const CardinalBasePlugin* const plugin, const CardinalB
+                 Module.FS.syncfs(true, function(err) { if (!err) { dynCall('vi', $0, [$1]) } });
+             }, WebBrowserDataLoaded, this);
+            #else
+-            system::createDirectory(asset::userDir);
++            system::createDirectories(asset::userDir);
+            #endif
+         }
+     }
+@@ -645,10 +650,14 @@ Initializer::Initializer(const CardinalBasePlugin* const plugin, const CardinalB
+    #ifndef CARDINAL_COMMON_DSP_ONLY
+     if (asset::configDir.empty())
+     {
++       #ifdef DISTRHO_OS_HAIKU
++        asset::configDir = system::join(getSpecialDir(kSpecialDirHome), "config", "settings", "Cardinal");
++       #else
+         asset::configDir = system::join(getSpecialDir(kSpecialDirConfig), "Cardinal");
++       #endif
+ 
+         if (isRealInstance)
+-            system::createDirectory(asset::configDir);
++            system::createDirectories(asset::configDir);
+     }
+    #endif
+    
+@@ -974,7 +983,11 @@ void loadDialog()
+         if (! APP->patch->path.empty())
+             dir = system::getDirectory(APP->patch->path);
+         else
++#ifdef DISTRHO_OS_HAIKU
++            dir = asset::userDir;
++#else
+             dir = homeDir();
++#endif
+ 
+         CardinalPluginContext* const pcontext = static_cast<CardinalPluginContext*>(APP);
+         DISTRHO_SAFE_ASSERT_RETURN(pcontext != nullptr,);
+diff --git a/src/CardinalPlugin.cpp b/src/CardinalPlugin.cpp
+index 7296376..4ada765 100644
+--- a/src/CardinalPlugin.cpp
++++ b/src/CardinalPlugin.cpp
+@@ -144,6 +144,56 @@ float RackKnobModeToFloat(const rack::settings::KnobMode knobMode) noexcept
+ 
+ // -----------------------------------------------------------------------------------------------------------
+ 
++#ifdef DISTRHO_OS_HAIKU
++END_NAMESPACE_DISTRHO
++# include "HaikuLock.hpp"
++namespace rack {
++namespace window {
++void* WindowGraphicsEnter(Window* window);
++void WindowGraphicsLeave(void* graphics);
++}
++}
++namespace rack {
++Context* contextGetMaybe();
++}
++START_NAMESPACE_DISTRHO
++
++// Hosts save and load in another thread than the one of the window.
++// Modules that come and go need a graphics context to be current.
++struct ScopedContext {
++    const DGL_NAMESPACE::ScopedHaikuLock lock;
++    rack::Context* const previous;
++    void* graphics;
++
++    ScopedContext(const CardinalBasePlugin* const plugin)
++        : lock(),
++          previous(rack::contextGetMaybe()),
++          graphics(nullptr)
++    {
++        rack::contextSet(plugin->context);
++        enterGraphics(plugin->context->window);
++    }
++
++    ~ScopedContext()
++    {
++        leaveGraphics();
++        rack::contextSet(previous);
++    }
++
++    void enterGraphics(rack::window::Window* const window)
++    {
++        if (graphics == nullptr && window != nullptr)
++            graphics = rack::window::WindowGraphicsEnter(window);
++    }
++
++    void leaveGraphics()
++    {
++        if (graphics != nullptr)
++            rack::window::WindowGraphicsLeave(graphics);
++        graphics = nullptr;
++    }
++};
++#else
+ struct ScopedContext {
+     ScopedContext(const CardinalBasePlugin* const plugin)
+     {
+@@ -155,6 +205,7 @@ struct ScopedContext {
+         rack::contextSet(nullptr);
+     }
+ };
++#endif
+ 
+ // -----------------------------------------------------------------------------------------------------------
+ 
+@@ -285,7 +336,10 @@ public:
+         context->bufferSize = getBufferSize();
+         context->sampleRate = sampleRate;
+ 
+-        const ScopedContext sc(this);
++       #ifndef DISTRHO_OS_HAIKU
++        const
++       #endif
++        ScopedContext sc(this);
+ 
+         context->engine = new rack::engine::Engine;
+         context->engine->setSampleRate(sampleRate);
+@@ -303,6 +357,10 @@ public:
+         if (! isDummyInstance())
+             context->window = new rack::window::Window;
+ 
++       #ifdef DISTRHO_OS_HAIKU
++        sc.enterGraphics(context->window);
++       #endif
++
+        #ifdef DISTRHO_OS_WASM
+         if ((rack::patchStorageSlug = getPatchStorageSlug()) == nullptr &&
+             (rack::patchRemoteURL = getPatchRemoteURL()) == nullptr &&
+@@ -326,8 +384,14 @@ public:
+        #endif
+ 
+         {
+-            const ScopedContext sc(this);
++           #ifndef DISTRHO_OS_HAIKU
++            const
++           #endif
++            ScopedContext sc(this);
+             context->patch->clear();
++           #ifdef DISTRHO_OS_HAIKU
++            sc.leaveGraphics(); // the window goes away with the context
++           #endif
+ 
+             // do a little dance to prevent context scene deletion from saving to temp dir
+            #if CARDINAL_VARIANT_MINI || !defined(HEADLESS)
+diff --git a/src/CardinalUI.cpp b/src/CardinalUI.cpp
+index 278e36a..30395cf 100644
+--- a/src/CardinalUI.cpp
++++ b/src/CardinalUI.cpp
+@@ -313,17 +313,28 @@ class CardinalUI : public CardinalBaseUI,
+    #endif
+ 
+     struct ScopedContext {
++       #ifdef DISTRHO_OS_HAIKU
++        const DGL_NAMESPACE::Window::ScopedGraphicsContext graphics;
++       #endif
+         CardinalPluginContext* const context;
+ 
+         ScopedContext(CardinalUI* const ui)
+-            : context(ui->context)
++            :
++             #ifdef DISTRHO_OS_HAIKU
++              graphics(ui->getWindow()),
++             #endif
++              context(ui->context)
+         {
+             rack::contextSet(context);
+             WindowParametersRestore(context->window);
+         }
+ 
+         ScopedContext(CardinalUI* const ui, const int mods)
+-            : context(ui->context)
++            :
++             #ifdef DISTRHO_OS_HAIKU
++              graphics(ui->getWindow()),
++             #endif
++              context(ui->context)
+         {
+             rack::contextSet(context);
+             rack::window::WindowSetMods(context->window, mods);
+@@ -498,7 +509,12 @@ public:
+ 
+         context->nativeWindowId = 0;
+ 
+-        rack::window::WindowSetPluginUI(context->window, nullptr);
++        {
++           #ifdef DISTRHO_OS_HAIKU
++            const DGL_NAMESPACE::Window::ScopedGraphicsContext sgc(getWindow());
++           #endif
++            rack::window::WindowSetPluginUI(context->window, nullptr);
++        }
+ 
+         context->tlw = nullptr;
+         context->ui = nullptr;
+@@ -1198,6 +1214,9 @@ protected:
+         if (filename == nullptr)
+             return;
+ 
++       #ifdef DISTRHO_OS_HAIKU
++        const DGL_NAMESPACE::Window::ScopedGraphicsContext sgc(getWindow());
++       #endif
+         rack::contextSet(context);
+         WindowParametersRestore(context->window);
+ 
+diff --git a/src/override/Window.cpp b/src/override/Window.cpp
+index 6457d04..92f206c 100644
+--- a/src/override/Window.cpp
++++ b/src/override/Window.cpp
+@@ -359,6 +359,26 @@ void WindowSetPluginRemote(Window* const window, NanoTopLevelWidget* const tlw)
+ 	}
+ }
+ 
++#ifdef DISTRHO_OS_HAIKU
++struct WindowGraphics {
++	DGL_NAMESPACE::Window::ScopedGraphicsContext context;
++	explicit WindowGraphics(DGL_NAMESPACE::Window& w) : context(w) {}
++};
++
++// makes the graphics context current that the window's NanoVG belongs to
++void* WindowGraphicsEnter(Window* const window)
++{
++	DGL_NAMESPACE::Window& w = window->internal->tlw != nullptr
++		? window->internal->tlw->getWindow() : window->internal->hiddenWindow;
++	return new WindowGraphics(w);
++}
++
++void WindowGraphicsLeave(void* const graphics)
++{
++	delete static_cast<WindowGraphics*>(graphics);
++}
++#endif
++
+ void WindowSetPluginUI(Window* const window, CardinalBaseUI* const ui)
+ {
+ 	// if nanovg context failed, init only bare minimum
+diff --git a/src/override/context.cpp b/src/override/context.cpp
+index f1ce13b..3346687 100644
+--- a/src/override/context.cpp
++++ b/src/override/context.cpp
+@@ -78,6 +78,12 @@ Context* contextGet() {
+ 	return threadContext;
+ }
+ 
++#ifdef DISTRHO_OS_HAIKU
++Context* contextGetMaybe() {
++	return threadContext;
++}
++#endif
++
+ // Apple's clang incorrectly compiles this function when -O2 or higher is enabled.
+ #ifdef ARCH_MAC
+ __attribute__((optnone))
+diff --git a/dpf/Makefile.base.mk b/dpf/Makefile.base.mk
+index f09cea9..a5eb614 100644
+--- a/dpf/Makefile.base.mk
++++ b/dpf/Makefile.base.mk
+@@ -458,7 +458,7 @@ endif
+ 
+ ifeq ($(HAIKU),true)
+ 
+-DGL_SYSTEM_LIBS += -lbe
++DGL_SYSTEM_LIBS += -lbe -ltracker -lkanso
+ 
+ else ifeq ($(MACOS),true)
+ 
+@@ -539,7 +539,7 @@ DGL_FLAGS   += -DHAVE_OPENGL
+ 
+ ifeq ($(HAIKU),true)
+ OPENGL_FLAGS =
+-OPENGL_LIBS  = -lGL
++OPENGL_LIBS  = -lGL -lEGL
+ else ifeq ($(MACOS),true)
+ OPENGL_FLAGS = -DGL_SILENCE_DEPRECATION=1 -Wno-deprecated-declarations
+ OPENGL_LIBS  = -framework OpenGL
+@@ -748,7 +748,7 @@ endif
+ # ---------------------------------------------------------------------------------------------------------------------
+ # Set VST3 binary directory, see https://vst3sdk-doc.diatonic.jp/doc/vstinterfaces/vst3loc.html
+ 
+-ifeq ($(LINUX),true)
++ifneq (,$(filter true,$(HAIKU) $(LINUX)))
+ # This must match `uname -m`, which differs from `gcc -dumpmachine` on PowerPC.
+ VST3_ARCHITECTURE := $(patsubst powerpc%,ppc%,$(TARGET_PROCESSOR))
+ VST3_BINARY_DIR = Contents/$(VST3_ARCHITECTURE)-linux
+diff --git a/dpf/Makefile.plugins.mk b/dpf/Makefile.plugins.mk
+index 0476199..9ec908f 100644
+--- a/dpf/Makefile.plugins.mk
++++ b/dpf/Makefile.plugins.mk
+@@ -353,7 +353,7 @@ endif
+ # ---------------------------------------------------------------------------------------------------------------------
+ # Set VST3 filename, see https://vst3sdk-doc.diatonic.jp/doc/vstinterfaces/vst3loc.html
+ 
+-ifeq ($(LINUX),true)
++ifneq (,$(filter true,$(HAIKU) $(LINUX)))
+ VST3_FILENAME = $(NAME).vst3/$(VST3_BINARY_DIR)/$(NAME)$(LIB_EXT)
+ else ifeq ($(MACOS),true)
+ VST3_FILENAME = $(NAME).vst3/$(VST3_BINARY_DIR)/$(NAME)
+diff --git a/dpf/dgl/HaikuLock.hpp b/dpf/dgl/HaikuLock.hpp
+new file mode 100644
+index 0000000..633b144
+--- /dev/null
++++ b/dpf/dgl/HaikuLock.hpp
+@@ -0,0 +1,31 @@
++/*
++ * DISTRHO Plugin Framework (DPF)
++ * Copyright (C) 2026 Kanso OS
++ * SPDX-License-Identifier: ISC
++ */
++
++#ifndef DGL_HAIKU_LOCK_HPP_INCLUDED
++#define DGL_HAIKU_LOCK_HPP_INCLUDED
++
++#include "Base.hpp"
++
++START_NAMESPACE_DGL
++
++void puglHaikuLock();
++void puglHaikuUnlock();
++
++/**
++   Every window has a thread of its own, and a host saves and loads from yet
++   another one. All that touches the user interface holds this lock. It may be
++   taken again by the thread that has it. Never take it while processing audio.
++ */
++struct ScopedHaikuLock
++{
++    ScopedHaikuLock() { puglHaikuLock(); }
++    ~ScopedHaikuLock() { puglHaikuUnlock(); }
++    DISTRHO_DECLARE_NON_COPYABLE(ScopedHaikuLock)
++};
++
++END_NAMESPACE_DGL
++
++#endif // DGL_HAIKU_LOCK_HPP_INCLUDED
+diff --git a/dpf/dgl/src/pugl-extra/haiku.cpp b/dpf/dgl/src/pugl-extra/haiku.cpp
+index bc96cca..73bee98 100644
+--- a/dpf/dgl/src/pugl-extra/haiku.cpp
++++ b/dpf/dgl/src/pugl-extra/haiku.cpp
+@@ -1,219 +1,838 @@
+ // Copyright 2012-2022 David Robillard <d@drobilla.net>
+ // Copyright 2021-2022 Filipe Coelho <falktx@falktx.com>
++// Copyright 2026 Kanso OS
+ // SPDX-License-Identifier: ISC
+ 
++// A view is a BView inside the BView that the host hands over. Its window's
++// thread delivers every event. A view without a parent stays hidden: it has a
++// graphics context and nothing on the screen.
++//
++// Lock order: the window first, then the user interface lock. A thread that
++// holds only the user interface lock never waits for a window; it posts a
++// message to the view instead.
++
+ #include "haiku.h"
+ 
+ #include "../pugl-upstream/src/internal.h"
++#include "../pugl-upstream/src/platform.h"
+ 
+-class PuglHaikuView : public BView
++#include <map>
++#include <mutex>
++
++static std::recursive_mutex&
++puglHaikuMutex()
+ {
+-    PuglView* const view;
++  static std::recursive_mutex* const mutex = new std::recursive_mutex;
++  return *mutex;
++}
+ 
+-public:
+-    PuglHaikuView(PuglView* const v)
+-        : BView(NULL, B_FULL_UPDATE_ON_RESIZE|B_FRAME_EVENTS|B_NAVIGABLE|B_INPUT_METHOD_AWARE),
+-          view(v) {}
++void
++puglHaikuLock()
++{
++  puglHaikuMutex().lock();
++}
+ 
+-protected:
+-    void GetPreferredSize(float* width, float* height) override
+-    {
+-        d_stdout("%s %i", __func__, __LINE__);
+-        if (width != nullptr)
+-            *width = view->frame.width;
+-        if (height != nullptr)
+-            *height = view->frame.height;
+-        d_stdout("%s %i", __func__, __LINE__);
+-    }
+-};
++void
++puglHaikuUnlock()
++{
++  puglHaikuMutex().unlock();
++}
++
++typedef std::lock_guard<std::recursive_mutex> PuglHaikuGuard;
+ 
+-class PuglHaikuWindow : public BWindow
++static const uint32 kPuglDraw   = 'pgDr';
++static const uint32 kPuglTimer  = 'pgTm';
++static const uint32 kPuglResize = 'pgSz';
++static const uint32 kPuglCursor = 'pgCu';
++
++static double
++puglHaikuNow()
+ {
+-    PuglView* const view;
++  struct timespec ts;
++  clock_gettime(CLOCK_MONOTONIC, &ts);
++  return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
++}
+ 
++class PuglHaikuView : public BView
++{
+ public:
+-    PuglHaikuWindow(PuglView* const v)
+-        : BWindow(BRect(1.0f), "DPF-Window", B_TITLED_WINDOW, 0x0),
+-          view(v) {}
+-
+-// protected:
+-//     bool QuitRequested() override
+-//     {
+-//         d_stdout("%s %i", __func__, __LINE__);
+-//         if (puglView->closeFunc) {
+-//             puglView->closeFunc(puglView);
+-//             puglView->redisplay = false;
+-//         }
+-//         needsQuit = false;
+-//         d_stdout("%s %i", __func__, __LINE__);
+-//         return true;
+-//     }
+-};
++  PuglHaikuView(PuglView* const view, const BRect frame)
++    : BView(frame,
++            "pugl",
++            B_FOLLOW_NONE,
++            B_WILL_DRAW | B_FRAME_EVENTS | B_NAVIGABLE)
++    , fView(view)
++    , fButtons(0)
++    , fMods(0)
++    , fFocused(false)
++    , fInside(false)
++    , fDrawPosted(false)
++    , fMouse(-1, -1)
++  {
++    SetViewColor(B_TRANSPARENT_COLOR);
++  }
++
++  ~PuglHaikuView() override
++  {
++    // The host may delete our parent, and so this view, before it lets go.
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    stopTimers();
++    if (fView) {
++      fView->impl->view = NULL;
++    }
++  }
+ 
+-BApplication* s_app = NULL;
++  void forget() { fView = NULL; }
+ 
+-PuglWorldInternals*
+-puglInitWorldInternals(const PuglWorldType type, const PuglWorldFlags flags)
+-{
+-  if (!s_app) {
+-    status_t status;
+-    s_app = new BApplication("application/x-vnd.pugl-application", &status);
+-    
+-    if (status != B_OK) {
+-      delete s_app;
+-      return NULL;
++  void AttachedToWindow() override
++  {
++    BView::AttachedToWindow();
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    fMessenger = BMessenger(this);
++    for (auto& timer : fTimers) {
++      startRunner(timer.first, timer.second);
++    }
++    requestDraw();
++  }
++
++  void DetachedFromWindow() override
++  {
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    for (auto& timer : fTimers) {
++      delete timer.second.runner;
++      timer.second.runner = NULL;
++    }
++    fMessenger  = BMessenger();
++    fDrawPosted = false;
++    BView::DetachedFromWindow();
++  }
++
++  void Draw(BRect) override
++  {
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    if (fView && fView->impl->bitmapReady) {
++      DrawBitmap(fView->impl->bitmap, BPoint(0, 0));
++    } else {
++      SetHighColor(0, 0, 0);
++      FillRect(Bounds());
++    }
++  }
++
++  void FrameResized(float, float) override { configure(); }
++
++  void configure()
++  {
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    if (!fView) {
++      return;
++    }
++
++    const BRect     frame  = Frame();
++    const PuglSpan  width  = (PuglSpan)(frame.IntegerWidth() + 1);
++    const PuglSpan  height = (PuglSpan)(frame.IntegerHeight() + 1);
++    if (!puglIsValidSize(width, height)) {
++      return;
++    }
++    if (fView->stage == PUGL_VIEW_STAGE_CONFIGURED &&
++        fView->lastConfigure.width == width &&
++        fView->lastConfigure.height == height) {
++      return;
++    }
++
++    PuglEvent event        = {{PUGL_CONFIGURE, 0}};
++    event.configure.x      = (PuglCoord)frame.left;
++    event.configure.y      = (PuglCoord)frame.top;
++    event.configure.width  = width;
++    event.configure.height = height;
++    puglDispatchEvent(fView, &event);
++    requestDraw();
++  }
++
++  /// Any thread that holds the user interface lock
++  void requestDraw()
++  {
++    if (!fDrawPosted && fMessenger.IsValid()) {
++      fDrawPosted = fMessenger.SendMessage(kPuglDraw) == B_OK;
++    }
++  }
++
++  /// Any thread that holds the user interface lock
++  void requestResize(const unsigned width, const unsigned height)
++  {
++    if (!Window() || onWindowThread()) {
++      ResizeTo((float)width - 1.0f, (float)height - 1.0f);
++      configure();
++    } else {
++      BMessage message(kPuglResize);
++      message.AddInt32("width", (int32)width);
++      message.AddInt32("height", (int32)height);
++      fMessenger.SendMessage(&message);
++    }
++  }
++
++  /// Any thread that holds the user interface lock
++  void requestCursor(const BCursorID id)
++  {
++    if (onWindowThread()) {
++      BCursor cursor(id);
++      SetViewCursor(&cursor);
++    } else {
++      BMessage message(kPuglCursor);
++      message.AddInt32("id", (int32)id);
++      fMessenger.SendMessage(&message);
++    }
++  }
++
++  void startTimer(const uintptr_t id, const double seconds)
++  {
++    stopTimer(id);
++    Timer timer;
++    timer.interval = (bigtime_t)(seconds * 1e6);
++    timer.runner   = NULL;
++    timer.finished = 0;
++    if (timer.interval < 1000) {
++      timer.interval = 1000;
++    }
++    Timer& kept = fTimers[id] = timer;
++    if (fMessenger.IsValid()) {
++      startRunner(id, kept);
++    }
++  }
++
++  bool stopTimer(const uintptr_t id)
++  {
++    const auto it = fTimers.find(id);
++    if (it == fTimers.end()) {
++      return false;
++    }
++    delete it->second.runner;
++    fTimers.erase(it);
++    return true;
++  }
++
++  void stopTimers()
++  {
++    for (auto& timer : fTimers) {
++      delete timer.second.runner;
++    }
++    fTimers.clear();
++  }
++
++  bool onWindowThread() const
++  {
++    BLooper* const looper = Looper();
++    return looper && looper->Thread() == find_thread(NULL);
++  }
++
++  void MakeFocus(bool focus) override
++  {
++    BView::MakeFocus(focus);
++    updateFocus(Window() && Window()->IsActive());
++  }
++
++  void WindowActivated(bool active) override
++  {
++    BView::WindowActivated(active);
++    updateFocus(active);
++  }
++
++  void MouseDown(BPoint where) override
++  {
++    if (!IsFocus()) {
++      MakeFocus(true);
++    }
++    SetMouseEventMask(B_POINTER_EVENTS, B_LOCK_WINDOW_FOCUS);
++    pointer(where, currentButtons(B_PRIMARY_MOUSE_BUTTON));
++  }
++
++  void MouseUp(BPoint where) override { pointer(where, currentButtons(0)); }
++
++  void MouseMoved(BPoint where, uint32 transit, const BMessage*) override
++  {
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    if (!fView) {
++      return;
++    }
++
++    const bool inside = transit == B_ENTERED_VIEW || transit == B_INSIDE_VIEW;
++    if (inside != fInside) {
++      fInside                = inside;
++      PuglEvent event        = {{PUGL_NOTHING, 0}};
++      event.crossing.type    = inside ? PUGL_POINTER_IN : PUGL_POINTER_OUT;
++      event.crossing.mode    = PUGL_CROSSING_NORMAL;
++      fillPosition(event.crossing, where);
++      dispatch(event);
++      if (!fView) {
++        return;
++      }
++    }
++
++    // Only the newest position matters while a slow picture is drawn.
++    BMessageQueue* const queue = Looper()->MessageQueue();
++    if (queue && queue->FindMessage(B_MOUSE_MOVED, 0)) {
++      return;
++    }
++    motion(where);
++  }
++
++  void KeyDown(const char* bytes, int32 numBytes) override
++  {
++    key(true, bytes, numBytes);
++  }
++
++  void KeyUp(const char* bytes, int32 numBytes) override
++  {
++    key(false, bytes, numBytes);
++  }
++
++  void MessageReceived(BMessage* message) override
++  {
++    switch (message->what) {
++    case kPuglDraw:
++      expose();
++      break;
++
++    case kPuglTimer:
++      timerFired(message);
++      break;
++
++    case kPuglResize: {
++      const PuglHaikuGuard guard(puglHaikuMutex());
++      requestResize((unsigned)message->GetInt32("width", 1),
++                    (unsigned)message->GetInt32("height", 1));
++      break;
++    }
++
++    case kPuglCursor:
++      requestCursor((BCursorID)message->GetInt32("id", B_CURSOR_ID_SYSTEM_DEFAULT));
++      break;
++
++    case B_MOUSE_WHEEL_CHANGED:
++      wheel(message);
++      break;
++
++    case B_MODIFIERS_CHANGED:
++      modifiersChanged(message->GetInt32("modifiers", 0));
++      break;
++
++    // The window turns these shortcuts into messages.
++    case B_CUT:
++      shortcut('x');
++      break;
++    case B_COPY:
++      shortcut('c');
++      break;
++    case B_PASTE:
++      shortcut('v');
++      break;
++    case B_SELECT_ALL:
++      shortcut('a');
++      break;
++
++    default:
++      BView::MessageReceived(message);
++      break;
++    }
++  }
++
++private:
++  struct Timer {
++    BMessageRunner* runner;
++    bigtime_t       interval;
++    bigtime_t       finished;
++  };
++
++  void startRunner(const uintptr_t id, Timer& timer)
++  {
++    BMessage message(kPuglTimer);
++    message.AddInt64("id", (int64)id);
++    delete timer.runner;
++    timer.runner = new BMessageRunner(fMessenger, &message, timer.interval);
++  }
++
++  void dispatch(PuglEvent& event)
++  {
++    if (fView) {
++      puglDispatchEvent(fView, &event);
++    }
++  }
++
++  template<class Event>
++  void fillPosition(Event& event, const BPoint where)
++  {
++    const BPoint screen = ConvertToScreen(where);
++    event.time          = puglHaikuNow() - fView->world->startTime;
++    event.x             = where.x;
++    event.y             = where.y;
++    event.xRoot         = screen.x;
++    event.yRoot         = screen.y;
++    event.state         = fMods;
++  }
++
++  // Command is what programs here use for shortcuts; it counts as Control.
++  static PuglMods translateModifiers(const uint32 mods)
++  {
++    return ((mods & B_SHIFT_KEY) ? PUGL_MOD_SHIFT : 0U) |
++           ((mods & (B_CONTROL_KEY | B_COMMAND_KEY)) ? PUGL_MOD_CTRL : 0U) |
++           ((mods & B_OPTION_KEY) ? PUGL_MOD_ALT : 0U) |
++           ((mods & B_NUM_LOCK) ? PUGL_MOD_NUM_LOCK : 0U) |
++           ((mods & B_CAPS_LOCK) ? PUGL_MOD_CAPS_LOCK : 0U);
++  }
++
++  uint32 currentButtons(const uint32 fallback)
++  {
++    const BMessage* const message = Window() ? Window()->CurrentMessage() : NULL;
++    if (!message) {
++      return fallback;
++    }
++    fMods = translateModifiers((uint32)message->GetInt32("modifiers", 0));
++    return (uint32)message->GetInt32("buttons", (int32)fallback);
++  }
++
++  void updateFocus(const bool windowActive)
++  {
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    const bool           focused = windowActive && IsFocus();
++    if (!fView || focused == fFocused) {
++      return;
++    }
++    fFocused         = focused;
++    PuglEvent event  = {{PUGL_NOTHING, 0}};
++    event.focus.type = focused ? PUGL_FOCUS_IN : PUGL_FOCUS_OUT;
++    event.focus.mode = PUGL_CROSSING_NORMAL;
++    dispatch(event);
++  }
++
++  void motion(const BPoint where)
++  {
++    if (!fView || where == fMouse) {
++      return;
++    }
++    fMouse           = where;
++    PuglEvent event  = {{PUGL_NOTHING, 0}};
++    event.motion.type = PUGL_MOTION;
++    fillPosition(event.motion, where);
++    dispatch(event);
++  }
++
++  void pointer(const BPoint where, const uint32 buttons)
++  {
++    static const uint32 kButtons[] = {B_PRIMARY_MOUSE_BUTTON,
++                                      B_SECONDARY_MOUSE_BUTTON,
++                                      B_TERTIARY_MOUSE_BUTTON};
++
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    motion(where);
++
++    const uint32 changed = buttons ^ fButtons;
++    fButtons             = buttons;
++    for (uint32_t i = 0; i < 3 && fView; ++i) {
++      if (changed & kButtons[i]) {
++        PuglEvent event = {{PUGL_NOTHING, 0}};
++        event.button.type =
++          (buttons & kButtons[i]) ? PUGL_BUTTON_PRESS : PUGL_BUTTON_RELEASE;
++        event.button.button = i;
++        fillPosition(event.button, where);
++        dispatch(event);
++      }
++    }
++  }
++
++  void wheel(const BMessage* const message)
++  {
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    if (!fView) {
++      return;
++    }
++    fMods = translateModifiers(modifiers());
++
++    float x = 0.0f;
++    float y = 0.0f;
++    message->FindFloat("be:wheel_delta_x", &x);
++    message->FindFloat("be:wheel_delta_y", &y);
++    if (x == 0.0f && y == 0.0f) {
++      return;
++    }
++
++    PuglEvent event   = {{PUGL_NOTHING, 0}};
++    event.scroll.type = PUGL_SCROLL;
++    event.scroll.dx   = x;
++    event.scroll.dy   = -y;
++    event.scroll.direction = x != 0.0f && y != 0.0f ? PUGL_SCROLL_SMOOTH
++                             : y < 0.0f             ? PUGL_SCROLL_UP
++                             : y > 0.0f             ? PUGL_SCROLL_DOWN
++                             : x < 0.0f             ? PUGL_SCROLL_LEFT
++                                                    : PUGL_SCROLL_RIGHT;
++    fillPosition(event.scroll, fMouse);
++    dispatch(event);
++  }
++
++  static uint32_t translateKey(const uint32_t rawChar, const int32 keycode)
++  {
++    switch (rawChar) {
++    case B_BACKSPACE:
++      return PUGL_KEY_BACKSPACE;
++    case B_TAB:
++      return PUGL_KEY_TAB;
++    case B_ENTER:
++      return PUGL_KEY_ENTER;
++    case B_ESCAPE:
++      return PUGL_KEY_ESCAPE;
++    case B_DELETE:
++      return PUGL_KEY_DELETE;
++    case B_INSERT:
++      return PUGL_KEY_INSERT;
++    case B_HOME:
++      return PUGL_KEY_HOME;
++    case B_END:
++      return PUGL_KEY_END;
++    case B_PAGE_UP:
++      return PUGL_KEY_PAGE_UP;
++    case B_PAGE_DOWN:
++      return PUGL_KEY_PAGE_DOWN;
++    case B_LEFT_ARROW:
++      return PUGL_KEY_LEFT;
++    case B_RIGHT_ARROW:
++      return PUGL_KEY_RIGHT;
++    case B_UP_ARROW:
++      return PUGL_KEY_UP;
++    case B_DOWN_ARROW:
++      return PUGL_KEY_DOWN;
++    case B_FUNCTION_KEY:
++      if (keycode >= B_F1_KEY && keycode <= B_F10_KEY) {
++        return PUGL_KEY_F1 + (uint32_t)(keycode - B_F1_KEY);
++      }
++      return keycode == B_F11_KEY   ? PUGL_KEY_F11
++             : keycode == B_F12_KEY ? PUGL_KEY_F12
++                                    : PUGL_KEY_NONE;
++    default:
++      return rawChar;
++    }
++  }
++
++  void sendKey(const PuglEventType type, const uint32_t key, const int32 keycode)
++  {
++    if (!fView) {
++      return;
++    }
++    PuglEvent event   = {{PUGL_NOTHING, 0}};
++    event.key.type    = type;
++    event.key.keycode = (uint32_t)keycode;
++    event.key.key     = key;
++    fillPosition(event.key, fMouse);
++    dispatch(event);
++  }
++
++  void key(const bool press, const char* const bytes, const int32 numBytes)
++  {
++    const PuglHaikuGuard  guard(puglHaikuMutex());
++    const BMessage* const message = Window() ? Window()->CurrentMessage() : NULL;
++    if (!fView || !message) {
++      return;
++    }
++
++    const int32 keycode = message->GetInt32("key", 0);
++    const int32 mods    = message->GetInt32("modifiers", 0);
++    fMods               = translateModifiers((uint32)mods);
++
++    uint32_t raw = (uint32_t)message->GetInt32("raw_char", 0);
++    if (raw == 0 && numBytes > 0) {
++      raw = (uint8_t)bytes[0];
++    }
++    if (raw >= 'A' && raw <= 'Z') {
++      raw += 'a' - 'A';
++    }
++
++    const uint32_t key = translateKey(raw, keycode);
++    if (key != PUGL_KEY_NONE) {
++      sendKey(press ? PUGL_KEY_PRESS : PUGL_KEY_RELEASE, key, keycode);
++    }
++
++    const uint8_t first = numBytes > 0 ? (uint8_t)bytes[0] : 0;
++    if (press && fView && first >= 0x20 && first != 0x7F && numBytes < 8 &&
++        !(fMods & PUGL_MOD_CTRL)) {
++      PuglEvent event    = {{PUGL_NOTHING, 0}};
++      event.text.type    = PUGL_TEXT;
++      event.text.keycode = (uint32_t)keycode;
++      memcpy(event.text.string, bytes, (size_t)numBytes);
++      event.text.character =
++        puglDecodeUTF8((const uint8_t*)event.text.string);
++      fillPosition(event.text, fMouse);
++      dispatch(event);
++    }
++  }
++
++  void shortcut(const uint32_t key)
++  {
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    fMods |= PUGL_MOD_CTRL;
++    sendKey(PUGL_KEY_PRESS, key, 0);
++    sendKey(PUGL_KEY_RELEASE, key, 0);
++    fMods = translateModifiers(modifiers());
++  }
++
++  void modifiersChanged(const int32 mods)
++  {
++    static const struct {
++      PuglMods mod;
++      uint32_t key;
++    } kKeys[] = {{PUGL_MOD_SHIFT, PUGL_KEY_SHIFT_L},
++                 {PUGL_MOD_CTRL, PUGL_KEY_CTRL_L},
++                 {PUGL_MOD_ALT, PUGL_KEY_ALT_L}};
++
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    const PuglMods       before = fMods;
++    fMods                       = translateModifiers((uint32)mods);
++    for (const auto& entry : kKeys) {
++      if ((before ^ fMods) & entry.mod) {
++        sendKey((fMods & entry.mod) ? PUGL_KEY_PRESS : PUGL_KEY_RELEASE,
++                entry.key,
++                0);
++      }
++    }
++  }
++
++  void timerFired(const BMessage* const message)
++  {
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    const uintptr_t      id = (uintptr_t)message->GetInt64("id", 0);
++    auto                 it = fTimers.find(id);
++    if (!fView || it == fTimers.end()) {
++      return;
++    }
++    // Drop what piled up while the last one ran, so that input gets through.
++    if (system_time() - it->second.finished < it->second.interval / 4) {
++      return;
++    }
++
++    PuglEvent event  = {{PUGL_NOTHING, 0}};
++    event.timer.type = PUGL_TIMER;
++    event.timer.id   = id;
++    dispatch(event);
++
++    it = fTimers.find(id);
++    if (it != fTimers.end()) {
++      it->second.finished = system_time();
++    }
++  }
++
++  void expose()
++  {
++    const PuglHaikuGuard guard(puglHaikuMutex());
++    fDrawPosted = false;
++    if (!fView || fView->stage != PUGL_VIEW_STAGE_CONFIGURED || !Window() ||
++        IsHidden() || Window()->IsHidden() || Window()->IsMinimized()) {
++      return;
++    }
++
++    puglDispatchSimpleEvent(fView, PUGL_UPDATE);
++
++    PuglEvent event     = {{PUGL_NOTHING, 0}};
++    event.expose.type   = PUGL_EXPOSE;
++    event.expose.width  = fView->lastConfigure.width;
++    event.expose.height = fView->lastConfigure.height;
++    dispatch(event);
++
++    if (fView && fView->impl->bitmapReady) {
++      DrawBitmapAsync(fView->impl->bitmap, BPoint(0, 0));
++      Sync(); // The bitmap is written again for the next picture
+     }
+   }
+ 
+-  PuglWorldInternals* impl =
+-    (PuglWorldInternals*)calloc(1, sizeof(PuglWorldInternals));
++  PuglView*                  fView;
++  BMessenger                 fMessenger;
++  std::map<uintptr_t, Timer> fTimers;
++  uint32                     fButtons;
++  PuglMods                   fMods;
++  bool                       fFocused;
++  bool                       fInside;
++  bool                       fDrawPosted;
++  BPoint                     fMouse;
++};
+ 
+-  impl->app = s_app;
+-  return impl;
++PuglWorldInternals*
++puglInitWorldInternals(const PuglWorldType, const PuglWorldFlags)
++{
++  return (PuglWorldInternals*)calloc(1, sizeof(PuglWorldInternals));
+ }
+ 
+ void*
+-puglGetNativeWorld(PuglWorld* const world)
++puglGetNativeWorld(PuglWorld*)
+ {
+-  return world->impl->app;
++  return NULL;
+ }
+ 
+ PuglInternals*
+-puglInitViewInternals(PuglWorld* const world)
++puglInitViewInternals(PuglWorld*)
+ {
+-  PuglInternals* impl = (PuglInternals*)calloc(1, sizeof(PuglInternals));
++  return (PuglInternals*)calloc(1, sizeof(PuglInternals));
++}
+ 
+-  return impl;
++PuglPoint
++puglGetAncestorCenter(const PuglView*)
++{
++  const PuglPoint point = {0, 0};
++  return point;
+ }
+ 
+ PuglStatus
+ puglRealize(PuglView* const view)
+ {
+-  PuglInternals* const impl    = view->impl;
+-  PuglStatus           st      = PUGL_SUCCESS;
++  const PuglHaikuGuard guard(puglHaikuMutex());
++  PuglInternals* const impl = view->impl;
++  PuglStatus           st   = PUGL_SUCCESS;
+ 
+-  // Ensure that we're unrealized and that a reasonable backend has been set
+-  if (impl->view) {
++  if (view->stage != PUGL_VIEW_STAGE_ALLOCATED) {
+     return PUGL_FAILURE;
+   }
+-  if (!view->backend || !view->backend->configure) {
+-    return PUGL_BAD_BACKEND;
+-  }
+-
+-  // Set the size to the default if it has not already been set
+-  if (view->frame.width <= 0.0 || view->frame.height <= 0.0) {
+-    const PuglViewSize defaultSize = view->sizeHints[PUGL_DEFAULT_SIZE];
+-    if (!defaultSize.width || !defaultSize.height) {
+-      return PUGL_BAD_CONFIGURATION;
+-    }
+-
+-    view->frame.width  = defaultSize.width;
+-    view->frame.height = defaultSize.height;
++  if ((st = puglPreRealize(view))) {
++    return st;
+   }
+ 
+-  // Center top-level windows if a position has not been set
+-  if (!view->parent && !view->frame.x && !view->frame.y) {
+-    // TODO
++  if ((st = view->backend->configure(view)) ||
++      (st = view->backend->create(view))) {
++    view->backend->destroy(view);
++    return st;
+   }
+ 
+-  if (!view->parent) {
+-    impl->window = new PuglHaikuWindow(view);
+-    impl->window->Lock();
++  const PuglArea size = puglGetInitialSize(view);
++  if (view->parent) {
++    impl->view = new PuglHaikuView(
++      view, BRect(0, 0, (float)size.width - 1.0f, (float)size.height - 1.0f));
+   }
+ 
+-  impl->view = new PuglHaikuView(view);
++  puglDispatchSimpleEvent(view, PUGL_REALIZE);
+ 
+-  if (view->parent) {
+-    BView* const pview = (BView*)view->parent;
+-    pview->AddChild(impl->view);
++  if (impl->view) {
++    // The host calls from its window's thread, which has the window locked.
++    ((BView*)view->parent)->AddChild(impl->view);
++    impl->view->configure();
+   } else {
+-    impl->window->AddChild(impl->view);
++    PuglEvent event        = {{PUGL_CONFIGURE, 0}};
++    event.configure.width  = size.width;
++    event.configure.height = size.height;
++    puglDispatchEvent(view, &event);
+   }
+ 
+-  // Configure and create the backend
+-  if ((st = view->backend->configure(view)) || (st = view->backend->create(view))) {
+-    view->backend->destroy(view);
+-    return st;
++  return PUGL_SUCCESS;
++}
++
++static void
++puglHaikuRemoveView(PuglView* const view)
++{
++  PuglHaikuView* const child = view->impl->view;
++  if (!child) {
++    return;
+   }
+ 
+-  if (view->title) {
+-    puglSetWindowTitle(view, view->title);
++  child->stopTimers();
++  child->forget();
++  view->impl->view = NULL;
++  child->RemoveSelf();
++  delete child;
++}
++
++/// The window comes before the user interface lock. Hosts take a view away in
++/// the window's thread, which has it already.
++class PuglHaikuWindowLock
++{
++public:
++  explicit PuglHaikuWindowLock(const PuglView* const view)
++    : fLooper(NULL)
++  {
++    BMessenger messenger;
++    {
++      const PuglHaikuGuard guard(puglHaikuMutex());
++      if (view->impl->view && view->impl->view->Looper()) {
++        messenger = BMessenger(view->impl->view);
++      }
++    }
++    if (messenger.IsValid() && messenger.LockTarget()) {
++      messenger.Target(&fLooper);
++    }
+   }
+ 
+-  if (view->transientParent) {
+-    puglSetTransientParent(view, view->transientParent);
++  ~PuglHaikuWindowLock()
++  {
++    if (fLooper) {
++      fLooper->Unlock();
++    }
+   }
+ 
+-  puglDispatchSimpleEvent(view, PUGL_CREATE);
++private:
++  BLooper* fLooper;
++};
+ 
+-  if (impl->window) {
+-    impl->window->Unlock();
++PuglStatus
++puglUnrealize(PuglView* const view)
++{
++  const PuglHaikuWindowLock window(view);
++  const PuglHaikuGuard guard(puglHaikuMutex());
++  if (view->stage == PUGL_VIEW_STAGE_ALLOCATED) {
++    return PUGL_FAILURE;
+   }
+ 
++  puglDispatchSimpleEvent(view, PUGL_UNREALIZE);
++  puglHaikuRemoveView(view);
++  view->backend->destroy(view);
++  memset(&view->lastConfigure, 0, sizeof(PuglConfigureEvent));
+   return PUGL_SUCCESS;
+ }
+ 
+ PuglStatus
+-puglShow(PuglView* const view)
++puglShow(PuglView* const view, PuglShowCommand)
+ {
+-  PuglInternals* const impl = view->impl;
+-  if (impl->window) {
+-    impl->window->Show();
+-  } else {
+-    impl->view->Show();
+-  }
+-  return PUGL_SUCCESS;
++  return view->impl->view ? puglObscureView(view) : PUGL_UNSUPPORTED;
+ }
+ 
+ PuglStatus
+-puglHide(PuglView* const view)
++puglHide(PuglView*)
+ {
+-  PuglInternals* const impl = view->impl;
+-  if (impl->window) {
+-    impl->window->Hide();
+-  } else {
+-    impl->view->Hide();
+-  }
+   return PUGL_SUCCESS;
+ }
+ 
+ void
+ puglFreeViewInternals(PuglView* const view)
+ {
+-  if (view && view->impl) {
+-    PuglInternals* const impl = view->impl;
+-    if (view->backend) {
+-      view->backend->destroy(view);
+-    }
+-    if (impl->view) {
+-      if (impl->window) {
+-        impl->window->RemoveChild(impl->view);
+-      }
+-      delete impl->view;
+-      delete impl->window;
+-    }
+-    free(impl);
++  if (!view || !view->impl) {
++    return;
++  }
++
++  const PuglHaikuWindowLock window(view);
++  const PuglHaikuGuard      guard(puglHaikuMutex());
++  puglHaikuRemoveView(view);
++  if (view->backend) {
++    view->backend->destroy(view);
+   }
++  free(view->impl->clipboard);
++  free(view->impl);
+ }
+ 
+ void
+ puglFreeWorldInternals(PuglWorld* const world)
+ {
+-//   if (world->impl->app != nullptr && world->impl->app->CountWindows() == 0) {
+-//     delete world->impl->app;
+-//     s_app = NULL;
+-//   }
+   free(world->impl);
+ }
+ 
+ PuglStatus
+-puglGrabFocus(PuglView*)
++puglGrabFocus(PuglView* const view)
+ {
+-  return PUGL_UNSUPPORTED;
++  PuglHaikuView* const child = view->impl->view;
++  if (!child || !child->onWindowThread()) {
++    return PUGL_FAILURE;
++  }
++  child->MakeFocus(true);
++  return PUGL_SUCCESS;
++}
++
++bool
++puglHasFocus(const PuglView* const view)
++{
++  return view->impl->view && view->impl->view->IsFocus();
+ }
+ 
+ double
+-puglGetScaleFactor(const PuglView* const view)
++puglGetScaleFactor(const PuglView*)
+ {
+   return 1.0;
+ }
+@@ -221,182 +840,236 @@ puglGetScaleFactor(const PuglView* const view)
+ double
+ puglGetTime(const PuglWorld* const world)
+ {
+-  struct timespec ts;
+-  clock_gettime(CLOCK_MONOTONIC, &ts);
+-  return ((double)ts.tv_sec + (double)ts.tv_nsec / 1000000000.0) -
+-         world->startTime;
++  return puglHaikuNow() - world->startTime;
+ }
+ 
+ PuglStatus
+-puglUpdate(PuglWorld* const world, const double timeout)
++puglUpdate(PuglWorld*, double)
+ {
+-  return PUGL_UNSUPPORTED;
++  return PUGL_SUCCESS; // The window's thread delivers everything
+ }
+ 
+ PuglStatus
+-puglPostRedisplay(PuglView* const view)
++puglObscureView(PuglView* const view)
+ {
+-  return PUGL_UNSUPPORTED;
++  const PuglHaikuGuard guard(puglHaikuMutex());
++  if (view->impl->view) {
++    view->impl->view->requestDraw();
++  }
++  return PUGL_SUCCESS;
+ }
+ 
+ PuglStatus
+-puglPostRedisplayRect(PuglView* const view, const PuglRect rect)
++puglObscureRegion(PuglView* const view,
++                  const int       x,
++                  const int       y,
++                  const unsigned  width,
++                  const unsigned  height)
+ {
+-  return PUGL_UNSUPPORTED;
++  if (!puglIsValidPosition(x, y) || !puglIsValidSize(width, height)) {
++    return PUGL_BAD_PARAMETER;
++  }
++  return puglObscureView(view);
+ }
+ 
+ PuglNativeView
+ puglGetNativeView(const PuglView* const view)
+ {
+-  return 0;
++  return (PuglNativeView)(BView*)view->impl->view;
+ }
+ 
+ PuglStatus
+-puglSetWindowTitle(PuglView* const view, const char* const title)
++puglApplyViewString(PuglView*, const PuglStringHint, const char*)
+ {
+-  puglSetString(&view->title, title);
+-  return PUGL_UNSUPPORTED;
++  return PUGL_SUCCESS; // The window and its title belong to the host
+ }
+ 
+ PuglStatus
+-puglSetSizeHint(PuglView* const    view,
+-                const PuglSizeHint hint,
+-                const PuglSpan     width,
+-                const PuglSpan     height)
++puglApplySizeHint(PuglView*, const PuglSizeHint)
+ {
+-  view->sizeHints[hint].width  = width;
+-  view->sizeHints[hint].height = height;
+   return PUGL_SUCCESS;
+ }
+ 
+ PuglStatus
+-puglStartTimer(PuglView* const view, const uintptr_t id, const double timeout)
++puglUpdateSizeHints(PuglView*)
++{
++  return PUGL_SUCCESS;
++}
++
++PuglStatus
++puglSetWindowPosition(PuglView*, const int, const int)
++{
++  return PUGL_SUCCESS;
++}
++
++PuglStatus
++puglSetWindowSize(PuglView* const view,
++                  const unsigned  width,
++                  const unsigned  height)
++{
++  const PuglHaikuGuard guard(puglHaikuMutex());
++  if (!puglIsValidSize(width, height)) {
++    return PUGL_BAD_PARAMETER;
++  }
++  if (view->impl->view) {
++    view->impl->view->requestResize(width, height);
++  }
++  return PUGL_SUCCESS;
++}
++
++PuglStatus
++puglSetViewStyle(PuglView*, const PuglViewStyleFlags)
+ {
+   return PUGL_UNSUPPORTED;
+ }
+ 
++PuglStatus
++puglStartTimer(PuglView* const view, const uintptr_t id, const double timeout)
++{
++  const PuglHaikuGuard guard(puglHaikuMutex());
++  if (!view->impl->view) {
++    return PUGL_FAILURE;
++  }
++  view->impl->view->startTimer(id, timeout);
++  return PUGL_SUCCESS;
++}
++
+ PuglStatus
+ puglStopTimer(PuglView* const view, const uintptr_t id)
+ {
+-  return PUGL_UNSUPPORTED;
++  const PuglHaikuGuard guard(puglHaikuMutex());
++  return view->impl->view && view->impl->view->stopTimer(id) ? PUGL_SUCCESS
++                                                             : PUGL_FAILURE;
+ }
+ 
+ PuglStatus
+ puglPaste(PuglView* const view)
+ {
+-  return PUGL_UNSUPPORTED;
++  PuglInternals* const impl = view->impl;
++
++  free(impl->clipboard);
++  impl->clipboard    = NULL;
++  impl->clipboardLen = 0;
++
++  if (be_clipboard && be_clipboard->Lock()) {
++    const char*     text = NULL;
++    ssize_t         len  = 0;
++    BMessage* const clip = be_clipboard->Data();
++    if (clip && clip->FindData("text/plain", B_MIME_TYPE, (const void**)&text, &len) == B_OK &&
++        len > 0) {
++      impl->clipboard = (char*)calloc(1, (size_t)len + 1U);
++      if (impl->clipboard) {
++        memcpy(impl->clipboard, text, (size_t)len);
++        impl->clipboardLen = strlen(impl->clipboard);
++      }
++    }
++    be_clipboard->Unlock();
++  }
++
++  if (!impl->clipboard) {
++    return PUGL_FAILURE;
++  }
++
++  PuglEvent event  = {{PUGL_NOTHING, 0}};
++  event.offer.type = PUGL_DATA_OFFER;
++  event.offer.time = puglGetTime(view->world);
++  return puglDispatchEvent(view, &event);
+ }
+ 
+ PuglStatus
+-puglAcceptOffer(PuglView* const                 view,
+-                const PuglDataOfferEvent* const offer,
+-                const uint32_t                  typeIndex)
++puglAcceptOffer(PuglView* const view,
++                const PuglDataOfferEvent*,
++                const uint32_t typeIndex)
+ {
+-  return PUGL_UNSUPPORTED;
++  if (typeIndex != 0) {
++    return PUGL_UNSUPPORTED;
++  }
++
++  PuglEvent event      = {{PUGL_NOTHING, 0}};
++  event.data.type      = PUGL_DATA;
++  event.data.time      = puglGetTime(view->world);
++  event.data.typeIndex = 0;
++  return puglDispatchEvent(view, &event);
+ }
+ 
+ uint32_t
+ puglGetNumClipboardTypes(const PuglView* const view)
+ {
+-  return 0u;
++  return view->impl->clipboard ? 1U : 0U;
+ }
+ 
+ const char*
+ puglGetClipboardType(const PuglView* const view, const uint32_t typeIndex)
+ {
+-  return NULL;
++  return typeIndex == 0 && view->impl->clipboard ? "text/plain" : NULL;
+ }
+ 
+ const void*
+-puglGetClipboard(PuglView* const view,
+-                 const uint32_t  typeIndex,
+-                 size_t* const   len)
++puglGetClipboard(PuglView* const view, const uint32_t typeIndex, size_t* const len)
+ {
+-  return NULL;
++  *len = typeIndex == 0 ? view->impl->clipboardLen : 0U;
++  return typeIndex == 0 ? view->impl->clipboard : NULL;
+ }
+ 
+ PuglStatus
+-puglSetClipboard(PuglView* const   view,
++puglSetClipboard(PuglView*,
+                  const char* const type,
+                  const void* const data,
+                  const size_t      len)
+ {
+-  return PUGL_FAILURE;
++  if (type && strcmp(type, "text/plain") != 0) {
++    return PUGL_UNSUPPORTED;
++  }
++  if (!be_clipboard || !be_clipboard->Lock()) {
++    return PUGL_FAILURE;
++  }
++
++  // Some callers count the end of the string.
++  const size_t length = data ? strnlen((const char*)data, len) : 0U;
++  be_clipboard->Clear();
++  be_clipboard->Data()->AddData("text/plain", B_MIME_TYPE, data, (ssize_t)length);
++  const status_t status = be_clipboard->Commit();
++  be_clipboard->Unlock();
++  return status == B_OK ? PUGL_SUCCESS : PUGL_FAILURE;
+ }
+ 
+ PuglStatus
+ puglSetCursor(PuglView* const view, const PuglCursor cursor)
+ {
+-  return PUGL_FAILURE;
+-}
++  static const BCursorID kCursors[] = {
++    B_CURSOR_ID_SYSTEM_DEFAULT,
++    B_CURSOR_ID_I_BEAM,
++    B_CURSOR_ID_CROSS_HAIR,
++    B_CURSOR_ID_FOLLOW_LINK,
++    B_CURSOR_ID_NOT_ALLOWED,
++    B_CURSOR_ID_RESIZE_EAST_WEST,
++    B_CURSOR_ID_RESIZE_NORTH_SOUTH,
++    B_CURSOR_ID_RESIZE_NORTH_WEST_SOUTH_EAST,
++    B_CURSOR_ID_RESIZE_NORTH_EAST_SOUTH_WEST,
++    B_CURSOR_ID_MOVE,
++  };
+ 
+-PuglStatus
+-puglSetTransientParent(PuglView* const view, const PuglNativeView parent)
+-{
+-  return PUGL_FAILURE;
++  const PuglHaikuGuard guard(puglHaikuMutex());
++  const unsigned       index = (unsigned)cursor;
++  if (index >= sizeof(kCursors) / sizeof(kCursors[0])) {
++    return PUGL_BAD_PARAMETER;
++  }
++  if (!view->impl->view) {
++    return PUGL_FAILURE;
++  }
++  view->impl->view->requestCursor(kCursors[index]);
++  return PUGL_SUCCESS;
+ }
+ 
+ PuglStatus
+-puglSetPosition(PuglView* const view, const int x, const int y)
++puglSetTransientParent(PuglView* const view, const PuglNativeView parent)
+ {
+-  return PUGL_FAILURE;
++  view->transientParent = parent;
++  return PUGL_SUCCESS;
+ }
+ 
+-#if 0
+ PuglStatus
+-puglGrabFocus(PuglView* view)
+-{
+-    view->impl->bView->MakeFocus(true);
+-    return PUGL_SUCCESS;
+-}
+-
+-// extras follow
+-
+-void
+-puglRaiseWindow(PuglView* view)
+-{
+-}
+-
+-void
+-puglSetWindowSize(PuglView* view, unsigned int width, unsigned int height)
++puglSendEvent(PuglView*, const PuglEvent*)
+ {
+-    bView->ResizeTo(width, height);
+-
+-    if (bWindow != nullptr && bWindow->LockLooper())
+-    {
+-        bWindow->MoveTo(50, 50);
+-        bWindow->ResizeTo(width, height);
+-
+-        if (! forced)
+-            bWindow->Flush();
+-
+-        bWindow->UnlockLooper();
+-    }
+-    // TODO resizable
+-}
+-
+-void setVisible(const bool yesNo)
+-{
+-    if (bWindow != nullptr)
+-    {
+-        if (bWindow->LockLooper())
+-        {
+-            if (yesNo)
+-                bWindow->Show();
+-            else
+-                bWindow->Hide();
+-
+-            // TODO use flush?
+-            bWindow->Sync();
+-            bWindow->UnlockLooper();
+-        }
+-    }
+-    else
+-    {
+-        if (yesNo)
+-            bView->Show();
+-        else
+-            bView->Hide();
+-    }
++  return PUGL_UNSUPPORTED;
+ }
+-#endif
+diff --git a/dpf/dgl/src/pugl-extra/haiku.h b/dpf/dgl/src/pugl-extra/haiku.h
+index f98c5d7..7d24299 100644
+--- a/dpf/dgl/src/pugl-extra/haiku.h
++++ b/dpf/dgl/src/pugl-extra/haiku.h
+@@ -1,5 +1,6 @@
+ // Copyright 2012-2022 David Robillard <d@drobilla.net>
+ // Copyright 2021-2022 Filipe Coelho <falktx@falktx.com>
++// Copyright 2026 Kanso OS
+ // SPDX-License-Identifier: ISC
+ 
+ #ifndef PUGL_SRC_HAIKU_H
+@@ -9,17 +10,19 @@
+ 
+ #include "pugl/pugl.h"
+ 
+-#include <Application.h>
+-#include <Window.h>
++class PuglHaikuView;
+ 
+ struct PuglWorldInternalsImpl {
+-  BApplication* app;
++  int unused;
+ };
+ 
+ struct PuglInternalsImpl {
+-  PuglSurface* surface;
+-  BView* view;
+-  BWindow* window;
++  PuglSurface*   surface;
++  PuglHaikuView* view; ///< Null for a hidden window, which only has a context
++  BBitmap*       bitmap;
++  char*          clipboard;
++  size_t         clipboardLen;
++  bool           bitmapReady;
+ };
+ 
+ #endif // PUGL_SRC_HAIKU_H
+diff --git a/dpf/dgl/src/pugl-extra/haiku_gl.cpp b/dpf/dgl/src/pugl-extra/haiku_gl.cpp
+index 1b8fc1f..0c2b503 100644
+--- a/dpf/dgl/src/pugl-extra/haiku_gl.cpp
++++ b/dpf/dgl/src/pugl-extra/haiku_gl.cpp
+@@ -1,77 +1,284 @@
+ // Copyright 2012-2022 David Robillard <d@drobilla.net>
+ // Copyright 2021-2022 Filipe Coelho <falktx@falktx.com>
++// Copyright 2026 Kanso OS
+ // SPDX-License-Identifier: ISC
+ 
+-#include "../pugl-upstream/src/stub.h"
++// Draws into a framebuffer object of a context without a surface and copies
++// the finished picture into a bitmap. The framebuffer keeps its number for as
++// long as the view lives, because NanoVG remembers it.
++
+ #include "haiku.h"
+ 
+-#include "pugl/pugl.h"
++#include "../pugl-upstream/src/internal.h"
+ 
+-#include <stdio.h>
+-#include <stdlib.h>
++#include "pugl/gl.h"
++#include "pugl/pugl.h"
+ 
+-#include <GL/gl.h>
+-#include <opengl/GLView.h>
++#include <vector>
+ 
+ typedef struct {
+-  BGLView* view;
++  EGLDisplay display;
++  EGLContext context;
++  GLuint     fbo;
++  GLuint     color;
++  GLuint     depth;
++  int        width;
++  int        height;
++  int        entered;
++  bool       invert;
+ } PuglHaikuGlSurface;
+ 
++struct PuglHaikuGlPrevious {
++  EGLDisplay display;
++  EGLContext context;
++};
++
++/// What was current before each enter, guarded by the user interface lock
++static std::vector<PuglHaikuGlPrevious>&
++puglHaikuGlStack()
++{
++  static std::vector<PuglHaikuGlPrevious>* const stack =
++    new std::vector<PuglHaikuGlPrevious>;
++  return *stack;
++}
++
+ static PuglStatus
+-puglHaikuGlConfigure(PuglView* view)
++puglHaikuGlConfigure(PuglView* const view)
++{
++  if (!view->impl->surface) {
++    view->impl->surface = calloc(1, sizeof(PuglHaikuGlSurface));
++  }
++  return view->impl->surface ? PUGL_SUCCESS : PUGL_NO_MEMORY;
++}
++
++static bool
++puglHaikuGlResize(PuglView* const view, int width, int height)
+ {
+-  PuglInternals* const impl = view->impl;
++  PuglHaikuGlSurface* const surface = (PuglHaikuGlSurface*)view->impl->surface;
+ 
+-  PuglHaikuGlSurface* const surface =
+-    (PuglHaikuGlSurface*)calloc(1, sizeof(PuglHaikuGlSurface));
+-  impl->surface = surface;
++  // Nothing is drawn into the main buffer of a hidden window.
++  if (!view->impl->view) {
++    width = height = 16;
++  }
++  if (surface->width == width && surface->height == height) {
++    return true;
++  }
+ 
+-  return PUGL_SUCCESS;
++  glBindFramebuffer(GL_FRAMEBUFFER, surface->fbo);
++  glBindRenderbuffer(GL_RENDERBUFFER, surface->color);
++  glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
++  glFramebufferRenderbuffer(
++    GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, surface->color);
++  glBindRenderbuffer(GL_RENDERBUFFER, surface->depth);
++  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
++  glFramebufferRenderbuffer(GL_FRAMEBUFFER,
++                            GL_DEPTH_STENCIL_ATTACHMENT,
++                            GL_RENDERBUFFER,
++                            surface->depth);
++  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
++    fprintf(stderr, "pugl: framebuffer %dx%d is incomplete\n", width, height);
++    return false;
++  }
++
++  glViewport(0, 0, width, height);
++  surface->width  = width;
++  surface->height = height;
++  return true;
+ }
+ 
+ PUGL_WARN_UNUSED_RESULT
+ static PuglStatus
+-puglHaikuGlEnter(PuglView* const view, const PuglExposeEvent* PUGL_UNUSED(expose))
++puglHaikuGlEnter(PuglView* const view, const PuglExposeEvent* const expose)
+ {
+   PuglHaikuGlSurface* const surface = (PuglHaikuGlSurface*)view->impl->surface;
+-  if (!surface || !surface->view) {
++  if (!surface || surface->context == EGL_NO_CONTEXT) {
+     return PUGL_FAILURE;
+   }
+ 
+-  surface->view->LockGL();
++  puglHaikuLock();
++  eglBindAPI(EGL_OPENGL_API);
++
++  const PuglHaikuGlPrevious previous = {eglGetCurrentDisplay(),
++                                        eglGetCurrentContext()};
++  if (previous.context != surface->context &&
++      !eglMakeCurrent(
++        surface->display, EGL_NO_SURFACE, EGL_NO_SURFACE, surface->context)) {
++    fprintf(stderr, "pugl: eglMakeCurrent failed (%#x)\n", eglGetError());
++    puglHaikuUnlock();
++    return PUGL_SET_FORMAT_FAILED;
++  }
++
++  puglHaikuGlStack().push_back(previous);
++  if (surface->entered++ == 0) {
++    glBindFramebuffer(GL_FRAMEBUFFER, surface->fbo);
++  }
++  if (expose) {
++    puglHaikuGlResize(view, expose->width, expose->height);
++  }
+   return PUGL_SUCCESS;
+ }
+ 
++static void
++puglHaikuGlCopyOut(PuglView* const view)
++{
++  PuglInternals* const      impl    = view->impl;
++  PuglHaikuGlSurface* const surface = (PuglHaikuGlSurface*)impl->surface;
++  const int                 width   = surface->width;
++  const int                 height  = surface->height;
++
++  if (!impl->bitmap || impl->bitmap->Bounds().IntegerWidth() + 1 != width ||
++      impl->bitmap->Bounds().IntegerHeight() + 1 != height) {
++    delete impl->bitmap;
++    impl->bitmapReady = false;
++    impl->bitmap =
++      new BBitmap(BRect(0, 0, (float)width - 1.0f, (float)height - 1.0f), B_RGB32);
++    if (impl->bitmap->InitCheck() != B_OK) {
++      delete impl->bitmap;
++      impl->bitmap = NULL;
++      return;
++    }
++  }
++
++  uint8_t* const bits   = (uint8_t*)impl->bitmap->Bits();
++  const int      stride = (int)impl->bitmap->BytesPerRow();
++
++  glBindFramebuffer(GL_FRAMEBUFFER, surface->fbo);
++  glPixelStorei(GL_PACK_ALIGNMENT, 4);
++  glPixelStorei(GL_PACK_ROW_LENGTH, stride / 4);
++  if (surface->invert) {
++    glPixelStorei(GL_PACK_INVERT_MESA, GL_TRUE);
++  }
++  glReadPixels(0, 0, width, height, GL_BGRA, GL_UNSIGNED_BYTE, bits);
++  if (surface->invert) {
++    glPixelStorei(GL_PACK_INVERT_MESA, GL_FALSE);
++  } else {
++    std::vector<uint8_t> row((size_t)stride);
++    for (int y = 0; y < height / 2; ++y) {
++      uint8_t* const top    = bits + (size_t)y * stride;
++      uint8_t* const bottom = bits + (size_t)(height - 1 - y) * stride;
++      memcpy(row.data(), top, (size_t)stride);
++      memcpy(top, bottom, (size_t)stride);
++      memcpy(bottom, row.data(), (size_t)stride);
++    }
++  }
++  glPixelStorei(GL_PACK_ROW_LENGTH, 0);
++  impl->bitmapReady = true;
++}
++
+ PUGL_WARN_UNUSED_RESULT
+ static PuglStatus
+ puglHaikuGlLeave(PuglView* const view, const PuglExposeEvent* const expose)
+ {
+   PuglHaikuGlSurface* const surface = (PuglHaikuGlSurface*)view->impl->surface;
+-  if (!surface || !surface->view) {
++  if (!surface || surface->entered == 0) {
+     return PUGL_FAILURE;
+   }
+ 
+-  if (expose)
+-      surface->view->SwapBuffers();
++  if (expose) {
++    puglHaikuGlCopyOut(view);
++  }
+ 
+-  surface->view->UnlockGL();
++  --surface->entered;
++  const PuglHaikuGlPrevious previous = puglHaikuGlStack().back();
++  puglHaikuGlStack().pop_back();
++  if (previous.context == EGL_NO_CONTEXT) {
++    eglMakeCurrent(
++      surface->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++  } else if (previous.context != surface->context) {
++    eglMakeCurrent(
++      previous.display, EGL_NO_SURFACE, EGL_NO_SURFACE, previous.context);
++  }
++  puglHaikuUnlock();
+   return PUGL_SUCCESS;
+ }
+ 
+ static PuglStatus
+-puglHaikuGlCreate(PuglView* view)
++puglHaikuGlCreate(PuglView* const view)
+ {
+-  return PUGL_SUCCESS;
++  PuglHaikuGlSurface* const surface = (PuglHaikuGlSurface*)view->impl->surface;
++
++  surface->display = eglGetPlatformDisplay(
++    EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
++  if (surface->display == EGL_NO_DISPLAY ||
++      !eglInitialize(surface->display, NULL, NULL) ||
++      !eglBindAPI(EGL_OPENGL_API)) {
++    fprintf(stderr, "pugl: no OpenGL (%#x)\n", eglGetError());
++    return PUGL_CREATE_CONTEXT_FAILED;
++  }
++
++  const EGLint attributes[] = {EGL_SURFACE_TYPE,
++                               EGL_DONT_CARE,
++                               EGL_RENDERABLE_TYPE,
++                               EGL_OPENGL_BIT,
++                               EGL_RED_SIZE,
++                               8,
++                               EGL_GREEN_SIZE,
++                               8,
++                               EGL_BLUE_SIZE,
++                               8,
++                               EGL_ALPHA_SIZE,
++                               8,
++                               EGL_NONE};
++
++  EGLConfig config = NULL;
++  EGLint    count  = 0;
++  if (!eglChooseConfig(surface->display, attributes, &config, 1, &count) ||
++      count < 1) {
++    return PUGL_SET_FORMAT_FAILED;
++  }
++
++  surface->context =
++    eglCreateContext(surface->display, config, EGL_NO_CONTEXT, NULL);
++  if (surface->context == EGL_NO_CONTEXT) {
++    fprintf(stderr, "pugl: eglCreateContext failed (%#x)\n", eglGetError());
++    return PUGL_CREATE_CONTEXT_FAILED;
++  }
++
++  PuglStatus st = puglHaikuGlEnter(view, NULL);
++  if (st) {
++    return st;
++  }
++
++  const char* const extensions = (const char*)glGetString(GL_EXTENSIONS);
++  surface->invert = extensions && strstr(extensions, "GL_MESA_pack_invert");
++
++  glGenFramebuffers(1, &surface->fbo);
++  glGenRenderbuffers(1, &surface->color);
++  glGenRenderbuffers(1, &surface->depth);
++  const bool complete = puglHaikuGlResize(view, 16, 16);
++
++  st = puglHaikuGlLeave(view, NULL);
++  return complete ? st : PUGL_CREATE_CONTEXT_FAILED;
+ }
+ 
+ static void
+-puglHaikuGlDestroy(PuglView* view)
++puglHaikuGlDestroy(PuglView* const view)
+ {
+-  PuglHaikuGlSurface* surface = (PuglHaikuGlSurface*)view->impl->surface;
++  PuglHaikuGlSurface* const surface = (PuglHaikuGlSurface*)view->impl->surface;
+   if (surface) {
++    if (surface->context != EGL_NO_CONTEXT) {
++      if (!puglHaikuGlEnter(view, NULL)) {
++        glDeleteFramebuffers(1, &surface->fbo);
++        glDeleteRenderbuffers(1, &surface->color);
++        glDeleteRenderbuffers(1, &surface->depth);
++        (void)!puglHaikuGlLeave(view, NULL);
++      }
++      eglDestroyContext(surface->display, surface->context);
++    }
+     free(surface);
+     view->impl->surface = NULL;
+   }
++
++  delete view->impl->bitmap;
++  view->impl->bitmap      = NULL;
++  view->impl->bitmapReady = false;
++}
++
++static void*
++puglHaikuGlGetContext(PuglView* const view)
++{
++  PuglHaikuGlSurface* const surface = (PuglHaikuGlSurface*)view->impl->surface;
++  return surface ? surface->context : NULL;
+ }
+ 
+ const PuglBackend*
+@@ -82,6 +289,24 @@ puglGlBackend(void)
+                                       puglHaikuGlDestroy,
+                                       puglHaikuGlEnter,
+                                       puglHaikuGlLeave,
+-                                      puglStubGetContext};
++                                      puglHaikuGlGetContext};
+   return &backend;
+ }
++
++PuglGlFunc
++puglGetProcAddress(const char* const name)
++{
++  return (PuglGlFunc)eglGetProcAddress(name);
++}
++
++PuglStatus
++puglEnterContext(PuglView* const view)
++{
++  return view->backend->enter(view, NULL);
++}
++
++PuglStatus
++puglLeaveContext(PuglView* const view)
++{
++  return view->backend->leave(view, NULL);
++}
+diff --git a/dpf/dgl/src/pugl.cpp b/dpf/dgl/src/pugl.cpp
+index 59f0bc7..02cc553 100644
+--- a/dpf/dgl/src/pugl.cpp
++++ b/dpf/dgl/src/pugl.cpp
+@@ -38,11 +38,32 @@
+ #include <ctime>
+ 
+ #if defined(DISTRHO_OS_HAIKU)
+-# include <Application.h>
++# include <AppDefs.h>
++# include <Bitmap.h>
++# include <Clipboard.h>
++# include <Cursor.h>
++# include <InterfaceDefs.h>
++# include <Looper.h>
++# include <Message.h>
++# include <MessageQueue.h>
++# include <MessageRunner.h>
++# include <Messenger.h>
++# include <View.h>
+ # include <Window.h>
++# include <map>
++# include <mutex>
++# include <vector>
+ # ifdef DGL_OPENGL
++#  define GL_GLEXT_PROTOTYPES
+ #  include <GL/gl.h>
+-#  include <opengl/GLView.h>
++#  include <GL/glext.h>
++#  define EGL_EGLEXT_PROTOTYPES
++#  define EGL_NO_X11
++#  include <EGL/egl.h>
++#  include <EGL/eglext.h>
++#  ifndef GL_PACK_INVERT_MESA
++#   define GL_PACK_INVERT_MESA 0x8758
++#  endif
+ # endif
+ #elif defined(DISTRHO_OS_MAC)
+ # import <Cocoa/Cocoa.h>
+@@ -383,6 +404,11 @@ PuglStatus puglSetSizeAndDefault(PuglView* const view, const uint width, const u
+     view->sizeHints[PUGL_DEFAULT_SIZE].height = view->sizeHints[PUGL_CURRENT_SIZE].height = height;
+ 
+    #if defined(DISTRHO_OS_HAIKU)
++    if (view->impl->view != nullptr)
++    {
++        if (const PuglStatus status = puglSetWindowSize(view, width, height))
++            return status;
++    }
+    #elif defined(DISTRHO_OS_MAC)
+     // matches upstream pugl
+     if (view->impl->wrapperView)
+diff --git a/dpf/dgl/src/pugl.hpp b/dpf/dgl/src/pugl.hpp
+index 41dc36a..683e728 100644
+--- a/dpf/dgl/src/pugl.hpp
++++ b/dpf/dgl/src/pugl.hpp
+@@ -86,7 +86,9 @@ void puglOnDisplayPrepare(PuglView* view);
+ 
+ #if defined(DISTRHO_OS_HAIKU)
+ 
+-// nothing here yet
++// Haiku specific, the lock that keeps the threads of windows and hosts apart
++void puglHaikuLock();
++void puglHaikuUnlock();
+ 
+ #elif defined(DISTRHO_OS_MAC)
+ 
+diff --git a/dpf/distrho/extra/FileBrowserDialogImpl.cpp b/dpf/distrho/extra/FileBrowserDialogImpl.cpp
+index bb431ab..8440bb4 100644
+--- a/dpf/distrho/extra/FileBrowserDialogImpl.cpp
++++ b/dpf/distrho/extra/FileBrowserDialogImpl.cpp
+@@ -48,6 +48,19 @@
+ # include <dbus/dbus.h>
+ #endif
+ 
++#ifdef DISTRHO_OS_HAIKU
++# include <Directory.h>
++# include <Entry.h>
++# include <FilePanel.h>
++# include <Handler.h>
++# include <Looper.h>
++# include <Message.h>
++# include <Messenger.h>
++# include <Path.h>
++# include <View.h>
++# include <Window.h>
++#endif
++
+ #ifdef HAVE_X11
+ # define DBLCLKTME 400
+ # include "sofd/libsofd.h"
+@@ -191,9 +204,62 @@ static bool downloadWebBrowserFile(const char* const filename)
+ 
+ // --------------------------------------------------------------------------------------------------------------------
+ 
++#ifdef DISTRHO_OS_HAIKU
++// Takes the answer of a file panel. It lives in the window that asked, whose
++// thread is the one that calls everything here.
++class FilePanelHandler : public BHandler
++{
++public:
++    FilePanelHandler(const char*& selectedFile)
++        : BHandler("file panel"),
++          fSelectedFile(selectedFile) {}
++
++    void MessageReceived(BMessage* const message) override
++    {
++        entry_ref ref;
++
++        switch (message->what)
++        {
++        case B_REFS_RECEIVED:
++            if (message->FindRef("refs", &ref) == B_OK)
++                select(BPath(&ref));
++            break;
++        case B_SAVE_REQUESTED:
++            const char* name;
++            if (message->FindRef("directory", &ref) == B_OK && message->FindString("name", &name) == B_OK)
++                select(BPath(BPath(&ref).Path(), name));
++            break;
++        case B_CANCEL:
++            // also sent when the panel closes after a file was chosen
++            if (fSelectedFile == nullptr)
++                fSelectedFile = kSelectedFileCancelled;
++            break;
++        default:
++            BHandler::MessageReceived(message);
++        }
++    }
++
++private:
++    void select(const BPath& path)
++    {
++        if (path.InitCheck() == B_OK && (fSelectedFile == nullptr || fSelectedFile == kSelectedFileCancelled))
++            fSelectedFile = strdup(path.Path());
++    }
++
++    const char*& fSelectedFile;
++};
++#endif
++
++// --------------------------------------------------------------------------------------------------------------------
++
+ struct FileBrowserData {
+     const char* selectedFile;
+ 
++#ifdef DISTRHO_OS_HAIKU
++    BFilePanel* panel = nullptr;
++    FilePanelHandler* handler = nullptr;
++#endif
++
+ #ifdef DISTRHO_OS_MAC
+     NSSavePanel* nsBasePanel;
+     NSOpenPanel* nsOpenPanel;
+@@ -403,6 +469,15 @@ struct FileBrowserData {
+         if (x11display != nullptr)
+             XCloseDisplay(x11display);
+ #endif
++#ifdef DISTRHO_OS_HAIKU
++        delete panel;
++        if (handler != nullptr)
++        {
++            if (BLooper* const looper = handler->Looper())
++                looper->RemoveHandler(handler);
++            delete handler;
++        }
++#endif
+ 
+         free();
+     }
+@@ -562,6 +637,26 @@ FileBrowserHandle fileBrowserCreate(const bool isEmbed,
+     return nullptr;
+ #endif
+ 
++#ifdef DISTRHO_OS_HAIKU
++    BView* const view = reinterpret_cast<BView*>(windowId);
++    DISTRHO_SAFE_ASSERT_RETURN(view != nullptr && view->Window() != nullptr, nullptr);
++
++    handle->handler = new FilePanelHandler(handle->selectedFile);
++    view->Window()->AddHandler(handle->handler);
++
++    entry_ref directory;
++    const bool hasDirectory = BDirectory(startDir).InitCheck() == B_OK && get_ref_for_path(startDir, &directory) == B_OK;
++    BMessenger target(handle->handler);
++    handle->panel = new BFilePanel(options.saving ? B_SAVE_PANEL : B_OPEN_PANEL,
++                                   &target,
++                                   hasDirectory ? &directory : nullptr,
++                                   B_FILE_NODE, false);
++    handle->panel->Window()->SetTitle(windowTitle);
++    if (options.saving && options.defaultName != nullptr)
++        handle->panel->SetSaveText(options.defaultName);
++    handle->panel->Show();
++#endif
++
+ #ifdef DISTRHO_OS_WINDOWS
+     handle->setupAndStart(isEmbed, startDir, windowTitle, windowId, options);
+ #endif
+diff --git a/dpf/distrho/src/DistrhoDefines.h b/dpf/distrho/src/DistrhoDefines.h
+index 4250f29..9028a55 100644
+--- a/dpf/distrho/src/DistrhoDefines.h
++++ b/dpf/distrho/src/DistrhoDefines.h
+@@ -37,7 +37,7 @@
+ # if defined(__APPLE__)
+ #  define DISTRHO_OS_MAC 1
+ #  define DISTRHO_DLL_EXTENSION "dylib"
+-# elif defined(__HAIKU__)
++# elif defined(__HAIKU__) || defined(DISTRHO_KANSO)
+ #  define DISTRHO_OS_HAIKU 1
+ # elif defined(__linux__) || defined(__linux)
+ #  define DISTRHO_OS_LINUX 1
+diff --git a/dpf/distrho/src/DistrhoUI.cpp b/dpf/distrho/src/DistrhoUI.cpp
+index c437995..58812ca 100644
+--- a/dpf/distrho/src/DistrhoUI.cpp
++++ b/dpf/distrho/src/DistrhoUI.cpp
+@@ -32,7 +32,9 @@
+ # include <winsock2.h>
+ # include <windows.h>
+ #elif defined(HAVE_X11)
+-# define Window X11Window
++# ifndef DISTRHO_OS_HAIKU
++#  define Window X11Window
++# endif
+ # include <X11/Xresource.h>
+ # undef Window
+ #endif
+@@ -61,7 +63,9 @@
+ START_NAMESPACE_DISTRHO
+ # include "../extra/FileBrowserDialogImpl.hpp"
+ END_NAMESPACE_DISTRHO
+-# define Window X11Window
++# ifndef DISTRHO_OS_HAIKU
++#  define Window X11Window
++# endif
+ # include "../extra/FileBrowserDialogImpl.cpp"
+ # undef Window
+ #endif
+@@ -73,7 +77,9 @@ END_NAMESPACE_DISTRHO
+ START_NAMESPACE_DISTRHO
+ # include "../extra/WebViewImpl.hpp"
+ END_NAMESPACE_DISTRHO
+-# define Window X11Window
++# ifndef DISTRHO_OS_HAIKU
++#  define Window X11Window
++# endif
+ # include "../extra/WebViewImpl.cpp"
+ # undef Window
+ #endif
+diff --git a/dpf/distrho/src/DistrhoUIInternal.hpp b/dpf/distrho/src/DistrhoUIInternal.hpp
+index f7b578e..9c6a015 100644
+--- a/dpf/distrho/src/DistrhoUIInternal.hpp
++++ b/dpf/distrho/src/DistrhoUIInternal.hpp
+@@ -252,7 +252,7 @@ public:
+ 
+     // -------------------------------------------------------------------
+ 
+-   #if defined(DISTRHO_OS_MAC) || defined(DISTRHO_OS_WINDOWS)
++   #if defined(DISTRHO_OS_HAIKU) || defined(DISTRHO_OS_MAC) || defined(DISTRHO_OS_WINDOWS)
+     void idleFromNativeIdle()
+     {
+         DISTRHO_SAFE_ASSERT_RETURN(ui != nullptr,);
+diff --git a/dpf/distrho/src/DistrhoUIVST3.cpp b/dpf/distrho/src/DistrhoUIVST3.cpp
+index 744551c..3ef4896 100644
+--- a/dpf/distrho/src/DistrhoUIVST3.cpp
++++ b/dpf/distrho/src/DistrhoUIVST3.cpp
+@@ -21,12 +21,19 @@
+ #include "travesty/host.h"
+ #include "travesty/view.h"
+ 
++#ifdef DISTRHO_OS_HAIKU
++# include "../../dgl/HaikuLock.hpp"
++# define DPF_UI_LOCK const DGL_NAMESPACE::ScopedHaikuLock haikuLock;
++#else
++# define DPF_UI_LOCK
++#endif
++
+ /* TODO items:
+  * - mousewheel event
+  * - file request?
+  */
+ 
+-#if !(defined(DISTRHO_OS_MAC) || defined(DISTRHO_OS_WINDOWS))
++#if !(defined(DISTRHO_OS_HAIKU) || defined(DISTRHO_OS_MAC) || defined(DISTRHO_OS_WINDOWS))
+ # define DPF_VST3_USING_HOST_RUN_LOOP 1
+ #else
+ # define DPF_VST3_USING_HOST_RUN_LOOP 0
+@@ -1026,7 +1033,9 @@ struct dpf_timer_handler : v3_timer_handler_cpp {
+ // dpf_plugin_view
+ 
+ static const char* const kSupportedPlatforms[] = {
+-#if defined(DISTRHO_OS_WINDOWS)
++#if defined(DISTRHO_OS_HAIKU)
++    "HaikuBView",
++#elif defined(DISTRHO_OS_WINDOWS)
+     V3_VIEW_PLATFORM_TYPE_HWND,
+ #elif defined(DISTRHO_OS_MAC)
+     V3_VIEW_PLATFORM_TYPE_NSVIEW,
+@@ -1236,6 +1245,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API attached(void* const self, void* const parent, const char* const platform_type)
+     {
++        DPF_UI_LOCK
+         d_debug("dpf_plugin_view::attached => %p %p %s", self, parent, platform_type);
+         dpf_plugin_view* const view = *static_cast<dpf_plugin_view**>(self);
+         DISTRHO_SAFE_ASSERT_RETURN(view->uivst3 == nullptr, V3_INVALID_ARG);
+@@ -1289,6 +1299,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API removed(void* const self)
+     {
++        DPF_UI_LOCK
+         d_debug("dpf_plugin_view::removed => %p", self);
+         dpf_plugin_view* const view = *static_cast<dpf_plugin_view**>(self);
+         DISTRHO_SAFE_ASSERT_RETURN(view->uivst3 != nullptr, V3_INVALID_ARG);
+@@ -1323,6 +1334,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API on_wheel(void* const self, const float distance)
+     {
++        DPF_UI_LOCK
+         d_debug("dpf_plugin_view::on_wheel => %p %f", self, distance);
+         dpf_plugin_view* const view = *static_cast<dpf_plugin_view**>(self);
+ 
+@@ -1334,6 +1346,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API on_key_down(void* const self, const int16_t key_char, const int16_t key_code, const int16_t modifiers)
+     {
++        DPF_UI_LOCK
+         d_debug("dpf_plugin_view::on_key_down => %p %i %i %i", self, key_char, key_code, modifiers);
+         dpf_plugin_view* const view = *static_cast<dpf_plugin_view**>(self);
+ 
+@@ -1345,6 +1358,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API on_key_up(void* const self, const int16_t key_char, const int16_t key_code, const int16_t modifiers)
+     {
++        DPF_UI_LOCK
+         d_debug("dpf_plugin_view::on_key_up => %p %i %i %i", self, key_char, key_code, modifiers);
+         dpf_plugin_view* const view = *static_cast<dpf_plugin_view**>(self);
+ 
+@@ -1356,6 +1370,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API get_size(void* const self, v3_view_rect* const rect)
+     {
++        DPF_UI_LOCK
+         d_debug("dpf_plugin_view::get_size => %p", self);
+         dpf_plugin_view* const view = *static_cast<dpf_plugin_view**>(self);
+ 
+@@ -1393,6 +1408,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API on_size(void* const self, v3_view_rect* const rect)
+     {
++        DPF_UI_LOCK
+         d_debug("dpf_plugin_view::on_size => %p {%d,%d,%d,%d}",
+                 self, rect->top, rect->left, rect->right, rect->bottom);
+         DISTRHO_SAFE_ASSERT_INT2_RETURN(rect->right > rect->left, rect->right, rect->left, V3_INVALID_ARG);
+@@ -1410,6 +1426,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API on_focus(void* const self, const v3_bool state)
+     {
++        DPF_UI_LOCK
+         d_debug("dpf_plugin_view::on_focus => %p %u", self, state);
+         dpf_plugin_view* const view = *static_cast<dpf_plugin_view**>(self);
+ 
+@@ -1434,6 +1451,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API can_resize(void* const self)
+     {
++        DPF_UI_LOCK
+ #if DISTRHO_UI_USER_RESIZABLE
+         dpf_plugin_view* const view = *static_cast<dpf_plugin_view**>(self);
+ 
+@@ -1451,6 +1469,7 @@ struct dpf_plugin_view : v3_plugin_view_cpp {
+ 
+     static v3_result V3_API check_size_constraint(void* const self, v3_view_rect* const rect)
+     {
++        DPF_UI_LOCK
+         d_debug("dpf_plugin_view::check_size_constraint => %p {%d,%d,%d,%d}",
+                 self, rect->top, rect->left, rect->right, rect->bottom);
+         dpf_plugin_view* const view = *static_cast<dpf_plugin_view**>(self);

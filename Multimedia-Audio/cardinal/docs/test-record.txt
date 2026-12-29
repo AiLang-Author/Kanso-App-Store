@@ -1,0 +1,30 @@
+date: 2026-12-28
+commit: the one that adds this file
+version: 26.02
+machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.9, no graphics card
+result: OK
+screenshot: docs/screenshot.png
+
+The gaps are in README.md, under What does not work.
+
+Window       Both plug-ins open in a native window. The module browser finds 1388
+             modules. The menu of a module, knobs, cables, wheel, search. All 15
+             example patches open. 137 random clicks, drags and keys in a large
+             patch while the song plays: no crash. MediaWerks quits while it
+             plays, with the window open.
+             With the small version (CardinalMini), which has the same window:
+             copy, paste, duplicate and undo, resizing, the window opened and
+             closed 20 times, three copies in one song.
+Files        With the small version: a patch saved, changed and opened again has
+             its old settings.
+             Audio File plays WAV, AIFF, FLAC, Ogg Vorbis, Opus and MP3. FLAC
+             sounds the same as WAV to the bit.
+Sound        Cardinal Synth plays a melody. A mixdown after save, quit and open is
+             as loud as before. It is not the same to the bit, see Notes in
+             README.md. A song keeps its modules, cables and audio file.
+             Cardinal FX with its first patch, on a guitar: three mixdowns are the
+             same to the bit, the last one after save, quit and open.
+
+Not tested   A graphics card, a real sound card, a MIDI keyboard, most of the
+             modules one by one, a build from newly downloaded sources, address
+             checks (sanitizers).
