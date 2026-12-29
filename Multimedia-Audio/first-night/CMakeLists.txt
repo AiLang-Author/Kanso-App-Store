@@ -1,5 +1,6 @@
 kanso_port_program(FirstNight
 	PACKAGE_NAME first-night
+	PACKAGE_VERSION 1.0.1
 	PACKAGE_SECTION demos
 	PACKAGE_CATEGORY Multimedia-Audio
 	PACKAGE_MENU "First Night"
