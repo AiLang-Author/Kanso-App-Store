@@ -67,6 +67,8 @@ public:
     
     virtual QVariant themeHint(ThemeHint hint) const override;
 
+    QList<QKeySequence> keyBindings(QKeySequence::StandardKey key) const override;
+
     const QFont *font(Font type = SystemFont) const override;
 
     const QPalette *palette(Palette type = SystemPalette) const override;

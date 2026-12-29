@@ -41,63 +41,56 @@
 #ifndef QHAIKUGLCONTEXT_H
 #define QHAIKUGLCONTEXT_H
 
-#include "osmesa_bgl.h"
-
 #include <qpa/qplatformopenglcontext.h>
-#include <QtGui/qopenglcontext.h>
-#include <QtGui/private/qopenglcontext_p.h>
-#include <QtGui/QWindow>
-
-#include "qhaikuapplication.h"
-#include "qhaikuwindow.h"
-#include "qhaikubackingstore.h"
-#include "qhaikuoffscreensurface.h"
-#include "qhaikuscreen.h"
+#include <QtGui/QSurfaceFormat>
+#include <QtCore/QHash>
+#include <QtCore/QList>
+#include <QtCore/QSize>
 
 QT_BEGIN_NAMESPACE
 
-struct QHaikuNativeGLContext
-{
-    QHaikuNativeGLContext()
-        : m_context(0)
-    { }
-
-    QHaikuNativeGLContext(OSMesaContext ctx)
-        : m_context(ctx)
-    { }
-
-    OSMesaContext context() const { return m_context; }
-
-private:
-    OSMesaContext m_context;
-};
-
-
+// OpenGL through EGL with no window surface, as BGLView in Kanso OS does it.
+// Each context draws a window into a framebuffer object of its own, and
+// swapBuffers() copies the pixels into the window's bitmap.
+//
+// A program has to ask for it with KANSO_QT_OPENGL=1.
 class QHaikuGLContext : public QPlatformOpenGLContext
 {
 public:
-    QHaikuGLContext(QOpenGLContext *context);
-    ~QHaikuGLContext();
+	QHaikuGLContext(QOpenGLContext *context);
+	~QHaikuGLContext();
 
-    bool makeCurrent(QPlatformSurface *surface) override;
-    void doneCurrent() override;
-    void swapBuffers(QPlatformSurface *surface) override;
-    QFunctionPointer getProcAddress(const char *procName) override;
+	static bool isAvailable();
+	static void surfaceDestroyed(QPlatformSurface *surface);
 
-    QSurfaceFormat format() const override;
-    bool isSharing() const override;
-    bool isValid() const override;
+	bool makeCurrent(QPlatformSurface *surface) override;
+	void doneCurrent() override;
+	void swapBuffers(QPlatformSurface *surface) override;
+	QFunctionPointer getProcAddress(const char *procName) override;
+	GLuint defaultFramebufferObject(QPlatformSurface *surface) const override;
 
-    OSMesaContext nativeContext() const { return m_mesaContext; }
+	QSurfaceFormat format() const override { return m_format; }
+	bool isSharing() const override { return m_shared; }
+	bool isValid() const override { return m_context != nullptr; }
 
-	OSMesaContext m_mesaContext;
-	OSMesaContext m_shareContext;
-   
 private:
-	QSurfaceFormat d_format;
-};
+	struct Target {
+		GLuint framebuffer = 0;
+		GLuint color = 0;
+		GLuint depthStencil = 0;
+		QSize size;
+	};
 
-Q_DECLARE_METATYPE(QHaikuNativeGLContext)
+	bool prepareTarget(Target &target, const QSize &size);
+	void deleteTarget(const Target &target);
+	void readPixels(const Target &target, void *bits, int bytesPerRow);
+
+	void *m_context;
+	bool m_shared;
+	QSurfaceFormat m_format;
+	QHash<QPlatformSurface *, Target> m_targets;
+	QList<Target> m_dead;
+};
 
 QT_END_NAMESPACE
 

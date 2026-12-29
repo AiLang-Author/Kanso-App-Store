@@ -125,6 +125,9 @@ void QHaikuBackingStore::flush(QWindow *window, const QRegion &region, const QPo
 		drawChildWindows(window);
 		view->Sync();
     	view->UnlockLooper();
+    } else {
+		// The window is busy. Draw again soon, or this content is lost.
+		QHaikuWindow::windowForWinId(id)->exposeLater();
     }
     m_windowAreaHash[id] = bounds;
 }
@@ -132,18 +135,16 @@ void QHaikuBackingStore::flush(QWindow *window, const QRegion &region, const QPo
 
 void QHaikuBackingStore::resize(const QSize &size, const QRegion &)
 {
-    WId id = window()->winId();
+    // Only this thread uses the bitmap, and flush() waits until it is drawn,
+    // so the window does not have to be locked. When a busy window made this
+    // give up, the content stayed cut off at the old size.
     if (m_image.size() != size) {
-		QHaikuSurfaceView *view = QHaikuWindow::viewForWinId(id);
-		if (view->LockLooperWithTimeout(10000) == B_OK) {
-    		m_image = QImage();
-	        delete m_bitmap;
+		m_image = QImage();
+		delete m_bitmap;
 
-			BRect rect(0, 0, size.width() - 1, size.height() - 1);
-			m_bitmap = new BBitmap(rect, B_RGB32, true);
-			m_image = QImage((uchar*)m_bitmap->Bits(), size.width(), size.height(), m_bitmap->BytesPerRow(), QImage::Format_RGB32);
-			view->UnlockLooper();
-    	}
+		BRect rect(0, 0, size.width() - 1, size.height() - 1);
+		m_bitmap = new BBitmap(rect, B_RGB32, true);
+		m_image = QImage((uchar*)m_bitmap->Bits(), size.width(), size.height(), m_bitmap->BytesPerRow(), QImage::Format_RGB32);
     }
 }
 

@@ -64,6 +64,7 @@ public:
     ~QHaikuScreen();
 
     QRect geometry() const override;
+    QRect availableGeometry() const override;
     int depth() const override { return 32; }
     QImage::Format format() const override { return QImage::Format_RGB32; }
 	QPlatformCursor *cursor() const override;

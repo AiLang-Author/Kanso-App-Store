@@ -55,12 +55,7 @@ public:
     ~QHaikuOffscreenSurface();
 
     QSurfaceFormat format() const override;
-    bool isValid() const override { return m_offscreenBuffer != NULL; }
-
-	void *openGLBuffer() { return m_offscreenBuffer; }
-
-private:
-	void* m_offscreenBuffer;
+    bool isValid() const override { return true; }
 };
 
 QT_END_NAMESPACE

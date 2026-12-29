@@ -50,6 +50,8 @@
 
 #include <qdebug.h>
 
+#include <Deskbar.h>
+
 QT_BEGIN_NAMESPACE
 
 QHaikuScreen::QHaikuScreen()
@@ -78,6 +80,39 @@ QRect QHaikuScreen::geometry() const
 {	
 	const BRect frame = m_screen->Frame();
     return QRect(frame.left, frame.top, frame.Width() + 1, frame.Height() + 1);
+}
+
+
+// Kanso: the screen without the taskbar. Programs size their first window
+// from this.
+QRect QHaikuScreen::availableGeometry() const
+{
+	QRect available = geometry();
+	BDeskbar deskbar;
+	if (!deskbar.IsRunning() || deskbar.IsAutoHide())
+		return available;
+
+	const BRect bar = deskbar.Frame();
+	if (!bar.IsValid())
+		return available;
+	switch (deskbar.Location()) {
+	case B_DESKBAR_TOP:
+		available.setTop(int(bar.bottom) + 1);
+		break;
+	case B_DESKBAR_BOTTOM:
+		available.setBottom(int(bar.top) - 1);
+		break;
+	case B_DESKBAR_LEFT_TOP:
+	case B_DESKBAR_LEFT_BOTTOM:
+		if (deskbar.IsAlwaysOnTop())
+			available.setLeft(int(bar.right) + 1);
+		break;
+	default:
+		if (deskbar.IsAlwaysOnTop())
+			available.setRight(int(bar.left) - 1);
+		break;
+	}
+	return available.isValid() ? available : geometry();
 }
 
 

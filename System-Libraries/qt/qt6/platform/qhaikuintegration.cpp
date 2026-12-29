@@ -53,6 +53,7 @@
 #include <qpa/qplatformopenglcontext.h>
 
 #include "qhaikuintegration.h"
+#include "qhaikuglcontext.h"
 
 QT_BEGIN_INCLUDE_NAMESPACE
 extern char **environ;
@@ -95,10 +96,10 @@ QHaikuIntegration::~QHaikuIntegration()
 
 bool QHaikuIntegration::isOpenGLEnabled()
 {
-	// Kanso: OpenGL here goes through BGLView, and no library of Kanso OS
-	// 2026.4 has a working one. libbglstub.so only lets this plug-in load.
-	// A program that was told yes crashed in its first OpenGL call.
-	return false;
+	// Kanso: only for a program that asks with KANSO_QT_OPENGL=1. Most Qt
+	// programs draw faster without it: every OpenGL frame is copied back
+	// from the graphics card into the window's bitmap.
+	return QHaikuGLContext::isAvailable();
 }
 
 // Set one "NAME=value" entry. setenv() keeps its own copy.
@@ -274,9 +275,12 @@ QHaikuIntegration *QHaikuIntegration::createHaikuIntegration(const QStringList& 
 	}
 	settings.endGroup();
 
-	// Override OpenGL/GLSL versions
-	setenv("MESA_GL_VERSION_OVERRIDE","4.6", 0);
-	setenv("MESA_GLSL_VERSION_OVERRIDE","460", 0);
+	// Override OpenGL/GLSL versions, for a program that brings its own
+	// OpenGL. With them Mesa gives Qt a context without the old functions.
+	if (!isOpenGLEnabled()) {
+		setenv("MESA_GL_VERSION_OVERRIDE","4.6", 0);
+		setenv("MESA_GLSL_VERSION_OVERRIDE","460", 0);
+	}
 
     QHaikuIntegration *newHaikuIntegration = new QHaikuIntegration(parameters, argc, argv);
     connect(haikuApplication, SIGNAL(applicationQuit()), newHaikuIntegration, SLOT(platformAppQuit()), Qt::BlockingQueuedConnection);

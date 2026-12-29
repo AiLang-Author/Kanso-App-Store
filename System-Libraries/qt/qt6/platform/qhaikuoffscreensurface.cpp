@@ -39,20 +39,18 @@
 ****************************************************************************/
 
 #include "qhaikuoffscreensurface.h"
+#include "qhaikuglcontext.h"
 
 QT_BEGIN_NAMESPACE
 
 QHaikuOffscreenSurface::QHaikuOffscreenSurface(QOffscreenSurface *offscreenSurface)
 	: QPlatformOffscreenSurface(offscreenSurface)
 {
-	QSize size = offscreenSurface->size();
-	m_offscreenBuffer = malloc(size.width() * size.height() * 4);
 }
 
 QHaikuOffscreenSurface::~QHaikuOffscreenSurface()
 {
-	if (isValid())
-		free(m_offscreenBuffer);
+	QHaikuGLContext::surfaceDestroyed(this);
 }
 
 QSurfaceFormat QHaikuOffscreenSurface::format() const

@@ -158,9 +158,10 @@ public:
 
 	bool makeCurrent();
 	void swapBuffers();
+	void exposeLater();
 	BBitmap *openGLBitmap() { return m_openGLBufferBitmap; }
-	void *openGLBuffer() {
-		return m_openGLRenderBitmap != NULL ? m_openGLRenderBitmap->Bits() : NULL;
+	BBitmap *openGLRenderBitmap() {
+		return m_openGLRenderBitmap;
 	}
 	QList<QHaikuWindow*> *fakeChildList() { return &m_fakeChildWindow; }
 	BRegion getClippingRegion();
@@ -168,6 +169,7 @@ public:
 private:
 	void setFrameMarginsEnabled(bool enabled);
 	void setGeometryImpl(const QRect &rect);
+	void fitOnScreen();
 	void getDecoratorSize(float* borderWidth, float* tabHeight);
 	void maximizeWindowRespected(bool respected);
 
@@ -184,6 +186,8 @@ private:
 	bool m_positionIncludesFrame;
 	bool m_visible;
 	bool m_pendingGeometryChangeOnShow;
+	bool m_firstShow;
+	bool m_exposeLater;
 
 	QtHaikuWindow *m_window;
 	QHaikuWindow *m_parent;

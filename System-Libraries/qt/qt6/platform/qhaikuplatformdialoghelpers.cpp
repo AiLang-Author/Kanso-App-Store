@@ -317,6 +317,13 @@ QHaikuFileDialogHelper::QHaikuFileDialogHelper()
     d->m_typeMenu = NULL;
 }
 
+// The file panel crashes in a folder that the user may not read.
+static bool canOpenDirectory(const QString &path)
+{
+	const QFileInfo info(path);
+	return info.isDir() && info.isReadable() && info.isExecutable();
+}
+
 void QHaikuFileDialogHelper::createFilePanel(file_panel_mode mode, uint32 flavors)
 {
 	Q_D(QHaikuFileDialogHelper);
@@ -340,7 +347,10 @@ void QHaikuFileDialogHelper::createFilePanel(file_panel_mode mode, uint32 flavor
 						dialogOptions->fileMode() == QFileDialogOptions::ExistingFiles, NULL,
 						directoryMode ? new DirectoryRefFilter() : NULL, true, false);
 	d->m_filePanel->SetTarget(BMessenger(d->m_panelLooper));
-	d->m_filePanel->SetPanelDirectory(options()->initialDirectory().path().toUtf8().data());
+	QString directory = options()->initialDirectory().path();
+	if (!canOpenDirectory(directory))
+		directory = QDir::homePath();
+	d->m_filePanel->SetPanelDirectory(directory.toUtf8().data());
 
 	if (!options()->windowTitle().isEmpty())
 		d->m_filePanel->Window()->SetTitle(options()->windowTitle().toUtf8().data());
@@ -500,7 +510,8 @@ void QHaikuFileDialogHelper::setDirectory(const QUrl &directory)
 	if (!d->shown || !directory.isLocalFile())
 		return;
 
-	d->m_filePanel->SetPanelDirectory(directory.toLocalFile().toUtf8().data());
+	if (canOpenDirectory(directory.toLocalFile()))
+		d->m_filePanel->SetPanelDirectory(directory.toLocalFile().toUtf8().data());
 }
 
 QString QHaikuFileDialogHelper::selectedNameFilter() const

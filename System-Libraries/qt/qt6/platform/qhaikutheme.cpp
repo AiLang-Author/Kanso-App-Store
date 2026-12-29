@@ -217,6 +217,14 @@ QVariant QHaikuTheme::themeHint(ThemeHint hint) const
 }
 
 
+QList<QKeySequence> QHaikuTheme::keyBindings(QKeySequence::StandardKey key) const
+{
+    // Qt only knows a key for Quit on the desktops it lists by name.
+    if (key == QKeySequence::Quit)
+        return { QKeySequence(Qt::CTRL | Qt::Key_Q) };
+    return QPlatformTheme::keyBindings(key);
+}
+
 const QFont *QHaikuTheme::font(Font type) const
 {
     QPlatformFontDatabase *fontDatabase = m_integration->fontDatabase();

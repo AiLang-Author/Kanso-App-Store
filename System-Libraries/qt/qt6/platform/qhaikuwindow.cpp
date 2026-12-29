@@ -39,6 +39,7 @@
 ****************************************************************************/
 
 #include "qhaikuwindow.h"
+#include "qhaikuglcontext.h"
 #include "qhaikukeymap.h"
 #include "qhaikusettings.h"
 
@@ -56,6 +57,7 @@
 #include <qsizegrip.h>
 
 #include <QMimeData>
+#include <QTimer>
 #include <QDragMoveEvent>
 
 #include <private/qwindow_p.h>
@@ -303,6 +305,8 @@ QHaikuWindow::QHaikuWindow(QWindow *wnd)
     , m_positionIncludesFrame(false)
     , m_visible(false)
     , m_pendingGeometryChangeOnShow(true)
+    , m_firstShow(true)
+    , m_exposeLater(false)
     , m_window(NULL)
     , m_parent(NULL)
     , m_topLevel(NULL)
@@ -377,11 +381,15 @@ void QHaikuWindow::initialize()
     if (type != Qt::Desktop && type != Qt::ToolTip && type != Qt::Popup)
         m_window->Activate(true);
 
-    QWindowSystemInterface::flushWindowSystemEvents();
+    // Kanso: do not handle waiting events here. Qt is still creating this
+    // window. A mouse event can close the tooltip or menu it belongs to,
+    // and Qt then goes on with a deleted window.
 }
 
 QHaikuWindow::~QHaikuWindow()
 {
+	QHaikuGLContext::surfaceDestroyed(this);
+
 	if (m_window != NULL) {
 		m_window->Lock();
 		m_window->Quit();
@@ -603,6 +611,34 @@ void QHaikuWindow::setGeometryImpl(const QRect &rect)
     }
 }
 
+// Kanso: a program that opens a window as large as the screen does not know
+// the tab and the borders yet. Without this they, or the lower right corner,
+// are outside the screen and the window covers the taskbar.
+void QHaikuWindow::fitOnScreen()
+{
+	const Qt::WindowType type = window()->type();
+	if (window()->parent() != NULL || window()->windowState() != Qt::WindowNoState
+			|| (type != Qt::Window && type != Qt::Dialog)
+			|| (window()->flags() & Qt::FramelessWindowHint))
+		return;
+
+	setFrameMarginsEnabled(true);
+	const QRect available = platformScreen()->availableGeometry().marginsRemoved(m_margins);
+	const QSize least = window()->minimumSize().expandedTo(QSize(1, 1));
+	QRect rect = geometry();
+	rect.setSize(rect.size().boundedTo(available.size()).expandedTo(least));
+	rect.moveRight(qMin(rect.right(), available.right()));
+	rect.moveBottom(qMin(rect.bottom(), available.bottom()));
+	rect.moveLeft(qMax(rect.left(), available.left()));
+	rect.moveTop(qMax(rect.top(), available.top()));
+	if (rect != geometry()) {
+		m_positionIncludesFrame = false;
+		setGeometryImpl(rect);
+		m_normalGeometry = geometry();
+	}
+}
+
+
 void QHaikuWindow::syncDeskBarVisible(void)
 {
 	QSettings settings(QT_SETTINGS_FILENAME, QSettings::NativeFormat);
@@ -646,6 +682,10 @@ void QHaikuWindow::setVisible(bool visible)
 		return;
 
 	if (visible) {
+		if (m_firstShow) {
+			m_firstShow = false;
+			fitOnScreen();
+		}
 		if (!window()->parent()) {
 			if (window()->type() == Qt::Popup) {
 				m_window->SetWorkspaces(B_CURRENT_WORKSPACE);
@@ -1154,9 +1194,6 @@ void QHaikuWindow::platformMouseEvent(const QPoint &localPosition,
 	Qt::MouseEventSource source)
 {
 	QWindow *childWindow = childWindowAt(window(), globalPosition);
-	if (type == QEvent::MouseButtonPress)
-		fprintf(stderr, "qhaiku mouse %d,%d child %p\n",
-			localPosition.x(), localPosition.y(), childWindow);
 	if (childWindow) {
 		QWindowSystemInterface::handleMouseEvent(childWindow,
 			childWindow->mapFromGlobal(globalPosition),
@@ -1247,6 +1284,19 @@ void QHaikuWindow::platformTabletEvent(const QPointF &localPosition,
 void QHaikuWindow::platformKeyEvent(QEvent::Type type, int key, Qt::KeyboardModifiers modifiers, const QString &text)
 {
     QWindowSystemInterface::handleKeyEvent(window(), type, key, modifiers, text);
+}
+
+// Asks Qt to draw the whole window again in a moment.
+void QHaikuWindow::exposeLater()
+{
+	if (m_exposeLater)
+		return;
+	m_exposeLater = true;
+	QTimer::singleShot(20, this, [this] {
+		m_exposeLater = false;
+		if (m_visible)
+			QWindowSystemInterface::handleExposeEvent(window(), QRect(QPoint(), geometry().size()));
+	});
 }
 
 void QHaikuWindow::platformExposeEvent(QRegion region)
