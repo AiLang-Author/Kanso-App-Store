@@ -28,6 +28,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,15 +58,28 @@ public:
 								Song();
 								~Song();
 
-			status_t			Start(const char* path);
-			void				Stop();
+			void				Start(const char* path);
+			bool				Stop();
 			bool				Started() const { return fStarted; }
 			bigtime_t			Clock();
 
 private:
+	// fState: the sound is being opened, it plays, or the picture runs on
+	// system time.
+	enum { kOpening, kPlaying, kSilent };
+
+	static	void*				_OpenThread(void* cookie);
+			void				_Open();
+			status_t			_Prepare();
+			void				_GoSilent(const char* why);
 	static	void				_Play(void* cookie, void* buffer, size_t size,
 									const media_raw_audio_format& format);
 			void				_Fill(uint8* out, size_t size);
+
+			char				fPath[700];
+			pthread_t			fOpener;
+			std::atomic<int32>	fState;
+			std::atomic<bool>	fOpened;
 
 			BMediaFile*			fFile;
 			BMediaTrack*		fTrack;
@@ -76,9 +90,8 @@ private:
 			size_t				fHave;
 			size_t				fUsed;
 			bool				fDone;
-			bigtime_t			fLatency;
+			std::atomic<int64>	fLatency;
 			bool				fStarted;
-			bool				fSilent;
 			bigtime_t			fStartedAt;
 			bigtime_t			fLast;
 
@@ -93,6 +106,8 @@ private:
 
 Song::Song()
 	:
+	fState(kOpening),
+	fOpened(false),
 	fFile(NULL),
 	fTrack(NULL),
 	fPlayer(NULL),
@@ -103,7 +118,6 @@ Song::Song()
 	fDone(false),
 	fLatency(0),
 	fStarted(false),
-	fSilent(true),
 	fStartedAt(0),
 	fLast(0),
 	fSeq(0),
@@ -111,6 +125,7 @@ Song::Song()
 	fSentAt(0),
 	fChunk(0)
 {
+	fPath[0] = '\0';
 }
 
 
@@ -120,19 +135,72 @@ Song::~Song()
 }
 
 
-/*!	Always starts the clock. Without a working sound card the picture runs
-	on system time, and the error is returned.
+/*!	Always starts the clock. The sound is opened on its own thread, so a
+	sound card that never answers does not hold the window. Until the song
+	plays, and without a working sound card, the picture runs on system
+	time.
 */
-status_t
+void
 Song::Start(const char* path)
 {
 	if (fStarted)
-		return B_OK;
+		return;
 	fStarted = true;
 	fStartedAt = system_time();
+	strlcpy(fPath, path, sizeof(fPath));
+	if (pthread_create(&fOpener, NULL, _OpenThread, this) != 0) {
+		fOpened = true;
+		_GoSilent("the sound thread did not start");
+	}
+}
 
+
+void*
+Song::_OpenThread(void* cookie)
+{
+	prctl(PR_SET_NAME, "first night sound");
+	((Song*)cookie)->_Open();
+	return NULL;
+}
+
+
+/*!	Runs on the sound thread. The player starts only while the window
+	still waits for the sound.
+*/
+void
+Song::_Open()
+{
+	status_t status = _Prepare();
+	if (status != B_OK) {
+		_GoSilent(strerror(status));
+		fOpened = true;
+		return;
+	}
+	int32 opening = kOpening;
+	if (!fState.compare_exchange_strong(opening, kPlaying)) {
+		fOpened = true;
+		return;
+	}
+	fPlayer->SetHasData(true);
+	status = fPlayer->Start();
+	if (status != B_OK)
+		_GoSilent(strerror(status));
+	else {
+		bigtime_t latency = fPlayer->Latency();
+		if (latency < 0 || latency > 1000000)
+			latency = 0;
+		fLatency = latency;
+	}
+	fOpened = true;
+}
+
+
+/*!	Opens the song and makes the player, without starting it. */
+status_t
+Song::_Prepare()
+{
 	entry_ref ref;
-	status_t status = get_ref_for_path(path, &ref);
+	status_t status = get_ref_for_path(fPath, &ref);
 	if (status != B_OK)
 		return status;
 	fFile = new BMediaFile(&ref);
@@ -165,24 +233,38 @@ Song::Start(const char* path)
 	fBuffer = new uint8[raw.buffer_size];
 
 	fPlayer = new BSoundPlayer(&raw, "First Night", _Play, NULL, this);
-	status = fPlayer->InitCheck();
-	if (status != B_OK)
-		return status;
-	fPlayer->SetHasData(true);
-	status = fPlayer->Start();
-	if (status != B_OK)
-		return status;
-	fLatency = fPlayer->Latency();
-	if (fLatency < 0 || fLatency > 1000000)
-		fLatency = 0;
-	fSilent = false;
-	return B_OK;
+	return fPlayer->InitCheck();
 }
 
 
+/*!	The picture runs on system time from now on. Said once. */
 void
+Song::_GoSilent(const char* why)
+{
+	int32 state = fState.load();
+	while (state != kSilent) {
+		if (fState.compare_exchange_weak(state, kSilent)) {
+			fprintf(stderr, "FirstNight: no sound, the picture runs on "
+				"system time: %s\n", why);
+			return;
+		}
+	}
+}
+
+
+/*!	False while the sound thread is still stuck in the sound card: then
+	nothing is freed, because that thread still uses it. The program is
+	about to exit, which frees it.
+*/
+bool
 Song::Stop()
 {
+	if (!fStarted)
+		return true;
+	if (!fOpened.load())
+		return false;
+	pthread_join(fOpener, NULL);
+	fStarted = false;
 	// The player goes first: its thread reads the track.
 	if (fPlayer != NULL) {
 		fPlayer->Stop();
@@ -197,6 +279,7 @@ Song::Stop()
 	fFile = NULL;
 	delete[] fBuffer;
 	fBuffer = NULL;
+	return true;
 }
 
 
@@ -208,11 +291,14 @@ Song::Clock()
 		return 0;
 	bigtime_t now = system_time();
 	bigtime_t clock;
-	if (!fSilent && fSeq.load() == 0 && now - fStartedAt > kAudioPatience) {
-		fprintf(stderr, "FirstNight: the sound card does not run\n");
-		fSilent = true;
+	if (now - fStartedAt > kAudioPatience) {
+		int32 state = fState.load();
+		if (state == kOpening)
+			_GoSilent("the sound card did not open");
+		else if (state == kPlaying && fSeq.load() == 0)
+			_GoSilent("the sound card does not run");
 	}
-	if (fSilent)
+	if (fState.load() != kPlaying)
 		clock = now - fStartedAt;
 	else {
 		uint32 seq;
@@ -223,8 +309,9 @@ Song::Clock()
 			at = fSentAt.load();
 			chunk = fChunk.load();
 		} while ((seq & 1) != 0 || seq != fSeq.load());
+		// No buffer yet: the picture holds where system time left it.
 		if (seq == 0)
-			return 0;
+			return fLast;
 		float rate = fFormat.u.raw_audio.frame_rate;
 		// Between two buffers the clock follows system time. A sound card
 		// that stalls holds the picture.
@@ -620,7 +707,7 @@ private:
 			void				_ShowFrame();
 
 			Player*				fPlayer;
-			Song				fSong;
+			Song*				fSong;
 			PictureView*		fView;
 			BBitmap*			fBitmaps[2];
 			int32				fNext;
@@ -634,6 +721,7 @@ PictureWindow::PictureWindow(Player* player)
 	BWindow(BRect(0, 0, kWidth - 1, kHeight - 1), "First Night",
 		B_TITLED_WINDOW, B_QUIT_ON_WINDOW_CLOSE | B_ASYNCHRONOUS_CONTROLS),
 	fPlayer(player),
+	fSong(new Song),
 	fNext(0),
 	fGeneration(-1)
 {
@@ -650,7 +738,9 @@ PictureWindow::PictureWindow(Player* player)
 PictureWindow::~PictureWindow()
 {
 	delete fRunner;
-	fSong.Stop();
+	// A sound thread stuck in the sound card keeps the song.
+	if (fSong->Stop())
+		delete fSong;
 	fView->SetBitmap(NULL);
 	delete fBitmaps[0];
 	delete fBitmaps[1];
@@ -690,18 +780,13 @@ PictureWindow::_Tick()
 		PostMessage(B_QUIT_REQUESTED);
 		return;
 	}
-	if (!fSong.Started()) {
+	if (!fSong->Started()) {
 		char path[700];
-		if (fPlayer->SongPath(path, sizeof(path))) {
-			status_t status = fSong.Start(path);
-			if (status != B_OK) {
-				fprintf(stderr, "FirstNight: no sound: %s\n",
-					strerror(status));
-			}
-		}
+		if (fPlayer->SongPath(path, sizeof(path)))
+			fSong->Start(path);
 	}
-	if (fSong.Started()) {
-		bigtime_t clock = fSong.Clock();
+	if (fSong->Started()) {
+		bigtime_t clock = fSong->Clock();
 		fPlayer->SetClock(clock);
 		if (clock >= kPictureEnd + 500000) {
 			PostMessage(B_QUIT_REQUESTED);
