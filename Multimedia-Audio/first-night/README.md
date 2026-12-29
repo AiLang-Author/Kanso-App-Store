@@ -1,6 +1,6 @@
 # First Night
 
-An animated music video, 6 minutes 35 seconds. The drawings are vector files, turned into pixels while the song plays.
+An animated music video, 6 minutes 35 seconds, and a live test of Kanso's animation engine. Nothing is recorded: the drawings are vector files, turned into pixels while the song plays, the way a game draws its scenes.
 
 - Upstream: none. Written for Kanso OS.
 - Licence: Sean Collins Software License (SCSL v1.0), file `LICENSE`
@@ -11,7 +11,7 @@ An animated music video, 6 minutes 35 seconds. The drawings are vector files, tu
 
 `FirstNight` opens a 960×540 window and plays the video. The window can be resized. Esc, Q or closing the window stops it.
 
-`FirstNight --ask` asks "Watch the music video?" first. It asks once per user. The Assistant runs it on a user's first start; the Assistant appears when the video ends or the answer is No. The mark is `~/.config/kanso/assistant/first_night.offered`, written before the question is shown. Starting First Night from the menu always plays it.
+`FirstNight --ask` asks first whether to watch it, and says it is a live animation engine test. It asks once per user. The Assistant runs it on a user's first start; the Assistant appears when the video ends or the answer is No. The mark is `~/.config/kanso/assistant/first_night.offered`, written before the question is shown. Starting First Night from the menu always plays it.
 
 ## How it works
 

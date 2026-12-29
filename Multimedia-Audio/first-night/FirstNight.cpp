@@ -779,7 +779,11 @@ public:
 	void ReadyToRun() override
 	{
 		if (fAsk) {
-			BAlert* alert = new BAlert("First Night", "Watch the music video?",
+			BAlert* alert = new BAlert("First Night",
+				"Watch First Night, a music video?\n\n"
+				"This is a live test of Kanso's animation engine. Nothing is "
+				"recorded: every frame is drawn from vector art while the "
+				"song plays, the way a game draws its scenes.",
 				"No", "Yes", NULL, B_WIDTH_AS_USUAL, B_IDEA_ALERT);
 			alert->SetShortcut(0, B_ESCAPE);
 			if (alert->Go() != 1) {
