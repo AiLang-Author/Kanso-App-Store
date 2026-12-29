@@ -20,7 +20,7 @@ BR=${KANSO_BR_OUT:-$HOME/kanso-br}
 QT=${QT_TREE:?set QT_TREE to the folder that has qt6-base/ and qt6-svg/, unpacked}
 TOOL=$BR/host/bin/x86_64-buildroot-linux-gnu
 STAGE=${FREECAD_STAGE:-$TMP/freecad-kpac-stage}
-VERSION=1.1.4
+VERSION=1.1.4.1
 OUT=${FREECAD_KPAC_OUT:-$TMP/freecad-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -35,7 +35,7 @@ done
 
 rm -rf "$STAGE"
 P=$STAGE/usr/lib/kanso/freecad
-LICENSES=$STAGE/usr/share/licenses/freecad
+LICENSES=$P/licenses
 mkdir -p "$P/extra" "$LICENSES" "$STAGE/usr/bin" "$STAGE/usr/share/kanso/apps"
 
 cp -r "$INSTALL/." "$P/"
@@ -107,6 +107,10 @@ python3 -I "$STORE/App-Store-Scripts-Tools-Packager/kpac-self-contained.py" "$ST
 for each in "$ROOT"/licenses/*; do
 	cp "$each" "$LICENSES/"
 done
+# The installer refuses an app that has a file anywhere else.
+outside=$(cd "$STAGE" && find . ! -type d ! -path './usr/bin/*' \
+	! -path './usr/lib/kanso/*' ! -path './usr/share/kanso/*')
+[ -z "$outside" ] || { echo "pack-kpac: not allowed in a package: $outside" >&2; exit 1; }
 find "$STAGE" -type d -exec chmod 755 {} +
 find "$STAGE" -type f ! -perm -100 -exec chmod 644 {} +
 find "$STAGE" -perm /7000 -exec chmod a-s,a-t {} +
