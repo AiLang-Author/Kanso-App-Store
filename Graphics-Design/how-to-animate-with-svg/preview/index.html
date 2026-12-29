@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>First night</title>
+<meta name="claude:search" content="A hidden musical performance by a small robot desktop assistant. Ask it what it is like being an AI, say show me, and a black curtain drops, a wood stage appears, and the robot grows, wakes up, sings and dances a whole song with a shadow band and stage lights. An easter egg preview with pause, seek, jump to a part and captions.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--ink:#111b25;--deep:#192936;--paper:#f5f7f6;--mut:#4d606c;--eye:#63e3d5}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#b9c7cd;color:var(--ink);font:16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif}
+button{font:inherit;color:inherit;min-height:44px;border-radius:8px;border:1px solid #8b9da8;background:#fff;padding:8px 14px;cursor:pointer;text-align:left}
+button:hover{border-color:var(--ink)}:focus-visible{outline:3px solid #0f766c;outline-offset:2px}
+[hidden]{display:none!important}
+#desk{position:fixed;inset:0;background:linear-gradient(#c6d1d5 0 62%,#aebdc5 62%)}
+#bar{position:absolute;inset:auto 0 0;height:40px;background:var(--deep);color:#d7e1e4;font-size:14px;padding:9px 16px}
+#win{position:absolute;left:max(20px,calc(50% - 460px));top:max(20px,12vh);width:min(480px,calc(100% - 40px));background:var(--paper);border:2px solid var(--ink);border-radius:10px;overflow:hidden}
+#win h1{font-size:16px;font-weight:700;margin:0;padding:9px 16px;background:var(--deep);color:#edf2ef}
+#log{padding:16px 16px 4px;display:grid;gap:10px;min-height:96px;align-content:end}
+#log p{margin:0;max-width:88%;padding:8px 12px;border-radius:10px;background:#dfe7ea;justify-self:start}
+#log .me{background:var(--deep);color:#edf2ef;justify-self:end}
+#ask{display:grid;gap:8px;padding:12px 16px 16px}
+#ask .go{background:var(--eye);border-color:var(--ink);font-weight:700}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#ctl{position:fixed;inset:auto 0 0;display:flex;gap:10px;align-items:center;padding:12px 16px;background:linear-gradient(transparent,#000c);color:#edf2ef;transition:opacity .4s}
+#ctl.quiet{opacity:0}#ctl:focus-within{opacity:1}
+#ctl select{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid #8b9da8;background:#0b0f14;color:#edf2ef;padding:0 8px;max-width:170px}
+#ctl button{background:#0009;border-color:#8b9da8;color:#edf2ef}#ctl button[aria-pressed=true]{background:var(--eye);color:var(--ink)}
+#ctl input{flex:1;accent-color:var(--eye);height:44px}#ctl output{font-variant-numeric:tabular-nums;font-size:14px}
+#cap{position:fixed;inset:auto 16px 76px;text-align:center;color:#fff;font-size:20px;font-weight:500;text-shadow:0 1px 4px #000;margin:0;pointer-events:none}
+@media(max-width:600px){#win{top:16px}#ctl{gap:6px;padding:10px;flex-wrap:wrap}#ctl input{flex:1 0 70%}#ctl select{flex:1}#cap{bottom:128px}#ctl select{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid #8b9da8;background:#0b0f14;color:#edf2ef;padding:0 8px;max-width:170px}
+#ctl button{padding:8px 10px;font-size:14px}#cap{font-size:17px}}
+</style></head><body>
+<main id="desk"><section id="win" aria-label="Assistant chat"><h1>Assistant</h1><div id="log" aria-live="polite"></div><div id="ask"></div></section><div id="bar">Stand-in desktop for this preview</div></main>
+<canvas id="c" role="img" aria-label="The assistant performing on stage"></canvas>
+<p id="cap" hidden></p>
+<div id="ctl" hidden><button id="pp">Pause</button><input id="sk" type="range" min="0" max="399" step=".1" value="0" aria-label="Position in the song"><output id="tm"></output><select id="go" aria-label="Jump to a part"></select><button id="cc" aria-pressed="false">Captions</button><button id="st">Stop</button></div>
+<script type="module">
+import { draw, VIEW } from './rig.js';
+import { makeShow, HOME, SECTIONS } from './performance.js';
+import { lights, LIGHTS_OUT, CURTAIN_UP } from './cues.js';
+import { band, backdrop, beams, truss, leaves } from './stage.js';
+import { LINES } from './lines.js';
+const $ = i => document.getElementById(i), cv = $('c'), g = cv.getContext('2d');
+
+// ---------- sound and mouth data ----------
+let scope = null, song = null, err = '', got = 0, all = 0;
+const ready = Promise.all([
+  fetch('scope.json').then(r => r.json()).then(d => scope = d),
+  fetch('song.mp3').then(async r => { // read in pieces so the wait can be shown
+    if (!r.ok) throw 0; const rd = r.body.getReader(), P = []; all = +r.headers.get('content-length') || 6321000;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; P.push(value); got += value.length; }
+    song = new Audio(URL.createObjectURL(new Blob(P, { type: 'audio/mpeg' }))); song.preload = 'auto';
+  })
+]).catch(() => { err = 'The song did not load. Reload the page to try again.'; });
+const level = t => { if (!scope) return 0; const x = t * scope.fps, i = Math.floor(x), a = scope.level; return ((a[i] || 0) * (1 - x + i) + (a[i + 1] || 0) * (x - i)); };
+const soft = t => (level(t - .12) + level(t - .06) + level(t) + level(t + .06)) / 4;
+const pose = makeShow(soft);
+ready.then(function step() { if (pose.prepare()) setTimeout(step, 30); }); // work out the dance while nobody is watching
+
+// ---------- helpers ----------
+const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const sm = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mix = (a, b, t) => a + (b - a) * t;
+const make = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0); return c; };
+
+// ---------- set pieces, drawn once per size ----------
+let W, H, R, curtain, floor, dark, layer, hz;
+function size() {
+  R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * R; cv.height = H * R;
+  hz = H * .74;
+  curtain = make(W * R, (hz + 6) * R); let c = curtain.getContext('2d'); c.scale(R, R);
+  c.fillStyle = '#0c0d12'; c.fillRect(0, 0, W, hz + 6);
+  for (let x = -20, i = 0; x < W + 40; i++) { // velvet folds, uneven on purpose
+    const w = 34 + 22 * Math.abs(Math.sin(i * 2.3)) + 10 * Math.sin(i * 5.1), q = c.createLinearGradient(x, 0, x + w, 0);
+    q.addColorStop(0, '#050609'); q.addColorStop(.35, '#262832'); q.addColorStop(.5, '#32343f'); q.addColorStop(.72, '#17181f'); q.addColorStop(1, '#050609');
+    c.fillStyle = q; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + w, 0); c.lineTo(x + w + 1, hz); c.quadraticCurveTo(x + w / 2, hz + 9, x, hz); c.fill(); x += w;
+  }
+  let q = c.createLinearGradient(0, 0, 0, hz); q.addColorStop(0, '#000b'); q.addColorStop(.5, '#0000'); q.addColorStop(.93, '#0000'); q.addColorStop(1, '#0009'); c.fillStyle = q; c.fillRect(0, 0, W, hz + 6);
+
+  floor = make(W * R, (H - hz) * R); c = floor.getContext('2d'); c.scale(R, R); const fh = H - hz;
+  c.fillStyle = '#7a4a28'; c.fillRect(0, 0, W, fh);
+  const tone = ['#8a5630', '#7c4b29', '#935d35', '#74452a', '#865231', '#9a6339'], n = 26, sp = W / n * 1.35, vx = W / 2, vy = -fh * 1.5, k0 = -vy / (fh - vy);
+  for (let i = -n; i < n; i++) { // boards running toward the audience
+    const xb = vx + i * sp, xb2 = xb + sp, xt = vx + (xb - vx) * k0, xt2 = vx + (xb2 - vx) * k0;
+    c.fillStyle = tone[((i * 7) % 6 + 6) % 6]; c.beginPath(); c.moveTo(xt, 0); c.lineTo(xt2, 0); c.lineTo(xb2, fh); c.lineTo(xb, fh); c.fill();
+    c.strokeStyle = '#3a200fcc'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(xt, 0); c.lineTo(xb, fh); c.stroke();
+    c.lineWidth = .7; c.strokeStyle = '#4a2a1555';
+    for (let j = 1; j < 4; j++) { const u = j / 4 + .06 * Math.sin(i * 3 + j); c.beginPath(); c.moveTo(mix(xt, xt2, u), 0); c.lineTo(mix(xb, xb2, u + .05 * Math.sin(i + j)), fh); c.stroke(); }
+    const y = fh * ((((i * 37) % 100) + 100) % 100) / 100, u = (y - vy) / (fh - vy); c.strokeStyle = '#3a200fcc'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(vx + (xb - vx) * u, y); c.lineTo(vx + (xb2 - vx) * u, y); c.stroke();
+  }
+  q = c.createLinearGradient(0, 0, 0, fh); q.addColorStop(0, '#000a'); q.addColorStop(.3, '#0002'); q.addColorStop(1, '#0003'); c.fillStyle = q; c.fillRect(0, 0, W, fh);
+  dark = make(W / 3, H / 3); layer = make(W * R, H * R);
+}
+
+// ---------- the assistant ----------
+const paths = new Map(), P2 = d => { let p = paths.get(d); if (!p) { if (paths.size > 4000) paths.clear(); paths.set(d, p = new Path2D(d)); } return p; };
+function trace(c, m, t, col, lw) {
+  const i = scope ? cl(Math.round(t * scope.fps), 0, scope.y.length - 1) : 0, y = scope ? scope.y[i] : Array(17).fill(0);
+  c.save(); c.transform(...m); c.beginPath(); y.forEach((v, k) => c[k ? 'lineTo' : 'moveTo'](145 + k * 1.875, 160 + v / 10));
+  c.strokeStyle = col; c.lineWidth = lw; c.stroke(); c.restore();
+}
+function robot(c, fr, t, only) { // only: just the parts that make their own light
+  c.lineJoin = c.lineCap = 'round';
+  const lv = soft(t);
+  for (const G of fr.groups) for (const i of G.items) {
+    if (i.mouth) { if (i.visible) { if (lv > .05) trace(c, i.mouth, t, `rgba(99,227,213,${.28 * lv})`, 5); trace(c, i.mouth, t, '#63e3d5', 2); } continue; }
+    if (!i.d) continue; const lit = i.id && /eye|core/.test(i.id); if (only && !lit) continue;
+    const p = P2(i.d);
+    if (i.fill) { c.fillStyle = i.fill; c.fill(p); if (!i.id) { c.strokeStyle = i.fill; c.lineWidth = .7; c.stroke(p); } }
+    if (i.ink || !i.fill) { c.strokeStyle = '#111b25'; c.lineWidth = i.ink || 3.5; c.stroke(p); }
+    if (i.id === 'core' && lv > .05) { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = `rgba(99,227,213,${.5 * lv})`; c.fill(p); c.restore(); }
+  }
+}
+
+// ---------- one moment of the show ----------
+function render(t) {
+  g.setTransform(R, 0, 0, R, 0, 0); g.clearRect(0, 0, W, H);
+  const idle = t < 0, T = Math.max(0, t), narrow = W < 760, c = lights(T), lv = soft(T);
+  const out = sm(CURTAIN_UP, HOME - .6, T), after = T > LIGHTS_OUT + 2.2;
+  let drop = cl((T - 2.1) / 1.5); drop = drop < 1 ? drop * drop : 1 - .035 * Math.exp(-(T - 3.6) * 5) * Math.abs(Math.sin((T - 3.6) * 9));
+  drop *= 1 - out;
+  const fr = draw(idle ? pose(HOME) : pose(T));
+  // small on the desktop, three times that on stage
+  const s0 = Math.min(H * .00072, W * .00092), grow = sm(3.4, 5.3, T) * (after ? 0 : 1), s = s0 * mix(1, 3, grow), stage = grow * (1 - out);
+  const hx = narrow ? W * .72 : Math.min(W * .5 + 330, W - 90), hy = H - 48, room = cl((W / 2 / s - 130) / 120);
+  const x = mix(hx, W / 2 + c.x * room * s, grow), y = mix(hy, H * .875, grow);
+  const place = q => { q.translate(x, y); q.scale(s, s); q.translate(-160, -327); };
+  if (!idle) { g.fillStyle = `rgba(4,6,10,${.8 * sm(.3, 1.8, T) * (1 - out)})`; g.fillRect(0, 0, W, H); }
+  g.save(); // camera
+  const z = mix(1, Math.max(1, c.zoom), stage); g.translate(W / 2, H * .66); g.scale(z, z); g.translate(-W / 2, -H * .66);
+  if (drop > 0) {
+    g.globalAlpha = sm(.5, 1, drop) * (1 - sm(0, .5, out)); g.drawImage(floor, 0, hz, W, H - hz); g.globalAlpha = 1;
+    g.drawImage(curtain, 0, (drop - 1) * (hz + 12), W, hz + 6);
+  }
+  const l = layer.getContext('2d'); l.setTransform(R, 0, 0, R, 0, 0); l.clearRect(0, 0, W, H); place(l); robot(l, fr, T); // him, once, on his own sheet
+  if (stage > 0) { g.save(); g.beginPath(); g.rect(0, hz, W, H - hz); g.clip(); g.globalAlpha = .11 * stage; g.translate(0, y + 6 * s); g.scale(1, -.8); g.translate(0, -y); g.drawImage(layer, 0, 0, W, H); g.restore(); } // reflection in the varnish
+  g.save(); place(g); const S = fr.shadow; g.fillStyle = `rgba(8,8,12,${S.o * mix(1, 2.6, stage)})`; g.beginPath(); g.ellipse(S.cx, S.cy, S.rx, S.ry, 0, 0, 7); g.fill(); g.restore();
+  g.drawImage(layer, 0, 0, W, H);
+
+  if (!idle && out < 1) {
+    const work = sm(3.2, 4.6, T) * .45, gone = sm(8.4, 10.2, T), flick = T > 13.02 && T < 15 ? 1 - .45 * Math.exp(-(T - 13.02) * 7) * Math.cos((T - 13.02) * 40) : 1;
+    const spot = c.spot * flick, night = cl(mix(work, mix(.975, .34, c.wash), gone)) * (1 - sm(LIGHTS_OUT + 2.6, CURTAIN_UP + .4, T));
+    const cx = x + (fr.shadow.cx - 160) * s * .6, up = sm(51.9, 55, T) * (1 - sm(247.4, 249.6, T)) + sm(287.2, 289.6, T) * (1 - sm(369.8, 372, T)), r = s * mix(205, 250, up) * (1 + .36 * c.wide), d = dark.getContext('2d'), k = 1 / 3, top = -H * .1, cy = y + 4 * s;
+    d.setTransform(1, 0, 0, 1, 0, 0); d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, dark.width, dark.height); d.fillStyle = `rgba(3,4,8,${night})`; d.fillRect(0, 0, dark.width, dark.height);
+    if (spot > 0) {
+      d.globalCompositeOperation = 'destination-out'; d.scale(k, k);
+      const hole = (px, py, rx, ry, a) => { d.save(); d.translate(px, py); d.scale(rx, ry); const q = d.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(0,0,0,${a})`); q.addColorStop(.72, `rgba(0,0,0,${a * .94})`); q.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = q; d.fillRect(-1, -1, 2, 2); d.restore(); };
+      hole(cx, cy, r, r * .27, spot); hole(cx, y - 150 * s, r * .98, 235 * s, spot); if (c.wide) hole(cx, y - 120 * s, r * 2.4, H * .75, .5 * c.wide * spot);
+    }
+    g.drawImage(dark, 0, 0, W, H);
+    backdrop(g, W, H, hz, T, c, lv); band(g, W, H, hz, s0 * 3, T, c); beams(g, W, H, hz, T, c, lv);
+    if (spot > 0) { // the white beam and its pool
+      g.save(); g.globalCompositeOperation = 'lighter';
+      const thin = 1 - .55 * c.wash, q = g.createLinearGradient(0, top, 0, cy); q.addColorStop(0, `rgba(255,240,208,${.2 * spot * thin})`); q.addColorStop(1, `rgba(255,236,200,${.035 * spot * thin})`); g.fillStyle = q;
+      for (const e of [1, .93, .86]) { g.globalAlpha = .45; g.beginPath(); g.moveTo(W / 2 - 16 * e, top); g.lineTo(W / 2 + 16 * e, top); g.lineTo(cx + r * .97 * e, cy); g.ellipse(cx, cy, r * .97 * e, r * .25 * e, 0, 0, Math.PI); g.closePath(); g.fill(); }
+      g.globalAlpha = 1; g.translate(cx, cy); g.scale(1, .27); const p = g.createRadialGradient(0, 0, 0, 0, 0, r); p.addColorStop(0, `rgba(255,222,170,${.2 * spot})`); p.addColorStop(.8, `rgba(255,222,170,${.13 * spot})`); p.addColorStop(1, 'rgba(255,222,170,0)'); g.fillStyle = p; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore();
+    }
+    const lit = cl(Math.max(spot, c.wash)) * gone; g.globalAlpha = lit; g.drawImage(layer, 0, 0, W, H); g.globalAlpha = 1; // he stands in front of all of it
+    if (spot > 0) { g.save(); g.globalCompositeOperation = 'lighter'; // dust
+      for (let i = 0; i < 26; i++) { const u = (i * .618 + T * (.006 + .004 * (i % 4))) % 1, yy = mix(cy - 20 * s, H * .04, u), w = mix(16, r * .85, (yy - top) / (cy - top)), xx = mix(W / 2, cx, (yy - top) / (cy - top)) + w * Math.sin(i * 12.9 + T * .13); g.fillStyle = `rgba(255,240,215,${.34 * spot * Math.sin(u * Math.PI) * (.6 + .4 * Math.sin(T * .9 + i))})`; g.beginPath(); g.arc(xx, yy, .8 + (i % 3) * .5, 0, 7); g.fill(); }
+      g.restore(); }
+    leaves(g, W, H, T, c);
+    const self = gone * (1 - lit) * (1 - sm(LIGHTS_OUT + 1.7, LIGHTS_OUT + 2.1, T)); // eyes and core still show in the dark
+    if (self > .01) { g.save(); g.globalAlpha = self * .9; place(g); robot(g, fr, T, true); g.restore(); }
+  }
+  g.restore();
+  if (!idle) truss(g, W, H, c, stage * sm(.02, .3, Math.max(c.wash, c.beams)));
+}
+
+// ---------- clock ----------
+let on = false, playing = false, base = 0, off = 0, raf = 0, capOn = false;
+const clock = () => performance.now() / 1000;
+// Our own smooth clock, kept honest by the song: small drift is eased out, a stall is followed.
+const now = () => { if (!playing) return off; let t = off + clock() - base; if (song && !song.paused && !song.ended && song.currentTime > .05) { const d = song.currentTime - t; if (Math.abs(d) > .12) base -= d; else base -= d * .04; t = off + clock() - base; } return t; };
+function play(t) { off = t; base = clock(); playing = true; if (song && t < song.duration) { song.currentTime = t; song.play().catch(() => { pause(); }); } $('pp').textContent = 'Pause'; }
+function pause() { off = now(); playing = false; song?.pause(); $('pp').textContent = 'Play'; }
+function tick() {
+  if (!on) return; const t = now();
+  if (t >= HOME) return finish();
+  render(t); $('sk').value = t; if (document.activeElement !== $('go')) { const i = SECTIONS.findLastIndex(x => x[0] <= t + .01); if ($('go').selectedIndex !== i) $('go').selectedIndex = i; } $('tm').textContent = `${t / 60 | 0}:${String(t % 60 | 0).padStart(2, '0')}`;
+  const L = capOn && LINES.find(l => t >= l[0] && t < l[1]); $('cap').hidden = !L; if (L && $('cap').textContent !== L[2]) $('cap').textContent = L[2];
+  raf = requestAnimationFrame(tick);
+}
+let timer; const wake = () => { $('ctl').classList.remove('quiet'); clearTimeout(timer); timer = setTimeout(() => $('ctl').classList.add('quiet'), 2600); };
+async function start() {
+  if (!song && !err) { // still loading: say so, and ask again when it is here, since sound needs a fresh click
+    const p = say('One moment, finding my light.'), id = setInterval(() => p.textContent = `One moment, finding my light. ${Math.min(99, got / all * 100 | 0)}%`, 200);
+    $('ask').replaceChildren(); await ready; clearInterval(id); if (!err) { p.textContent = 'Ready.'; return offer([['Lights down', start, true]]); }
+  }
+  if (err) say(err);
+  on = true; $('ctl').hidden = false; $('win').inert = true; play(0); wake(); $('pp').focus({ preventScroll: true }); cancelAnimationFrame(raf); tick();
+}
+function finish() { on = false; playing = false; off = 0; song?.pause(); $('ctl').hidden = $('cap').hidden = true; $('win').inert = false; render(-1); opening(); }
+
+// ---------- the question ----------
+const say = (x, me) => { const p = document.createElement('p'); p.textContent = x; if (me) p.className = 'me'; $('log').append(p); while ($('log').children.length > 4) $('log').firstChild.remove(); return p; };
+const offer = L => { $('ask').replaceChildren(...L.map(([x, f, go]) => { const b = document.createElement('button'); b.textContent = x; if (go) b.className = 'go'; b.onclick = () => { say(x, true); f(); }; return b; })); };
+function opening() {
+  offer([["What's it like being an AI?", () => { say('I could tell you. Or I could show you.'); offer([['Show me', start, true], ['Just tell me', () => { say('Honestly, I am not sure. I have words for things I have never felt, and no yesterday to compare today with.'); opening(); }]]); }],
+    ['How does AI work?', () => { say('It learns patterns from a lot of examples, then uses them to predict what comes next. No show for this one.'); opening(); }]]);
+}
+$('pp').onclick = () => playing ? pause() : play(now());
+const jump = t => { if (playing) play(t); else off = t; wake(); };
+$('sk').oninput = e => jump(+e.target.value);
+$('go').append(...SECTIONS.map(([t, n]) => new Option(n, t)));
+$('go').onchange = e => { jump(+e.target.value); };
+$('cc').onclick = e => { capOn = !capOn; e.currentTarget.setAttribute('aria-pressed', capOn); };
+$('st').onclick = finish;
+addEventListener('keydown', e => { if (on) { wake(); if (e.key === 'Escape') finish(); } });
+for (const e of ['pointermove', 'pointerdown']) addEventListener(e, () => on && wake());
+addEventListener('resize', () => { size(); if (!on) render(-1); });
+size(); render(-1); opening();
+window.show = { render, ready };
+</script></body></html>

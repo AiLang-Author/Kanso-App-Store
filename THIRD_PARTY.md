@@ -49,6 +49,7 @@ These are store packages of kind `app`. A GPL package ships its source tarball b
 | mediawerks | not released | GNU GPL v2 only. The native Kanso window for the Ardour 9.11 engine. The text is `Multimedia-Audio/mediawerks/COPYING`. |
 | assistant, assistant-workspace | not versioned | MIT. Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is the `LICENSE` file in each folder. |
 | first-night | 1.0.0 | Sean Collins Software License (SCSL v1.0). Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Multimedia-Audio/first-night/LICENSE`. |
+| how-to-animate-with-svg | 1.0.0 | Sean Collins Software License (SCSL v1.0). Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Graphics-Design/how-to-animate-with-svg/LICENSE`. |
 
 ## Native applications
 
