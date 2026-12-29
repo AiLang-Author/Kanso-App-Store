@@ -1,0 +1,6 @@
+date: 2026-12-28
+commit: 2363005ee359c5514f195b93e4d3e8c775b3578c
+version: 1.0.0
+machine: QEMU x86_64, Kanso OS R4.1
+result: OK
+screenshot: docs/howto.png
