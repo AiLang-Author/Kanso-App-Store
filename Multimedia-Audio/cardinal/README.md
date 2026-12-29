@@ -43,7 +43,6 @@ Open MediaWerks, import a MIDI file, add Cardinal Synth to its track, and double
 - The third version of the original, with eight inputs and outputs and control voltages, is not in the package.
 
 - Without a graphics card the window is slow: 3 to 10 pictures a second in a virtual machine. The panels of a large patch then appear one after the other, within some seconds.
-- File > Overwrite template can stop Cardinal from loading. Some modules, such as Solomon and the Surge XT waveshaper, crash when they are in the start patch. If that happens, delete `synth.vcv` or `fx.vcv` in `MediaWerks/Presets/Cardinal/templates` in the home folder. The same modules work in songs and in patches that you open.
 
 ## Notes
 
@@ -55,6 +54,7 @@ Two mixdowns of a song sound the same but differ in their bits when the patch ha
 - `haiku_gl.cpp` draws with OpenGL into memory through EGL, and copies the picture into a bitmap that the view shows.
 - Every plug-in window has a thread of its own, but Rack expects one thread for all windows. A global lock (`dgl/HaikuLock.hpp`) keeps them apart. A thread that wants both takes the window first, then this lock.
 - `FileBrowserDialogImpl.cpp` opens files with the Kanso file panel.
+- `src/CardinalPlugin.cpp`: the instance that only tells about the plug-in does not load the start patch. It has no window, and panels such as Solomon and the Surge XT waveshaper crashed there or in the next instance.
 - `plugins/Cardinal/src/ImGuiWidget.cpp` had the pointer in the wrong place after a quick move, in the file list and the text editor. The original adds the movement to a position that already has it.
 - The code checks for `DISTRHO_KANSO`, not `__HAIKU__`, so the libraries keep their Linux parts.
 

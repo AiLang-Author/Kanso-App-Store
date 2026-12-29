@@ -112,7 +112,7 @@ index 2875e59..cbd0aed 100644
          CardinalPluginContext* const pcontext = static_cast<CardinalPluginContext*>(APP);
          DISTRHO_SAFE_ASSERT_RETURN(pcontext != nullptr,);
 diff --git a/src/CardinalPlugin.cpp b/src/CardinalPlugin.cpp
-index 7296376..4ada765 100644
+index 7296376..4e6900b 100644
 --- a/src/CardinalPlugin.cpp
 +++ b/src/CardinalPlugin.cpp
 @@ -144,6 +144,56 @@ float RackKnobModeToFloat(const rack::settings::KnobMode knobMode) noexcept
@@ -192,7 +192,7 @@ index 7296376..4ada765 100644
  
          context->engine = new rack::engine::Engine;
          context->engine->setSampleRate(sampleRate);
-@@ -303,6 +357,10 @@ public:
+@@ -303,10 +357,19 @@ public:
          if (! isDummyInstance())
              context->window = new rack::window::Window;
  
@@ -203,7 +203,16 @@ index 7296376..4ada765 100644
         #ifdef DISTRHO_OS_WASM
          if ((rack::patchStorageSlug = getPatchStorageSlug()) == nullptr &&
              (rack::patchRemoteURL = getPatchRemoteURL()) == nullptr &&
-@@ -326,8 +384,14 @@ public:
+             (rack::patchFromURL = getPatchFileEncodedInURL()) == nullptr)
++       #endif
++       #ifdef DISTRHO_OS_HAIKU
++        // The instance that only tells about the plug-in has no window, and the panels of
++        // some modules need one. The start patch is the user's own, so it can have any module.
++        if (! isDummyInstance())
+        #endif
+         {
+             context->patch->loadTemplate();
+@@ -326,8 +389,14 @@ public:
         #endif
  
          {

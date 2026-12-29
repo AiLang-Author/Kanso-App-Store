@@ -11,7 +11,7 @@ SRC=${KANSO_SOURCES_DIR:-$STORE/sources}
 CARDINAL=$SRC/cardinal
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${CARDINAL_STAGE:-$TMP/cardinal-kpac-stage}
-VERSION=26.02
+VERSION=26.02.1
 OUT=${CARDINAL_KPAC_OUT:-$CARDINAL/bin/cardinal-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -23,7 +23,7 @@ done
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-LICENSES=$STAGE/usr/share/licenses/cardinal
+LICENSES=$STAGE/usr/share/kanso/cardinal/licenses
 mkdir -p "$LICENSES"
 for each in CardinalSynth CardinalFX; do
 	so=$VST3/$each.vst3/Contents/x86_64-linux/$each.so
