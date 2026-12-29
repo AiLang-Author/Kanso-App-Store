@@ -10,6 +10,9 @@ Install      Version 26.02 could not be installed: the installer refused its lic
              new R4.1 system, signed with a test key for that machine, it installs
              next to the 12 other plug-in packages of the store, and MediaWerks
              9.11.0.9 lists it.
+             The signed 26.02.1 from the store, on another new R4.1 system, with
+             the App Store window: it also installs MediaWerks 9.11.0.9, and
+             MediaWerks from the Start menu lists Cardinal Synth and Cardinal FX.
 Start patch  The two plug-ins are new builds. All 15 example patches load as the
              start patch, and in a song with two more Cardinals. MediaWerks starts
              with Waves and Salomonis as start patches, which crashed 26.02.
