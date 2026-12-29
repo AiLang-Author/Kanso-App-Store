@@ -25,6 +25,18 @@ Sound        Cardinal Synth plays a melody. A mixdown after save, quit and open 
              Cardinal FX with its first patch, on a guitar: three mixdowns are the
              same to the bit, the last one after save, quit and open.
 
-Not tested   A graphics card, a real sound card, a MIDI keyboard, most of the
+Speed        On a PC on 2026-12-29: AMD Phenom II X6 1055T (2010) at 2.8 GHz, Radeon
+             R9 290, a development system of that day. A test program ran the
+             store's Cardinal Synth 26.02 with the plug-in host code of MediaWerks,
+             at 48 kHz with blocks of 256, without a sound card.
+             Window, 1228 x 666, drawn by the Radeon: 61 to 63 pictures a second
+             with the default patch and five examples, the heaviest among them.
+             Sound, share of one processor core: default patch 3.5 %, 14 of the
+             examples 4 to 39 %, Waves 58 %. With the window open, Waves needs
+             64 % on average and 81 % at worst. No block was late.
+             All 15 example patches load the way a song loads them. As the start
+             patch, Waves and Salomonis crash, see README.md.
+
+Not tested   The PC with MediaWerks itself, a real sound card, a MIDI keyboard, most of the
              modules one by one, a build from newly downloaded sources, address
              checks (sanitizers).

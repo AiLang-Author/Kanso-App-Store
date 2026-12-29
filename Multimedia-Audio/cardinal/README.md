@@ -43,6 +43,7 @@ Open MediaWerks, import a MIDI file, add Cardinal Synth to its track, and double
 - The third version of the original, with eight inputs and outputs and control voltages, is not in the package.
 
 - Without a graphics card the window is slow: 3 to 10 pictures a second in a virtual machine. The panels of a large patch then appear one after the other, within some seconds.
+- File > Overwrite template can stop Cardinal from loading. Some modules, such as Solomon and the Surge XT waveshaper, crash when they are in the start patch. If that happens, delete `synth.vcv` or `fx.vcv` in `MediaWerks/Presets/Cardinal/templates` in the home folder. The same modules work in songs and in patches that you open.
 
 ## Notes
 
