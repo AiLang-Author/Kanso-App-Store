@@ -1,9 +1,19 @@
-date: 2026-12-28
+date: 2026-12-29
 commit: the one that adds this file
-version: 26.02
+version: 26.02.1
 machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.9, no graphics card
 result: OK
 screenshot: docs/screenshot.png
+
+Install      Version 26.02 could not be installed: the installer refused its licence
+             files in /usr/share/licenses. 26.02.1 has them in its own folder. On a
+             new R4.1 system, signed with a test key for that machine, it installs
+             next to the 12 other plug-in packages of the store, and MediaWerks
+             9.11.0.9 lists it.
+Start patch  The two plug-ins are new builds. All 15 example patches load as the
+             start patch, and in a song with two more Cardinals. MediaWerks starts
+             with Waves and Salomonis as start patches, which crashed 26.02.
+             The rest below was tested with 26.02.
 
 The gaps are in README.md, under What does not work.
 
@@ -34,8 +44,6 @@ Speed        On a PC on 2026-12-29: AMD Phenom II X6 1055T (2010) at 2.8 GHz, Ra
              Sound, share of one processor core: default patch 3.5 %, 14 of the
              examples 4 to 39 %, Waves 58 %. With the window open, Waves needs
              64 % on average and 81 % at worst. No block was late.
-             All 15 example patches load the way a song loads them. As the start
-             patch, Waves and Salomonis crash, see README.md.
 
 Not tested   The PC with MediaWerks itself, a real sound card, a MIDI keyboard, most of the
              modules one by one, a build from newly downloaded sources, address

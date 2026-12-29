@@ -1,9 +1,16 @@
-date: 2026-12-27
+date: 2026-12-29
 commit: the one that adds this file
-version: 1.0.1.1
+version: 1.0.1.2
 machine: QEMU, Kanso OS V1 Beta R4.1, MediaWerks 9.11.0.4 before release
 result: OK
 screenshot: docs/screenshot.png
+
+Install      Version 1.0.1.1 could not be installed: the installer refused its licence
+             files in /usr/share/licenses. 1.0.1.2 has them in its own folder. On a
+             new R4.1 system, signed with a test key for that machine, it installs
+             next to the 12 other plug-in packages of the store, and MediaWerks
+             9.11.0.9 lists it.
+             The rest below was tested with 1.0.1.1, whose program is the same.
 
 Window       Opens in a native window from the FX panel of a track. Closed and
              opened again. Undo while it is open closes it, redo brings the
