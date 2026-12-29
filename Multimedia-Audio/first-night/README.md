@@ -17,7 +17,7 @@ An animated music video, 6 minutes 35 seconds, and a live test of Kanso's animat
 
 - `FirstNight.cpp` is the window and the sound. It uses the media kit, no GTK.
 - `player/` is an AILang program, `note.x`. It draws the picture into `/dev/shm/first_night-<uid>`.
-- The song is the clock. The window writes the song time, and `note.x` draws the frame for that time. Without a sound card the video runs on system time.
+- The song is the clock. The song time comes from the media services clock (the mixer's time source, which follows the sound card). The window writes it, and `note.x` draws the frame for that time. Without a mixer or sound card the video runs on system time.
 
 `player/App/VIF.ailang` is a copy of the AILang library of that name. The only change is that it loads `tvgkern.bin` from the program's own folder. `tvgkern.S` is the source of that file.
 

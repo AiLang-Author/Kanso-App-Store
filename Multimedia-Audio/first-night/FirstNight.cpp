@@ -90,17 +90,16 @@ private:
 			size_t				fHave;
 			size_t				fUsed;
 			bool				fDone;
-			std::atomic<int64>	fLatency;
 			bool				fStarted;
 			bigtime_t			fStartedAt;
 			bigtime_t			fLast;
 
-	// Written by the sound thread, read by the window. fSeq is odd while
-	// the other two change.
-			std::atomic<uint32>	fSeq;
-			std::atomic<int64>	fSent;
-			std::atomic<int64>	fSentAt;
-			std::atomic<int64>	fChunk;
+	// The media clock's time when the first note is heard. Written by the
+	// sound thread before fState turns kPlaying.
+			std::atomic<int64>	fHeardFrom;
+	// Buffers the mixer asked for. Zero after kAudioPatience means the
+	// mixer does not run.
+			std::atomic<int64>	fFills;
 };
 
 
@@ -116,14 +115,11 @@ Song::Song()
 	fHave(0),
 	fUsed(0),
 	fDone(false),
-	fLatency(0),
 	fStarted(false),
 	fStartedAt(0),
 	fLast(0),
-	fSeq(0),
-	fSent(0),
-	fSentAt(0),
-	fChunk(0)
+	fHeardFrom(0),
+	fFills(0)
 {
 	fPath[0] = '\0';
 }
@@ -166,6 +162,10 @@ Song::_OpenThread(void* cookie)
 
 /*!	Runs on the sound thread. The player starts only while the window
 	still waits for the sound.
+
+	BSoundPlayer::Start() starts its node at the media clock's time now
+	plus the output latency plus 5 ms: the time the first note is heard.
+	The same sum, taken just before, marks the song's start on that clock.
 */
 void
 Song::_Open()
@@ -176,6 +176,16 @@ Song::_Open()
 		fOpened = true;
 		return;
 	}
+	bigtime_t now = fPlayer->PerformanceTime();
+	if (now < 0) {
+		_GoSilent("the media clock does not run");
+		fOpened = true;
+		return;
+	}
+	bigtime_t latency = fPlayer->Latency();
+	if (latency < 0 || latency > 1000000)
+		latency = 0;
+	fHeardFrom = now + latency + 5000;
 	int32 opening = kOpening;
 	if (!fState.compare_exchange_strong(opening, kPlaying)) {
 		fOpened = true;
@@ -185,12 +195,6 @@ Song::_Open()
 	status = fPlayer->Start();
 	if (status != B_OK)
 		_GoSilent(strerror(status));
-	else {
-		bigtime_t latency = fPlayer->Latency();
-		if (latency < 0 || latency > 1000000)
-			latency = 0;
-		fLatency = latency;
-	}
 	fOpened = true;
 }
 
@@ -283,44 +287,29 @@ Song::Stop()
 }
 
 
-/*!	Song time heard now. It never runs backwards. */
+/*!	Song time heard now, read from the media clock: the mixer's time
+	source, which follows the sound card. It never runs backwards. Without
+	sound it is system time since Start().
+*/
 bigtime_t
 Song::Clock()
 {
 	if (!fStarted)
 		return 0;
 	bigtime_t now = system_time();
-	bigtime_t clock;
 	if (now - fStartedAt > kAudioPatience) {
 		int32 state = fState.load();
 		if (state == kOpening)
 			_GoSilent("the sound card did not open");
-		else if (state == kPlaying && fSeq.load() == 0)
-			_GoSilent("the sound card does not run");
+		else if (state == kPlaying && fFills.load() == 0)
+			_GoSilent("the mixer does not ask for sound");
 	}
-	if (fState.load() != kPlaying)
+	bigtime_t clock;
+	if (fState.load() == kPlaying)
+		clock = fPlayer->PerformanceTime() - fHeardFrom.load();
+	else
 		clock = now - fStartedAt;
-	else {
-		uint32 seq;
-		int64 sent, at, chunk;
-		do {
-			seq = fSeq.load();
-			sent = fSent.load();
-			at = fSentAt.load();
-			chunk = fChunk.load();
-		} while ((seq & 1) != 0 || seq != fSeq.load());
-		// No buffer yet: the picture holds where system time left it.
-		if (seq == 0)
-			return fLast;
-		float rate = fFormat.u.raw_audio.frame_rate;
-		// Between two buffers the clock follows system time. A sound card
-		// that stalls holds the picture.
-		bigtime_t since = now - at;
-		bigtime_t most = (bigtime_t)(chunk * 2000000.0 / rate);
-		if (since > most)
-			since = most;
-		clock = (bigtime_t)(sent * 1000000.0 / rate) + since - fLatency;
-	}
+	// Before the first note the picture holds where system time left it.
 	if (clock > fLast)
 		fLast = clock;
 	return fLast;
@@ -338,15 +327,7 @@ Song::_Play(void* cookie, void* buffer, size_t size,
 void
 Song::_Fill(uint8* out, size_t size)
 {
-	int64 frames = size / fFrameSize;
-	int64 before = fSent.load() + fChunk.load();
-
-	fSeq++;
-	fSent = before;
-	fSentAt = system_time();
-	fChunk = frames;
-	fSeq++;
-
+	fFills++;
 	while (size > 0) {
 		if (fUsed == fHave && !fDone) {
 			// In: the room in fBuffer, in frames. Out: the frames decoded.

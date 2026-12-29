@@ -11,10 +11,6 @@ kanso_port_program(FirstNight
 if(TARGET FirstNight AND TARGET kanso_media)
 	target_link_libraries(FirstNight PRIVATE
 		$<TARGET_FILE:kanso_media> kanso_media_plugin)
-	# BSoundPlayer plays straight to ALSA when there is no mixer node.
-	if(KANSO_ASOUND)
-		target_link_libraries(FirstNight PRIVATE ${KANSO_ASOUND})
-	endif()
 	add_dependencies(FirstNight kanso_media)
 endif()
 
