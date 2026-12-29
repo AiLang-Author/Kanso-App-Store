@@ -11,7 +11,7 @@ BUILD=${CENTAUR_OUT:-${KANSO_SOURCES_DIR:-$STORE/sources}/chowcentaur-build}
 BUNDLE=$BUILD/plugin/VST3/Release/ChowCentaur.vst3
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${CENTAUR_STAGE:-$TMP/chowcentaur-kpac-stage}
-VERSION=1.4.0
+VERSION=1.4.0.1
 OUT=${CENTAUR_KPAC_OUT:-$BUILD/chowcentaur-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -21,12 +21,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/licenses/chowcentaur"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/chowcentaur"
 cp -a "$BUNDLE" "$VST3/"
 so=$VST3/ChowCentaur.vst3/Contents/x86_64-haiku/ChowCentaur.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/licenses/chowcentaur
+LICENSES=$STAGE/usr/share/kanso/licenses/chowcentaur
 cp "$STORE/Multimedia-Audio/chowcentaur/LICENSE" "$LICENSES/"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/chowdsp_wdf/LICENSE" "$LICENSES/chowdsp_wdf"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/VST3-renku/vst3sdk/LICENSE.txt" "$LICENSES/vst3sdk"

@@ -13,7 +13,7 @@ BUNDLES=$BUILD/plugin/VST3/Release
 NAME=SurgeXT
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${SURGE_STAGE:-$TMP/surge-xt-kpac-stage}
-VERSION=1.4.2
+VERSION=1.4.2.1
 OUT=${SURGE_KPAC_OUT:-$BUILD/surge-xt-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -23,7 +23,7 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-LICENSES=$STAGE/usr/share/licenses/surge-xt
+LICENSES=$STAGE/usr/share/kanso/licenses/surge-xt
 mkdir -p "$VST3" "$LICENSES"
 cp -a "$BUNDLES/$NAME.vst3" "$VST3/"
 so=$VST3/$NAME.vst3/Contents/x86_64-haiku/$NAME.so

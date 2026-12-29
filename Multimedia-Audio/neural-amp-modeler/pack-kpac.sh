@@ -11,7 +11,7 @@ BUILD=${NAM_OUT:-${KANSO_SOURCES_DIR:-$STORE/sources}/neural-amp-modeler-build}
 BUNDLE=$BUILD/plugin/VST3/Release/NeuralAmpModeler.vst3
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${NAM_STAGE:-$TMP/neural-amp-modeler-kpac-stage}
-VERSION=0.8.2
+VERSION=0.8.2.1
 OUT=${NAM_KPAC_OUT:-$BUILD/neural-amp-modeler-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -21,12 +21,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/licenses/neural-amp-modeler"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/neural-amp-modeler"
 cp -a "$BUNDLE" "$VST3/"
 so=$VST3/NeuralAmpModeler.vst3/Contents/x86_64-haiku/NeuralAmpModeler.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/licenses/neural-amp-modeler
+LICENSES=$STAGE/usr/share/kanso/licenses/neural-amp-modeler
 cp "$STORE/Multimedia-Audio/neural-amp-modeler/LICENSE" "$LICENSES/"
 SRC=${KANSO_SOURCES_DIR:-$STORE/sources}
 NAM=$SRC/nam-plugin

@@ -11,7 +11,7 @@ BUILD=${SUPPRESS_OUT:-${KANSO_SOURCES_DIR:-$STORE/sources}/noise-suppression-bui
 BUNDLE=$BUILD/plugin/VST3/Release/NoiseSuppression.vst3
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${SUPPRESS_STAGE:-$TMP/noise-suppression-kpac-stage}
-VERSION=1.22
+VERSION=1.22.1
 OUT=${SUPPRESS_KPAC_OUT:-$BUILD/noise-suppression-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -21,12 +21,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/licenses/noise-suppression"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/noise-suppression"
 cp -a "$BUNDLE" "$VST3/"
 so=$VST3/NoiseSuppression.vst3/Contents/x86_64-haiku/NoiseSuppression.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/licenses/noise-suppression
+LICENSES=$STAGE/usr/share/kanso/licenses/noise-suppression
 cp "$STORE/Multimedia-Audio/noise-suppression/LICENSE" "$LICENSES/"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/noise-suppression/external/rnnoise/COPYING" "$LICENSES/rnnoise"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/VST3-renku/vst3sdk/LICENSE.txt" "$LICENSES/vst3sdk"

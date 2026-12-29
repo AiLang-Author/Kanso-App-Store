@@ -12,7 +12,7 @@ BUNDLES=$BUILD/plugin/VST3/Release
 NAME=ZLEqualizer
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${ZL_EQUALIZER_STAGE:-$TMP/zl-equalizer-kpac-stage}
-VERSION=1.4.2
+VERSION=1.4.2.1
 OUT=${ZL_EQUALIZER_KPAC_OUT:-$BUILD/zl-equalizer-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -22,12 +22,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/licenses/zl-equalizer"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/zl-equalizer"
 cp -a "$BUNDLES/$NAME.vst3" "$VST3/"
 so=$VST3/$NAME.vst3/Contents/x86_64-haiku/$NAME.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/licenses/zl-equalizer
+LICENSES=$STAGE/usr/share/kanso/licenses/zl-equalizer
 cp "$STORE/Multimedia-Audio/zl-equalizer/LICENSE" "$LICENSES/"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/VST3-renku/vst3sdk/LICENSE.txt" "$LICENSES/vst3sdk"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/zl-equalizer-highway/LICENSE" "$LICENSES/highway"

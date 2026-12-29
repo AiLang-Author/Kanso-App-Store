@@ -11,7 +11,7 @@ BUILD=${BBM_OUT:-${KANSO_SOURCES_DIR:-$STORE/sources}/big-bubble-muff-build}
 BUNDLE=$BUILD/plugin/VST3/Release/BigBubbleMuff.vst3
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${BBM_STAGE:-$TMP/big-bubble-muff-kpac-stage}
-VERSION=0.1.0.1
+VERSION=0.1.0.2
 OUT=${BBM_KPAC_OUT:-$BUILD/big-bubble-muff-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -21,12 +21,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/licenses/big-bubble-muff"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/big-bubble-muff"
 cp -a "$BUNDLE" "$VST3/"
 so=$VST3/BigBubbleMuff.vst3/Contents/x86_64-haiku/BigBubbleMuff.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/licenses/big-bubble-muff
+LICENSES=$STAGE/usr/share/kanso/licenses/big-bubble-muff
 UPSTREAM=${KANSO_SOURCES_DIR:-$STORE/sources}/Big-Bubble-Muff-VST3
 cp "$STORE/Multimedia-Audio/big-bubble-muff/LICENSE" "$UPSTREAM/NOTICE" "$LICENSES/"
 cp "$UPSTREAM/resources/fonts/OFL.txt" "$LICENSES/LiberationSans-OFL.txt"

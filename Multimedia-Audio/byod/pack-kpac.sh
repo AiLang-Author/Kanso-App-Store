@@ -12,7 +12,7 @@ BUNDLES=$BUILD/plugin/VST3/Release
 NAME=BYOD
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${BYOD_STAGE:-$TMP/byod-kpac-stage}
-VERSION=1.3.1
+VERSION=1.3.1.1
 OUT=${BYOD_KPAC_OUT:-$BUILD/byod-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -22,12 +22,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/licenses/byod"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/byod"
 cp -a "$BUNDLES/$NAME.vst3" "$VST3/"
 so=$VST3/$NAME.vst3/Contents/x86_64-haiku/$NAME.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/licenses/byod
+LICENSES=$STAGE/usr/share/kanso/licenses/byod
 cp "$STORE/Multimedia-Audio/byod/LICENSE" "$LICENSES/"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/VST3-renku/vst3sdk/LICENSE.txt" "$LICENSES/vst3sdk"
 MODULES=${KANSO_SOURCES_DIR:-$STORE/sources}/byod/modules

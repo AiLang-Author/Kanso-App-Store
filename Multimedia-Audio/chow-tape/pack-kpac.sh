@@ -12,7 +12,7 @@ BUNDLES=$BUILD/plugin/VST3/Release
 NAME=ChowTapeModel
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${CHOW_TAPE_STAGE:-$TMP/chow-tape-kpac-stage}
-VERSION=2.11.4
+VERSION=2.11.4.1
 OUT=${CHOW_TAPE_KPAC_OUT:-$BUILD/chow-tape-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -22,12 +22,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/licenses/chow-tape"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/chow-tape"
 cp -a "$BUNDLES/$NAME.vst3" "$VST3/"
 so=$VST3/$NAME.vst3/Contents/x86_64-haiku/$NAME.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/licenses/chow-tape
+LICENSES=$STAGE/usr/share/kanso/licenses/chow-tape
 cp "$STORE/Multimedia-Audio/chow-tape/LICENSE" "$LICENSES/"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/VST3-renku/vst3sdk/LICENSE.txt" "$LICENSES/vst3sdk"
 

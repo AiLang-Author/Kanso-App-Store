@@ -12,7 +12,7 @@ BUNDLE=$BUILD/plugin/VST3/Release/NAMp-rations.vst3
 SO=$BUNDLE/Contents/x86_64-haiku/NAMp-rations.so
 STRIP=${STRIP:-${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-strip}
 STAGE=${NAMP_STAGE:-$TMP/namp-kpac-stage}
-VERSION=1.0.1.1
+VERSION=1.0.1.2
 OUT=${NAMP_KPAC_OUT:-$BUILD/namp-$VERSION-x86_64.kpac}
 KPAC=${KPAC:-/usr/local/bin/kpac}
 META=$STAGE.kpacmeta
@@ -21,11 +21,11 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/licenses/namp"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/namp"
 cp -a "$BUNDLE" "$VST3/"
 "$STRIP" --strip-unneeded "$VST3/NAMp-rations.vst3/Contents/x86_64-haiku/NAMp-rations.so"
 chmod 755 "$VST3/NAMp-rations.vst3/Contents/x86_64-haiku/NAMp-rations.so"
-LICENSES=$STAGE/usr/share/licenses/namp
+LICENSES=$STAGE/usr/share/kanso/licenses/namp
 cp "$STORE/Multimedia-Audio/namp/LICENSE" "${KANSO_SOURCES_DIR:-$STORE/sources}/NAMp-rations/NOTICE" "$LICENSES/"
 cp "$BUILD/src/cairo/COPYING-MPL-1.1" "$LICENSES/cairo-MPL-1.1"
 cp "$BUILD/src/pixman/COPYING" "$LICENSES/pixman"
