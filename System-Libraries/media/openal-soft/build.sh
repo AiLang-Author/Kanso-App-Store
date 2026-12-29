@@ -25,16 +25,44 @@ KANSO_LIBS=$BR/target/usr/lib
 	exit 1
 }
 
-# Apply the Kanso patch if not already applied.
+# Apply Kanso backend patches if not already applied.
 if ! grep -q ALSOFT_BACKEND_HAIKU "$SRC/openal-soft/CMakeLists.txt"; then
-	echo "Applying Kanso backend patch..."
-	(cd "$SRC/openal-soft" && git apply "$HERE/0001-kanso-haiku-media-backend.patch")
+	echo "Applying Kanso backend patches..."
+	# CMakeLists.txt: add HAIKU backend option before WAVE
+	sed -i '/^# Optionally enable the Wave Writer backend/i\
+# Optionally enable the Haiku/Kanso Media Kit backend\
+option(ALSOFT_BACKEND_HAIKU "Enable Haiku/Kanso Media Kit backend" OFF)\
+if(ALSOFT_BACKEND_HAIKU)\
+    set(HAVE_HAIKU 1)\
+    set(BACKENDS  "${BACKENDS} Haiku,")\
+    list(APPEND ALC_SRCS alc/backends/haiku.cpp)\
+    list(APPEND ALC_HDRS alc/backends/haiku.h)\
+endif()\
+' "$SRC/openal-soft/CMakeLists.txt"
+
+	# config_backends.h.in: add HAVE_HAIKU
+	echo '' >> "$SRC/openal-soft/config_backends.h.in"
+	echo '#cmakedefine01 HAVE_HAIKU' >> "$SRC/openal-soft/config_backends.h.in"
+
+	# alc/alc.cpp: add backend include and list entry
+	sed -i '/#if HAVE_WAVE/{i\
+#if HAVE_HAIKU\
+#include "backends/haiku.h"\
+#endif
+}' "$SRC/openal-soft/alc/alc.cpp"
+	sed -i '/BackendInfo{"null"sv, NullBackendFactory::getFactory},/{i\
+#if HAVE_HAIKU\
+    BackendInfo{"haiku"sv, HaikuBackendFactory::getFactory},\
+#endif
+}' "$SRC/openal-soft/alc/alc.cpp"
 fi
 
-# Copy the backend source if not present.
-if [ ! -f "$SRC/openal-soft/alc/backends/haiku.cpp" ]; then
-	cp "$HERE/haiku.cpp" "$SRC/openal-soft/alc/backends/haiku.cpp"
-fi
+# Copy backend source files if not present.
+for f in haiku.cpp haiku.h; do
+	if [ ! -f "$SRC/openal-soft/alc/backends/$f" ]; then
+		cp "$HERE/$f" "$SRC/openal-soft/alc/backends/$f"
+	fi
+done
 
 mkdir -p "$OUT"
 cat > "$OUT/toolchain.cmake" <<EOF
@@ -64,7 +92,7 @@ cmake -S "$SRC/openal-soft" -B "$OUT" -G "Unix Makefiles" \
 	-DCMAKE_TOOLCHAIN_FILE="$OUT/toolchain.cmake" \
 	-DCMAKE_BUILD_TYPE=Release \
 	-DCMAKE_CXX_FLAGS="$KANSO_CXX_FLAGS" \
-	-DCMAKE_SHARED_LINKER_FLAGS="-L$KANSO_LIBS" \
+	-DCMAKE_SHARED_LINKER_FLAGS="-L$KANSO_LIBS -lmedia -lbe" \
 	-DALSOFT_BACKEND_HAIKU=ON \
 	-DALSOFT_BACKEND_ALSA=OFF \
 	-DALSOFT_BACKEND_PIPEWIRE=OFF \
@@ -75,6 +103,7 @@ cmake -S "$SRC/openal-soft" -B "$OUT" -G "Unix Makefiles" \
 	-DALSOFT_BACKEND_SDL2=OFF \
 	-DALSOFT_BACKEND_SDL3=OFF \
 	-DALSOFT_BACKEND_WAVE=ON \
+	-DALSOFT_RTKIT=OFF \
 	-DALSOFT_UTILS=OFF \
 	-DALSOFT_EXAMPLES=OFF \
 	-DALSOFT_TESTS=OFF

@@ -14,6 +14,8 @@
 
 #include "config.h"
 
+#include "haiku.h"
+
 #include "althrd_setname.h"
 
 #include <cstring>
@@ -25,12 +27,11 @@
 #include <SoundPlayer.h>
 #include <MediaDefs.h>
 
-#include "alc/backends/base.hpp"
-#include "alc/backends/exception.hpp"
-#include "alc/events.hpp"
+#include "alc/backends/base.h"
+#include "alc/events.h"
 #include "core/device.h"
-#include "core/devformat.hpp"
-#include "core/helpers.hpp"
+#include "core/devformat.h"
+#include "core/helpers.h"
 #include "core/logging.h"
 
 
@@ -57,6 +58,7 @@ struct HaikuPlayback final : BackendBase {
 
     BSoundPlayer* mPlayer{nullptr};
     unsigned mFrameSize{0};
+    unsigned mFrameStep{0};
 };
 
 
@@ -74,12 +76,12 @@ void HaikuPlayback::bufferCallback(void* cookie, void* buffer, size_t size,
     const media_raw_audio_format& /*format*/)
 {
     auto* self = static_cast<HaikuPlayback*>(cookie);
-    if(!self->mDevice.Connected.load(std::memory_order_acquire)) {
+    if(!self->mDevice->Connected.load(std::memory_order_acquire)) {
         memset(buffer, 0, size);
         return;
     }
     auto frames = static_cast<unsigned>(size / self->mFrameSize);
-    self->mDevice.renderSamples(buffer, frames, self->mFrameSize);
+    self->mDevice->renderSamples(buffer, frames, self->mFrameStep);
 }
 
 
@@ -106,36 +108,36 @@ auto HaikuPlayback::reset() -> bool
     media_raw_audio_format fmt;
     memset(&fmt, 0, sizeof(fmt));
 
-    switch(mDevice.FmtType) {
-    case DevFmtType::Float:
+    switch(mDevice->FmtType) {
+    case DevFmtFloat:
         fmt.format = media_raw_audio_format::B_AUDIO_FLOAT;
         break;
-    case DevFmtType::Short:
+    case DevFmtShort:
         fmt.format = media_raw_audio_format::B_AUDIO_SHORT;
         break;
     default:
-        mDevice.FmtType = DevFmtType::Float;
+        mDevice->FmtType = DevFmtFloat;
         fmt.format = media_raw_audio_format::B_AUDIO_FLOAT;
         break;
     }
 
     unsigned channels;
-    switch(mDevice.FmtChans) {
-    case DevFmtChannels::Mono:   channels = 1; break;
-    case DevFmtChannels::Stereo: channels = 2; break;
+    switch(mDevice->FmtChans) {
+    case DevFmtMono:   channels = 1; break;
+    case DevFmtStereo: channels = 2; break;
     default:
-        mDevice.FmtChans = DevFmtChannels::Stereo;
+        mDevice->FmtChans = DevFmtStereo;
         channels = 2;
         break;
     }
 
     fmt.channel_count = channels;
-    fmt.frame_rate = static_cast<float>(mDevice.mSampleRate);
+    fmt.frame_rate = static_cast<float>(mDevice->mSampleRate);
     fmt.byte_order = B_MEDIA_LITTLE_ENDIAN;
 
-    unsigned frameSize = BytesFromDevFmt(mDevice.FmtType)
-        * ChannelsFromDevFmt(mDevice.FmtChans, 0);
-    fmt.buffer_size = mDevice.mUpdateSize * frameSize;
+    unsigned frameSize = BytesFromDevFmt(mDevice->FmtType)
+        * ChannelsFromDevFmt(mDevice->FmtChans, 0);
+    fmt.buffer_size = mDevice->mUpdateSize * frameSize;
 
     mPlayer = new BSoundPlayer(&fmt, "OpenAL", bufferCallback, nullptr, this);
     if(mPlayer->InitCheck() != B_OK) {
@@ -147,41 +149,41 @@ auto HaikuPlayback::reset() -> bool
     }
 
     media_raw_audio_format actual = mPlayer->Format();
-    mDevice.mSampleRate = static_cast<unsigned>(actual.frame_rate);
+    mDevice->mSampleRate = static_cast<unsigned>(actual.frame_rate);
 
     switch(actual.format) {
     case media_raw_audio_format::B_AUDIO_FLOAT:
-        mDevice.FmtType = DevFmtType::Float;
+        mDevice->FmtType = DevFmtFloat;
         break;
     case media_raw_audio_format::B_AUDIO_SHORT:
-        mDevice.FmtType = DevFmtType::Short;
+        mDevice->FmtType = DevFmtShort;
         break;
     default:
-        mDevice.FmtType = DevFmtType::Float;
+        mDevice->FmtType = DevFmtFloat;
         break;
     }
 
     switch(actual.channel_count) {
-    case 1: mDevice.FmtChans = DevFmtChannels::Mono;   break;
-    case 2: mDevice.FmtChans = DevFmtChannels::Stereo; break;
+    case 1: mDevice->FmtChans = DevFmtMono;   break;
+    case 2: mDevice->FmtChans = DevFmtStereo; break;
     default:
-        mDevice.FmtChans = DevFmtChannels::Stereo;
+        mDevice->FmtChans = DevFmtStereo;
         break;
     }
 
-    mFrameSize = BytesFromDevFmt(mDevice.FmtType)
-        * ChannelsFromDevFmt(mDevice.FmtChans, 0);
+    mFrameStep = ChannelsFromDevFmt(mDevice->FmtChans, 0);
+    mFrameSize = BytesFromDevFmt(mDevice->FmtType) * mFrameStep;
 
-    mDevice.mUpdateSize = static_cast<unsigned>(
+    mDevice->mUpdateSize = static_cast<unsigned>(
         actual.buffer_size / mFrameSize);
-    mDevice.mBufferSize = mDevice.mUpdateSize * 4;
+    mDevice->mBufferSize = mDevice->mUpdateSize * 4;
 
     setDefaultChannelOrder();
 
     TRACE("Kanso audio: BSoundPlayer ready, {}Hz {}ch {} frames\n",
-        mDevice.mSampleRate,
-        ChannelsFromDevFmt(mDevice.FmtChans, 0),
-        mDevice.mUpdateSize);
+        mDevice->mSampleRate,
+        ChannelsFromDevFmt(mDevice->FmtChans, 0),
+        mDevice->mUpdateSize);
 
     return true;
 }
@@ -239,7 +241,7 @@ auto HaikuBackendFactory::enumerate(BackendType const type)
     return {};
 }
 
-auto HaikuBackendFactory::createBackend(DeviceBase &device,
+auto HaikuBackendFactory::createBackend(gsl::not_null<DeviceBase*> device,
     BackendType const type) -> BackendPtr
 {
     if(type == BackendType::Playback)
