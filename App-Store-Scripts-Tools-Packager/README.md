@@ -47,7 +47,10 @@ Native apps are packed by the Kanso OS build instead: `cmake --build build --tar
 python3 -I App-Store-Scripts-Tools-Packager/kpac-self-contained.py STAGE --check
 App-Store-Scripts-Tools-Packager/kpac-deps-check.sh BASE_PROVIDES DIR
 App-Store-Scripts-Tools-Packager/kpac-needed-check.sh BASE_PROVIDES DIR
+python3 -I App-Store-Scripts-Tools-Packager/kpac-install-check.py DIR/*.kpac
 ```
+
+`kpac-install-check.py` applies the installer's own rules. An app may write only below `/usr/bin`, `/usr/lib/kanso` and `/usr/share/kanso`, and a directory that is not on the installer's shared list belongs to one package. Put licence texts in `/usr/share/kanso/<package>/licenses`: `/usr/share/licenses` is refused, and `/usr/share/kanso/licenses` would block the next package that uses it.
 
 A package may use a library from a library package such as `qt6-base` instead of carrying it. Its metadata must then require that package by name and each library as `so:<library>`, and the file's RUNPATH must name `/usr/lib/kanso/lib/<package>/lib`. Pass the list with `--requires "qt6-base so:libQt6Core.so.6"`; `kpac-sign.sh` takes it from the package. See `Productivity-Office/libreoffice/kanso/pack-kpac.sh`.
 
@@ -55,7 +58,7 @@ A package may use a library from a library package such as `qt6-base` instead of
 
 ## 3. Sign and publish
 
-Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package, and prints any findings as a warning. A program of the Kanso OS repository, such as the App Store itself, records its folder there instead; the script checks that `KANSO_OS_DIR` has that commit and skips the app folder check. A package that records no folder, or was packed with uncommitted changes, is refused.
+Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and `kpac-install-check.py`, and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package, and prints any findings as a warning. A program of the Kanso OS repository, such as the App Store itself, records its folder there instead; the script checks that `KANSO_OS_DIR` has that commit and skips the app folder check. A package that records no folder, or was packed with uncommitted changes, is refused.
 
 ```sh
 App-Store-Scripts-Tools-Packager/kpac-sign.sh PACKAGE.kpac --key KEY.pem --pub KEY.pub

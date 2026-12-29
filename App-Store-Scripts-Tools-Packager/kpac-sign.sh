@@ -4,8 +4,11 @@
 # Each unsigned package is unpacked and checked with kpac-self-contained.py
 # --check before anything is signed: every ELF is built by the Kanso GCC
 # major version (13, buildroot's and the SDK's), finds its own libraries, and needs
-# no symbol version the base system lacks. One failing package stops the
-# run, and nothing is signed. The App Store folder it was built from, at the
+# no symbol version the base system lacks. kpac-install-check.py then refuses
+# what the installer would refuse: a file outside the folders a package may
+# write in, or a directory that two packages of the run both claim. One
+# failing package stops the run, and nothing is signed. The App Store folder
+# it was built from, at the
 # commit recorded in the package, is checked with app-folder-check.py too:
 # its findings are printed as a warning and do not stop the run. A program of
 # the Kanso OS repository, such as the App Store itself, records that instead:
@@ -140,7 +143,19 @@ $f"
 		bad=1
 	fi
 done
+# All files of the run together, signed ones too: two packages that cannot be
+# installed side by side are only seen side by side.
+set --
+for f in $files; do
+	[ -n "$f" ] || continue
+	set -- "$@" "$f"
+done
 IFS=$oldifs
+if { [ -n "$need" ] || [ $bad -ne 0 ]; } \
+		&& ! KPAC=$kpac python3 -I "$tools/kpac-install-check.py" "$@"; then
+	echo "kpac-sign: the installer would refuse the package above" >&2
+	bad=1
+fi
 if [ $bad -ne 0 ]; then
 	echo "kpac-sign: nothing signed" >&2
 	exit 1
