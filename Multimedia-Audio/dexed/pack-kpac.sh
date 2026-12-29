@@ -22,12 +22,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/dexed"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/dexed/licenses"
 cp -a "$BUNDLES/$NAME.vst3" "$VST3/"
 so=$VST3/$NAME.vst3/Contents/x86_64-haiku/$NAME.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/kanso/licenses/dexed
+LICENSES=$STAGE/usr/share/kanso/dexed/licenses
 cp "$STORE/Multimedia-Audio/dexed/LICENSE" "$LICENSES/"
 cp "$STORE/Multimedia-Audio/dexed/LICENSE.msfa" "$LICENSES/msfa"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/VST3-renku/vst3sdk/LICENSE.txt" "$LICENSES/vst3sdk"

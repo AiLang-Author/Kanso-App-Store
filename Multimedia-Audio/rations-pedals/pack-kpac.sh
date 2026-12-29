@@ -24,14 +24,14 @@ done
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/rations-pedals"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/rations-pedals/licenses"
 for pedal in $PEDALS; do
 	cp -a "$BUNDLES/$pedal.vst3" "$VST3/"
 	so=$VST3/$pedal.vst3/Contents/x86_64-haiku/$pedal.so
 	"$STRIP" --strip-unneeded "$so"
 	chmod 755 "$so"
 done
-LICENSES=$STAGE/usr/share/kanso/licenses/rations-pedals
+LICENSES=$STAGE/usr/share/kanso/rations-pedals/licenses
 cp "$STORE/Multimedia-Audio/rations-pedals/LICENSE" "${KANSO_SOURCES_DIR:-$STORE/sources}/rations-pedals/NOTICE" "$LICENSES/"
 cp "$BUILD/src/cairo/COPYING-MPL-1.1" "$LICENSES/cairo-MPL-1.1"
 cp "$BUILD/src/pixman/COPYING" "$LICENSES/pixman"

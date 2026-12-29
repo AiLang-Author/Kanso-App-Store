@@ -23,7 +23,7 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-LICENSES=$STAGE/usr/share/kanso/licenses/surge-xt
+LICENSES=$STAGE/usr/share/kanso/surge-xt/licenses
 mkdir -p "$VST3" "$LICENSES"
 cp -a "$BUNDLES/$NAME.vst3" "$VST3/"
 so=$VST3/$NAME.vst3/Contents/x86_64-haiku/$NAME.so

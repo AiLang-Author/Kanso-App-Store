@@ -21,12 +21,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/neural-amp-modeler"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/neural-amp-modeler/licenses"
 cp -a "$BUNDLE" "$VST3/"
 so=$VST3/NeuralAmpModeler.vst3/Contents/x86_64-haiku/NeuralAmpModeler.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/kanso/licenses/neural-amp-modeler
+LICENSES=$STAGE/usr/share/kanso/neural-amp-modeler/licenses
 cp "$STORE/Multimedia-Audio/neural-amp-modeler/LICENSE" "$LICENSES/"
 SRC=${KANSO_SOURCES_DIR:-$STORE/sources}
 NAM=$SRC/nam-plugin

@@ -21,11 +21,11 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/namp"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/namp/licenses"
 cp -a "$BUNDLE" "$VST3/"
 "$STRIP" --strip-unneeded "$VST3/NAMp-rations.vst3/Contents/x86_64-haiku/NAMp-rations.so"
 chmod 755 "$VST3/NAMp-rations.vst3/Contents/x86_64-haiku/NAMp-rations.so"
-LICENSES=$STAGE/usr/share/kanso/licenses/namp
+LICENSES=$STAGE/usr/share/kanso/namp/licenses
 cp "$STORE/Multimedia-Audio/namp/LICENSE" "${KANSO_SOURCES_DIR:-$STORE/sources}/NAMp-rations/NOTICE" "$LICENSES/"
 cp "$BUILD/src/cairo/COPYING-MPL-1.1" "$LICENSES/cairo-MPL-1.1"
 cp "$BUILD/src/pixman/COPYING" "$LICENSES/pixman"

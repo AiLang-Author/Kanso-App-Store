@@ -21,12 +21,12 @@ META=$STAGE.kpacmeta
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/big-bubble-muff"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/big-bubble-muff/licenses"
 cp -a "$BUNDLE" "$VST3/"
 so=$VST3/BigBubbleMuff.vst3/Contents/x86_64-haiku/BigBubbleMuff.so
 "$STRIP" --strip-unneeded "$so"
 chmod 755 "$so"
-LICENSES=$STAGE/usr/share/kanso/licenses/big-bubble-muff
+LICENSES=$STAGE/usr/share/kanso/big-bubble-muff/licenses
 UPSTREAM=${KANSO_SOURCES_DIR:-$STORE/sources}/Big-Bubble-Muff-VST3
 cp "$STORE/Multimedia-Audio/big-bubble-muff/LICENSE" "$UPSTREAM/NOTICE" "$LICENSES/"
 cp "$UPSTREAM/resources/fonts/OFL.txt" "$LICENSES/LiberationSans-OFL.txt"

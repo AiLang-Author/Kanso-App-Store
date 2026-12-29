@@ -24,14 +24,14 @@ done
 
 rm -rf "$STAGE"
 VST3=$STAGE/usr/lib/kanso/add-ons/media/VST3
-mkdir -p "$VST3" "$STAGE/usr/share/kanso/licenses/dragonfly-reverb"
+mkdir -p "$VST3" "$STAGE/usr/share/kanso/dragonfly-reverb/licenses"
 for name in $NAMES; do
 	cp -a "$BUNDLES/$name.vst3" "$VST3/"
 	so=$VST3/$name.vst3/Contents/x86_64-haiku/$name.so
 	"$STRIP" --strip-unneeded "$so"
 	chmod 755 "$so"
 done
-LICENSES=$STAGE/usr/share/kanso/licenses/dragonfly-reverb
+LICENSES=$STAGE/usr/share/kanso/dragonfly-reverb/licenses
 cp "$STORE/Multimedia-Audio/dragonfly-reverb/LICENSE" "$LICENSES/"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/dragonfly-reverb/common/freeverb/COPYING" "$LICENSES/freeverb3"
 cp "${KANSO_SOURCES_DIR:-$STORE/sources}/dragonfly-reverb/common/kiss_fft/COPYING.txt" "$LICENSES/kiss_fft"
