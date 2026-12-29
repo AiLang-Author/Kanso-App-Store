@@ -7,11 +7,18 @@ screenshot: docs/screenshot.png
 
 The gaps are in README.md, under What does not work.
 
-Version 1.1.4 in the store cannot be installed: the installer refuses its
-licence files in /usr/share/licenses. 1.1.4.1 has them in its own folder.
-Nothing else in the package changed.
+Version 1.1.4, now replaced in the store, could not be installed: the installer
+refused its licence files in /usr/share/licenses. 1.1.4.1 has them in its own
+folder. Nothing else in the package changed.
 
-On a new R4.1 system, 1.1.4.1, signed with a test key for that machine only:
+The signed 1.1.4.1 from the store, on a new R4.1 system:
+
+App Store    Found by search under All. Install loads 191 MB, says that it also
+             installs qt6-base and qt6-svg, asks for the password, and puts all
+             three in. Start > Development > FreeCAD opens it.
+
+On another new R4.1 system, the same 1.1.4.1 files, signed with a test key for
+that machine only:
 
 Install      kpac install puts it in, after qt6-base 6.10.3.4 and qt6-svg from
              the store.
@@ -34,7 +41,7 @@ Features     From a script in the window: sketch, pad, pocket, fillet; a drawing
              page saved as PDF and SVG; a CAM job with a profile; an FEM analysis
              without solving it; a BIM wall; saving, STEP export.
 
-Not tested   Installing 1.1.4.1 with the App Store window. A graphics card. Large
-             models. Installing an add-on. Printing. A build from newly downloaded
-             sources with build.sh in one go: the parts were built one after the
-             other by the scripts it calls, or by the same commands.
+Not tested   A graphics card. Large models. Installing an add-on. Printing. A
+             build from newly downloaded sources with build.sh in one go: the
+             parts were built one after the other by the scripts it calls, or by
+             the same commands.
