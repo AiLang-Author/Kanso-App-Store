@@ -31,14 +31,15 @@ On the R4.1 test VM, with pixman, libslirp and libusb copied next to it (2026-12
 - `qemu-system-x86_64 -display help` lists `kanso`; `-accel help` lists `tcg` and `kvm`.
 - With no disk, SeaBIOS draws in the window and reports no bootable device.
 - With `-accel tcg -m 1536 -cdrom Kanso-V1-Beta-R4.1.iso`, the Kanso boot screen draws in the window.
+- The window scales the guest: a 1280x800 guest on a 1280x800 desktop opens smaller with the same shape, all of it visible. With `-accel kvm -accel tcg` and no KVM, QEMU says so and runs the guest in software.
 
 KVM is not tested yet: the R4.1 kernel has no KVM.
 
 ## What does not work
 
 - KVM needs the next image. Start guests with `-accel kvm -accel tcg`, so a machine without KVM still runs them in software.
-- Full screen (Ctrl+Alt+F) is a borderless window at the screen's corner. The screen mode does not change, and a guest larger than the screen is cut off. Kanso has no BWindowScreen yet.
-- A guest screen larger than the desktop does not fit in the window: there is no scaling yet.
+- Full screen (Ctrl+Alt+F) is a borderless window as large as the screen, with the guest scaled into it. The screen mode does not change: Kanso has no BWindowScreen yet.
+- Scaling keeps the window's shape, not the guest's: a window resized by hand stretches the picture.
 - Sound uses ALSA (`-audiodev alsa`). The Kanso Media Kit's BSoundPlayer is not in libbe yet.
 - No keyboard or mouse test by hand yet.
 - No icon, no Deskbar entry, and no app to make and start machines.

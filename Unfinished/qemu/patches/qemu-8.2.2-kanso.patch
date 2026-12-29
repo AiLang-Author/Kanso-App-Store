@@ -2,8 +2,8 @@ Adds a Kanso display to QEMU: a native BWindow that shows the guest screen and p
 It is built from the HaikuPorts Haiku window (Michael Lotz, MIT) for QEMU on Linux, so KVM, ALSA and the rest of QEMU's Linux code work unchanged. Full screen is a borderless window: Kanso has no BWindowScreen yet.
 
 diff -ruN a/meson.build b/meson.build
---- a/meson.build	2026-12-28 19:46:58.304843953 -0500
-+++ b/meson.build	2026-12-28 19:46:58.321843723 -0500
+--- a/meson.build	2024-03-04 12:48:16.000000000 -0500
++++ b/meson.build	2026-12-28 20:28:06.308516338 -0500
 @@ -24,6 +24,11 @@
    all_languages += ['cpp']
    cxx = meson.get_compiler('cpp')
@@ -45,8 +45,8 @@ diff -ruN a/meson.build b/meson.build
  summary_info += {'SDL image support': sdl_image}
  summary_info += {'GTK support':       gtk}
 diff -ruN a/meson_options.txt b/meson_options.txt
---- a/meson_options.txt	2026-12-28 19:46:58.336843520 -0500
-+++ b/meson_options.txt	2026-12-28 19:46:58.347843372 -0500
+--- a/meson_options.txt	2024-03-04 12:48:16.000000000 -0500
++++ b/meson_options.txt	2026-12-28 20:28:06.314516257 -0500
 @@ -144,6 +144,8 @@
          description: 'eBPF support')
  option('cocoa', type : 'feature', value : 'auto',
@@ -57,8 +57,8 @@ diff -ruN a/meson_options.txt b/meson_options.txt
         description: 'CURL block device driver')
  option('gio', type : 'feature', value : 'auto',
 diff -ruN a/qapi/ui.json b/qapi/ui.json
---- a/qapi/ui.json	2026-12-28 19:46:58.361843182 -0500
-+++ b/qapi/ui.json	2026-12-28 19:46:58.368843088 -0500
+--- a/qapi/ui.json	2024-03-04 12:48:16.000000000 -0500
++++ b/qapi/ui.json	2026-12-28 20:28:06.320516176 -0500
 @@ -1493,6 +1493,7 @@
      { 'name': 'egl-headless', 'if': 'CONFIG_OPENGL' },
      { 'name': 'curses', 'if': 'CONFIG_CURSES' },
@@ -68,8 +68,8 @@ diff -ruN a/qapi/ui.json b/qapi/ui.json
      { 'name': 'dbus', 'if': 'CONFIG_DBUS_DISPLAY' }
    ]
 diff -ruN a/scripts/meson-buildoptions.sh b/scripts/meson-buildoptions.sh
---- a/scripts/meson-buildoptions.sh	2026-12-28 19:46:58.422842359 -0500
-+++ b/scripts/meson-buildoptions.sh	2026-12-28 19:46:58.430842250 -0500
+--- a/scripts/meson-buildoptions.sh	2024-03-04 12:48:16.000000000 -0500
++++ b/scripts/meson-buildoptions.sh	2026-12-28 20:28:06.338515933 -0500
 @@ -103,6 +103,7 @@
    printf "%s\n" '  capstone        Whether and how to find the capstone library'
    printf "%s\n" '  cloop           cloop image format support'
@@ -88,8 +88,8 @@ diff -ruN a/scripts/meson-buildoptions.sh b/scripts/meson-buildoptions.sh
      --enable-colo-proxy) printf "%s" -Dcolo_proxy=enabled ;;
      --disable-colo-proxy) printf "%s" -Dcolo_proxy=disabled ;;
 diff -ruN a/ui/console.c b/ui/console.c
---- a/ui/console.c	2026-12-28 19:46:58.376842980 -0500
-+++ b/ui/console.c	2026-12-28 19:46:58.383842885 -0500
+--- a/ui/console.c	2024-03-04 12:48:16.000000000 -0500
++++ b/ui/console.c	2026-12-28 20:28:06.327516082 -0500
 @@ -1615,6 +1615,9 @@
  bool qemu_display_find_default(DisplayOptions *opts)
  {
@@ -102,8 +102,8 @@ diff -ruN a/ui/console.c b/ui/console.c
  #endif
 diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 --- a/ui/kanso.cpp	1969-12-31 19:00:00.000000000 -0500
-+++ b/ui/kanso.cpp	2026-12-28 19:46:58.437842156 -0500
-@@ -0,0 +1,894 @@
++++ b/ui/kanso.cpp	2026-12-28 20:28:06.345515839 -0500
+@@ -0,0 +1,954 @@
 +/*
 + * QEMU Kanso display driver
 + *
@@ -138,6 +138,7 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +
 +#include <stdio.h>
 +#include <stdlib.h>
++#include <math.h>
 +
 +#include <signal.h>
 +#include <pthread.h>
@@ -155,6 +156,10 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +static int sWidth = 100;
 +static int sHeight = 100;
 +static BPoint sCenter;
++// Guest pixels for one view pixel. The window can be any size; the guest
++// screen is scaled to fill it.
++static float sScaleX = 1;
++static float sScaleY = 1;
 +static BPoint sPreviousLocation;
 +
 +static const uint32 kMessageBlockSignals = 'bksg';
@@ -389,7 +394,7 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +
 +QEMUWindow::QEMUWindow()
 +	:	BWindow(BRect(100, 100, 150, 150), "QEMU", B_TITLED_WINDOW,
-+			B_QUIT_ON_WINDOW_CLOSE | B_NOT_RESIZABLE)
++			B_QUIT_ON_WINDOW_CLOSE)
 +{
 +	sWindow = this;
 +	fView = new QEMUView(Bounds());
@@ -410,9 +415,9 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +
 +
 +QEMUView::QEMUView(BRect frame)
-+	:	BView(frame, "fView", B_FOLLOW_ALL, B_WILL_DRAW),
++	:	BView(frame, "fView", B_FOLLOW_ALL, B_WILL_DRAW | B_FRAME_EVENTS),
 +		fBitmap(NULL),
-+		fWindowLocation(100, 100)
++		fWindowFrame(100, 100, 150, 150)
 +{
 +	sView = this;
 +	fBitmap = new BBitmap(frame, 0, B_RGBA32);
@@ -437,11 +442,15 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +QEMUView::UpdateFullScreen()
 +{
 +	if (sFullScreen) {
++		BRect screen = BScreen(sWindow).Frame();
 +		sWindow->SetLook(B_NO_BORDER_WINDOW_LOOK);
 +		sWindow->MoveTo(0, 0);
++		sWindow->ResizeTo(screen.Width(), screen.Height());
 +	} else {
 +		sWindow->SetLook(B_TITLED_WINDOW_LOOK);
-+		sWindow->MoveTo(sView->fWindowLocation);
++		sWindow->MoveTo(sView->fWindowFrame.LeftTop());
++		sWindow->ResizeTo(sView->fWindowFrame.Width(),
++			sView->fWindowFrame.Height());
 +	}
 +}
 +
@@ -530,6 +539,10 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +{
 +	int32 deltaX = where.x;
 +	int32 deltaY = where.y;
++	if (sAbsoluteMouse) {
++		deltaX = (int32)(where.x * sScaleX);
++		deltaY = (int32)(where.y * sScaleY);
++	}
 +
 +	if (!sAbsoluteMouse) {
 +		deltaX -= sCenter.x;
@@ -721,7 +734,7 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +				switch (key) {
 +					case 0x3f: { /* f - fullscreen */
 +						if (!sFullScreen)
-+							sView->fWindowLocation = sWindow->Frame().LeftTop();
++							sView->fWindowFrame = sWindow->Frame();
 +						sFullScreen = !sFullScreen;
 +
 +						UpdateFullScreen();
@@ -865,7 +878,10 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +	fBitmap->ImportBits(fFrameBuffer, fFrameBufferSize, fBytesPerRow,
 +		fColorSpace, point, point, BSize(width, height));
 +
-+	Invalidate(BRect(point.x, point.y, point.x + width, point.y + height));
++	Invalidate(BRect(floorf(point.x / sScaleX) - 1,
++		floorf(point.y / sScaleY) - 1,
++		ceilf((point.x + width) / sScaleX) + 1,
++		ceilf((point.y + height) / sScaleY) + 1));
 +	UnlockLooper();
 +}
 +
@@ -876,7 +892,56 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +	if (fBitmap == NULL)
 +		return;
 +
-+	DrawBitmap(fBitmap, updateRect, updateRect);
++	if (sScaleX == 1 && sScaleY == 1) {
++		DrawBitmap(fBitmap, updateRect, updateRect);
++		return;
++	}
++
++	// The part of the guest screen under updateRect, scaled to fit it.
++	BRect source(floorf(updateRect.left * sScaleX),
++		floorf(updateRect.top * sScaleY),
++		ceilf((updateRect.right + 1) * sScaleX) - 1,
++		ceilf((updateRect.bottom + 1) * sScaleY) - 1);
++	source = source & fBitmap->Bounds();
++	BRect target(source.left / sScaleX, source.top / sScaleY,
++		(source.right + 1) / sScaleX - 1, (source.bottom + 1) / sScaleY - 1);
++	DrawBitmap(fBitmap, source, target, B_FILTER_BITMAP_BILINEAR);
++}
++
++
++void
++QEMUView::FrameResized(float width, float height)
++{
++	sScaleX = sWidth / (width + 1);
++	sScaleY = sHeight / (height + 1);
++	sCenter.x = (int32)((width + 1) / 2);
++	sCenter.y = (int32)((height + 1) / 2);
++	Invalidate();
++}
++
++
++// The window at the guest's size, or smaller with the same shape when the
++// guest screen is larger than the desktop. Called with the window locked.
++void
++QEMUView::FitWindow()
++{
++	sWindow->SetZoomLimits(sWidth, sHeight);
++	if (sFullScreen) {
++		UpdateFullScreen();
++	} else {
++		BRect screen = BScreen(sWindow).Frame();
++		float room = screen.Width() - 40;
++		float roomY = screen.Height() - 80;
++		float scale = 1;
++		if (sWidth > room)
++			scale = room / sWidth;
++		if (sHeight * scale > roomY)
++			scale = roomY / sHeight;
++		sWindow->ResizeTo(floorf(sWidth * scale) - 1,
++			floorf(sHeight * scale) - 1);
++	}
++	BRect bounds = Bounds();
++	FrameResized(bounds.Width(), bounds.Height());
 +}
 +
 +
@@ -942,15 +1007,10 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +{
 +	sWidth = surface_width(newSurface);
 +	sHeight = surface_height(newSurface);
-+	sCenter.x = (int32)(sWidth / 2);
-+	sCenter.y = (int32)(sHeight / 2);
 +	// This runs on QEMU's thread: the window is locked for every change.
 +	if (!sWindow->Lock())
 +		return;
-+	sWindow->ResizeTo(sWidth - 1, sHeight - 1);
-+	sWindow->SetZoomLimits(sWidth, sHeight);
-+	if (sFullScreen)
-+		sView->UpdateFullScreen();
++	sView->FitWindow();
 +	sWindow->Unlock();
 +	sView->UpdateFrameBuffer(surface_width(newSurface),
 +		surface_height(newSurface), (uint8 *)surface_data(newSurface),
@@ -1000,8 +1060,8 @@ diff -ruN a/ui/kanso.cpp b/ui/kanso.cpp
 +type_init(register_kanso);
 diff -ruN a/ui/kanso.h b/ui/kanso.h
 --- a/ui/kanso.h	1969-12-31 19:00:00.000000000 -0500
-+++ b/ui/kanso.h	2026-12-28 19:46:58.438572973 -0500
-@@ -0,0 +1,112 @@
++++ b/ui/kanso.h	2026-12-28 20:28:06.353003818 -0500
+@@ -0,0 +1,115 @@
 +/*
 + * QEMU Kanso display driver
 + *
@@ -1076,6 +1136,9 @@ diff -ruN a/ui/kanso.h b/ui/kanso.h
 +
 +		void				Update(BPoint point, int width, int height);
 +virtual	void				Draw(BRect updateRect);
++virtual	void				FrameResized(float width, float height);
++
++		void				FitWindow();
 +
 +		void				UpdateFrameBuffer(int width, int height,
 +								uchar *bits, int bytesPerRow,
@@ -1103,7 +1166,7 @@ diff -ruN a/ui/kanso.h b/ui/kanso.h
 +								BMessageFilter *filter);
 +
 +		BBitmap *			fBitmap;
-+		BPoint				fWindowLocation;
++		BRect				fWindowFrame;
 +
 +		uint8 *				fFrameBuffer;
 +		uint32				fFrameBufferSize;
@@ -1115,8 +1178,8 @@ diff -ruN a/ui/kanso.h b/ui/kanso.h
 +
 +#endif
 diff -ruN a/ui/meson.build b/ui/meson.build
---- a/ui/meson.build	2026-12-28 19:46:58.397842696 -0500
-+++ b/ui/meson.build	2026-12-28 19:46:58.407842561 -0500
+--- a/ui/meson.build	2024-03-04 12:48:16.000000000 -0500
++++ b/ui/meson.build	2026-12-28 20:28:06.333794210 -0500
 @@ -30,6 +30,7 @@
    'udmabuf.c',
  ))
