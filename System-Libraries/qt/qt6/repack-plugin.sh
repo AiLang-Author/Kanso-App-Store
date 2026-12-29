@@ -12,8 +12,9 @@
 set -eu
 export LC_ALL=C
 
-VERSION=6.10.3.4
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+VERSION=$(sed -n 's/^VERSION=//p' "$ROOT/../build.sh")
+[ -n "$VERSION" ] || { echo "repack-plugin: no VERSION in build.sh" >&2; exit 1; }
 STORE=$(CDPATH= cd -- "$ROOT/../../.." && pwd)
 QT_KPAC=${QT_KPAC:?set QT_KPAC to the published qt6-base package}
 OUT=${OUT:?set OUT to the package to write}
