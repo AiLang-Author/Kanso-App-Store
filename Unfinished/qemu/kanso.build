@@ -1,0 +1,43 @@
+store_category=System-Utilities
+net=no
+wave=wave1
+# QEMU for x86_64 guests, with KVM, the Kanso window, user networking
+# (libslirp) and ALSA sound. kpac-port.sh sources this file, so OS_DIR (the
+# Kanso OS checkout, for the kit headers) and IMAGE (the image tree, for
+# libbe) are set. The image provides pixman and libslirp.
+kanso_build() {
+	# configure looks for $TRIPLE-pkg-config unless told; kpac-port.sh
+	# points pkg-config at the build sysroot.
+	export PKG_CONFIG=pkg-config
+	mkdir -p build
+	cd build || return 1
+	../configure --cross-prefix="$TRIPLE-" --prefix=/usr \
+		--python=/usr/bin/python3 \
+		--target-list=x86_64-softmmu \
+		--enable-kvm --enable-kanso --enable-slirp --enable-pixman \
+		--enable-tools --audio-drv-list=alsa \
+		--disable-gtk --disable-sdl --disable-vnc --disable-curses \
+		--disable-docs --disable-guest-agent --disable-werror \
+		--disable-install-blobs \
+		--extra-cflags="--sysroot=$SYSROOT" \
+		--extra-cxxflags="--sysroot=$SYSROOT -I$OS_DIR/src/kanso/libs/include -I$OS_DIR/src/kanso/libs/include/flat -Wno-multichar" \
+		--extra-ldflags="--sysroot=$SYSROOT -L$IMAGE/usr/lib -Wl,--allow-shlib-undefined" || return 1
+	ninja -j"$JOBS"
+}
+kanso_install() {
+	DESTDIR="$STAGE" ninja install
+	# Firmware for PC guests only: BIOS, VGA, option ROMs, and UEFI.
+	share=$STAGE/usr/share/qemu
+	mkdir -p "$share"
+	for f in bios-256k.bin bios.bin kvmvapic.bin linuxboot.bin \
+		linuxboot_dma.bin multiboot.bin multiboot_dma.bin pvh.bin \
+		vgabios.bin vgabios-stdvga.bin vgabios-virtio.bin vgabios-qxl.bin \
+		vgabios-vmware.bin vgabios-cirrus.bin vgabios-bochs-display.bin \
+		vgabios-ramfb.bin efi-e1000.rom efi-e1000e.rom efi-virtio.rom \
+		efi-rtl8139.rom efi-pcnet.rom efi-ne2k_pci.rom efi-vmxnet3.rom; do
+		cp "pc-bios/$f" "$share/$f" 2>/dev/null || cp "../pc-bios/$f" "$share/$f"
+	done
+	for f in edk2-x86_64-code.fd edk2-x86_64-secure-code.fd edk2-i386-vars.fd; do
+		cp "pc-bios/$f" "$share/$f"
+	done
+}
