@@ -1,18 +1,24 @@
-date: 2026-12-28
+date: 2026-12-29
 commit: a542f38
 version: 6.10.3.4
-machine: QEMU, Kanso OS V1 Beta R4.1, no graphics card
+machine: QEMU, the released Kanso OS V1 Beta R4.1 image and one mixed system, no graphics card
 result: OK
 screenshot: docs/screenshot.png
 
 This is the record of qt6-base, tested through the programs that use it. The
 gaps are in README.md, under What does not work. The screenshot is KMyMoney.
 
+On a new R4.1 system, installed from the store:
+
+FreeCAD      3D views with KANSO_QT_OPENGL=1, dialogs, the save window, all
+             workbenches.
+
+On another machine, with the files copied in by hand. It had been R4.1, but
+parts of its system came from an unfinished development build:
+
 KMyMoney     The window opens with its text, icons and menus.
 Telegram     The window opens and draws.
 LibreOffice  Writer opens and takes typing. Alt+Q asks about unsaved changes.
-FreeCAD      3D views with KANSO_QT_OPENGL=1, dialogs, file windows, Alt+Q. Its
-             own record has the details.
 Windows      Nine growing windows while half of the drawing locks were made to
              fail: all complete. With the old code eight were cut off.
 

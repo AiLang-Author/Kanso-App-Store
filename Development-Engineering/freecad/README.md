@@ -43,6 +43,7 @@ The build takes hours. `scripts/resume-freecad-gcc13.sh` goes on after a stop.
 - Printing waits for the printing part of Kanso OS. Export PDF works.
 - Without a graphics card the 3D view is drawn by the processor. It is usable, but large models are slow.
 - Once, an early test build stopped for a while after OK in the attachment panel, and went on by itself. The same clicks 31 times on a newer build did not bring it back.
+- Once, the welcome window of BIM stayed on the screen for about half a minute after Cancel. Five more tries closed it at once.
 
 ## Notes
 
