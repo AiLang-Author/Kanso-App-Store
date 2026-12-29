@@ -96,5 +96,20 @@
 				"host": "libwebpmux.so.3"
 			}
 		]
+	},
+	{
+		"name": "openal-soft",
+		"version": "1.25.2",
+		"summary": "OpenAL 3D audio with Kanso Media Kit backend",
+		"depends": [],
+		"licences": [
+			"openal-soft/COPYING"
+		],
+		"files": [
+			{
+				"library": "libopenal.so.1",
+				"from": "build:libopenal.so.1.25.2"
+			}
+		]
 	}
 ]
