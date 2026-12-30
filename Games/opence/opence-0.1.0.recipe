@@ -1,9 +1,8 @@
 SUMMARY="Halo: Combat Evolved rebuilt from source (needs your game disc)"
 DESCRIPTION="OpenCE is a decompilation of Halo: Combat Evolved. It has the \
 campaign, split screen and network games. It needs the maps from your own \
-game disc, for the PC or the Xbox, which are not included: put a disc image \
-(.iso) in your Downloads folder, and the game copies its maps on the first \
-start."
+game disc, for the PC or the Xbox, which are not included: the first start finds your disc, or its image (.iso) in your \
+Downloads folder, and copies the maps. No Windows program is needed."
 HOMEPAGE="https://github.com/OpenCommunityEdition/OpenCE"
 COPYRIGHT="2024-2026 OpenCommunityEdition contributors"
 LICENSE="GNU AGPL v3"

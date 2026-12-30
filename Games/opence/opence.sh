@@ -6,4 +6,7 @@ export HALO_CONFIG_FILE="$HOME/.opence/config.toml"
 export HALO_UPDATE_AUTO=false
 mkdir -p "$HOME/.opence"
 cd "$HOME/.opence" || exit 1
+# No maps yet: the importer gets them from the player's disc, and its Play
+# button comes back here.
+[ -e maps/ui.map ] || exec /usr/bin/opence-import
 exec /usr/lib/kanso/opence/opence "$@"

@@ -1,6 +1,7 @@
 store_category=Games
 section=games
 menu=opence
+more_menu="Halo Disc Import=opence-import"
 net=yes
 wave=wave1
 private_libs=usr/lib/kanso/opence
@@ -21,12 +22,13 @@ opence_musl() {
 }
 
 kanso_build() {
-	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl3 "$work/build/sdl3" "$STAGE/$private_libs"
+	OS_DIR=$OS_DIR KANSO_SDL_JOYSTICK=ON "$TOOLS/kanso-sdl.sh" sdl3 "$work/build/sdl3" "$STAGE/$private_libs"
 	opence_musl
 	python3 tools/kanso_build.py --cc "$CC" --musl "$work/build/$MUSL" \
 		--sdl-include "$OS_DIR/src/kanso/kits/3d/sdl3/include" \
 		--sdl-lib "$STAGE/$private_libs" \
 		--kanso-include "$OS_DIR/src/kanso/libs/include" \
+		--kanso-tracker "$IMAGE/usr/lib/libtracker.so" \
 		--gles-include "$SYSROOT/usr/include" --sysroot "$SYSROOT"
 	ninja -f build/kanso/build.ninja -j"$JOBS"
 	python3 tools/talking_timer_pack.py build/kanso/talking-timer.bin \
@@ -42,6 +44,7 @@ kanso_install() {
 	install -m 0644 port/assets/network/brokers.txt port/assets/network/masters.txt \
 		build/kanso/talking-timer.bin "$app/"
 	install -m 0755 "$portdir/opence.sh" "$STAGE/usr/bin/opence"
+	install -m 0755 build/kanso/opence-import "$STAGE/usr/bin/opence-import"
 	install -m 0644 "$portdir/game-data.toml" "$STAGE/usr/share/kanso/opence/"
 	cp LICENSE "$licenses/"
 	cp "$work/build/$MUSL/COPYRIGHT" "$licenses/musl.txt"

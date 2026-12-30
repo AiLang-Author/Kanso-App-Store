@@ -1,6 +1,6 @@
 # The game data OpenCE needs, for a tool that imports or checks it.
-# The game does this itself on its first start (port/linux/src/pc_disc.c and
-# xiso.c); Kanso has no such tool yet, and nothing reads this file.
+# OpenCE has its own, opence-import (port/kanso/import in the patched source),
+# and nothing reads this file yet.
 
 [meta]
 display_name = "Halo: Combat Evolved"

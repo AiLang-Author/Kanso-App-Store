@@ -4,22 +4,24 @@ Build and play on Kanso OS, with the Xbox or the PC maps.
   pointers inside a 64-bit program (port/kanso/README.md).
 - Maps of the PC version (cache version 7) load from the maps folder:
   campaign, multiplayer and the main menu.
-- The maps are copied from a disc image of the PC version, too
-  (port/linux/src/pc_disc.c). On Kanso the game looks for the image in the
-  player's Downloads, Desktop and home.
+- Halo Disc Import, a program of its own (port/kanso/import), copies the maps
+  from the disc of the PC version, a disc image of either version, or the
+  Halo Custom Edition installer (port/linux/src/pc_disc.c).
 - Sounds of PC maps are decoded in the background, so a level starts in
   seconds.
 - While aiming, the game is given the mouse's own movement, so the view does
   not stop when the pointer is at the edge of the screen
   (port/kanso/host/host_mouse.cpp).
+- Sound is handed to SDL from SDL's own thread, in a larger buffer.
+- The pointer hides while the game asks for that, with a controller too.
 - Small corrections for GCC and 64-bit call frames.
 
 diff --git a/port/kanso/README.md b/port/kanso/README.md
 new file mode 100644
-index 0000000..cbb8a70
+index 0000000..5dead4e
 --- /dev/null
 +++ b/port/kanso/README.md
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,51 @@
 +# OpenCE for Kanso OS
 +
 +Kanso OS is a Linux system with 64-bit libraries only. The game's data holds
@@ -40,6 +42,12 @@ index 0000000..cbb8a70
 +The result needs no 32-bit libraries and no x32 support in the kernel. The
 +guest never makes an x32 system call: `host/host_syscall.c` makes the 64-bit
 +ones for it.
++
++## The importer
++
++`import/` is a program of its own, `opence-import`: a window that copies the
++maps from the player's disc or its image. It is ordinary 64-bit code and uses
++the game's `xiso.c` and `pc_disc.c`.
 +
 +## The two halves
 +
@@ -2027,10 +2035,10 @@ index 0000000..fb3a0e3
 +}
 diff --git a/port/kanso/host/host_mouse.cpp b/port/kanso/host/host_mouse.cpp
 new file mode 100644
-index 0000000..c7e76cd
+index 0000000..2bd626e
 --- /dev/null
 +++ b/port/kanso/host/host_mouse.cpp
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,87 @@
 +/*
 +HOST_MOUSE.CPP
 +
@@ -2045,6 +2053,7 @@ index 0000000..c7e76cd
 +#include <atomic>
 +
 +#include <Application.h>
++#include <Cursor.h>
 +#include <Message.h>
 +#include <MessageFilter.h>
 +#include <Window.h>
@@ -2105,6 +2114,18 @@ index 0000000..c7e76cd
 +	*y = static_cast<float>(moved_y.exchange(0));
 +	return *x != 0.0f || *y != 0.0f;
 +}
++
++/* the program's pointer over its window */
++extern "C" void host_pointer_show(bool show)
++{
++	static int shown = -1;
++
++	if (!be_app || shown == show)
++		return;
++	shown = show;
++	BCursor cursor(show ? B_CURSOR_ID_SYSTEM_DEFAULT : B_CURSOR_ID_NO_CURSOR);
++	be_app->SetCursor(&cursor);
++}
 diff --git a/port/kanso/host/host_platform.h b/port/kanso/host/host_platform.h
 new file mode 100644
 index 0000000..bc6f8f3
@@ -2146,10 +2167,10 @@ index 0000000..bc6f8f3
 +#endif
 diff --git a/port/kanso/host/host_sdl.c b/port/kanso/host/host_sdl.c
 new file mode 100644
-index 0000000..682b3da
+index 0000000..f0f0554
 --- /dev/null
 +++ b/port/kanso/host/host_sdl.c
-@@ -0,0 +1,451 @@
+@@ -0,0 +1,514 @@
 +/*
 +HOST_SDL.C
 +
@@ -2200,6 +2221,33 @@ index 0000000..682b3da
 +
 +static SDL_Window *aiming_window;
 +
++/* SDL shows and hides the pointer only once the mouse has moved over the
++window. A player with a controller may never move it, so it is done here for
++as long as SDL has not begun to. */
++__attribute__((weak)) void host_pointer_show(bool show);
++
++static void pointer_update(void)
++{
++	if (host_pointer_show && !SDL_GetMouseFocus())
++		host_pointer_show(SDL_CursorVisible() && !aiming_window);
++}
++
++bool kb_SDL_ShowCursor(void)
++{
++	bool shown = SDL_ShowCursor();
++
++	pointer_update();
++	return shown;
++}
++
++bool kb_SDL_HideCursor(void)
++{
++	bool hidden = SDL_HideCursor();
++
++	pointer_update();
++	return hidden;
++}
++
 +bool kb_SDL_SetWindowRelativeMouseMode(guest_ptr handle, bool enabled)
 +{
 +	SDL_Window *window = PTR(SDL_Window *, handle);
@@ -2211,6 +2259,7 @@ index 0000000..682b3da
 +		aiming_window = enabled ? window : NULL;
 +		host_mouse_watch(enabled);
 +	}
++	pointer_update();
 +	return true;
 +}
 +
@@ -2537,13 +2586,19 @@ index 0000000..682b3da
 +	guest_ptr userdata, stream;
 +	int additional, total;
 +	sem_t asked, answered;
++	unsigned char *kept; /* what the callback put in, for audio_wanted */
++	int kept_length, kept_size;
 +};
++
++/* on a sound thread: its device */
++static __thread struct audio *calling_back;
 +
 +static void *audio_thread(void *context)
 +{
 +	struct audio *audio = context;
 +
 +	__guest_thread_attach();
++	calling_back = audio;
 +	for (;;)
 +	{
 +		while (sem_wait(&audio->asked))
@@ -2561,9 +2616,38 @@ index 0000000..682b3da
 +	audio->stream = host_to_guest(stream);
 +	audio->additional = additional;
 +	audio->total = total;
++	audio->kept_length = 0;
 +	sem_post(&audio->asked);
 +	while (sem_wait(&audio->answered))
 +		;
++	if (audio->kept_length)
++		SDL_PutAudioStreamData(stream, audio->kept, audio->kept_length);
++}
++
++/* SDL holds the stream's lock while it waits in audio_wanted, so the sound
++thread cannot put anything into the stream itself: it is kept for
++audio_wanted, whose thread has the lock */
++bool kb_SDL_PutAudioStreamData(guest_ptr handle, guest_ptr data, int length)
++{
++	struct audio *audio = calling_back;
++
++	if (!audio || audio->stream != handle)
++		return SDL_PutAudioStreamData(PTR(SDL_AudioStream *, handle), PTR(const void *, data), length);
++	if (length < 0)
++		return SDL_InvalidParamError("len");
++	if (length > audio->kept_size - audio->kept_length)
++	{
++		int size = (audio->kept_length + length) * 2;
++		unsigned char *kept = realloc(audio->kept, (size_t)size);
++
++		if (!kept)
++			return SDL_OutOfMemory();
++		audio->kept = kept;
++		audio->kept_size = size;
++	}
++	memcpy(audio->kept + audio->kept_length, PTR(const void *, data), (size_t)length);
++	audio->kept_length += length;
++	return true;
 +}
 +
 +guest_ptr kb_SDL_OpenAudioDeviceStream(SDL_AudioDeviceID device, guest_ptr spec, guest_ptr callback, guest_ptr userdata)
@@ -3222,6 +3306,765 @@ index 0000000..141f528
 +int kb_host_thread_create(guest_ptr thread, uint32_t stack_size)
 +{
 +	return host_thread_start(guest_thread_main, PTR(void *, thread), stack_size, NULL);
++}
+diff --git a/port/kanso/import/import.c b/port/kanso/import/import.c
+new file mode 100644
+index 0000000..4f0342c
+--- /dev/null
++++ b/port/kanso/import/import.c
+@@ -0,0 +1,304 @@
++/*
++IMPORT.C
++
++Finding Halo's maps and copying them. The formats are read by the game's own
++code (port/linux/src/xiso.c and pc_disc.c); nothing on the disc is run.
++*/
++
++#include "import.h"
++#include "import_log.h"
++#include "xiso.h"
++
++#include <dirent.h>
++#include <errno.h>
++#include <limits.h>
++#include <pwd.h>
++#include <stdarg.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++/* where a package may bring the disc's files */
++#define PACKAGED_FOLDER "/usr/lib/kanso/lib/opence-data"
++/* the smallest installer worth reading: Halo Custom Edition's is 170 MB */
++#define SMALLEST_INSTALLER (50LL * 1024 * 1024)
++/* folder entries looked at in all */
++#define MAXIMUM_LOOKED_AT 50000
++
++void platform_log(const char *format, ...)
++{
++	va_list arguments;
++
++	va_start(arguments, format);
++	vfprintf(stderr, format, arguments);
++	va_end(arguments);
++	fputc('\n', stderr);
++}
++
++int import_kind(const char *path)
++{
++	switch (xiso_kind(path))
++	{
++	case _xiso_game:
++		return _import_game;
++	case _xiso_custom_edition:
++		return _import_custom_edition;
++	}
++	return -1;
++}
++
++/* ---------- finding */
++
++struct search
++{
++	char (*sources)[IMPORT_PATH];
++	int looked_at;
++};
++
++static int search_over(const struct search *search)
++{
++	return (search->sources[_import_game][0] && search->sources[_import_custom_edition][0]) ||
++		search->looked_at >= MAXIMUM_LOOKED_AT;
++}
++
++static void search_try(struct search *search, const char *path)
++{
++	int set = import_kind(path);
++
++	if (set >= 0 && !search->sources[set][0])
++		snprintf(search->sources[set], IMPORT_PATH, "%s", path);
++}
++
++/* the folder, and the folders in it to that depth; links are not followed */
++static void search_folder(struct search *search, const char *folder, int depth)
++{
++	DIR *directory;
++	struct dirent *entry;
++	int pass;
++
++	if (search_over(search))
++		return;
++	search_try(search, folder);
++	directory = opendir(folder);
++	if (!directory)
++		return;
++	/* its files first: the nearest one is the likeliest */
++	for (pass = 0; pass <= (depth > 0); pass++)
++	{
++		rewinddir(directory);
++		while (!search_over(search) && (entry = readdir(directory)) != NULL)
++		{
++			char path[IMPORT_PATH];
++			const char *ending = strrchr(entry->d_name, '.');
++			struct stat information;
++
++			if (entry->d_name[0] == '.')
++				continue;
++			search->looked_at++;
++			if (snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name) >= (int)sizeof(path) ||
++				lstat(path, &information) != 0)
++			{
++				continue;
++			}
++			if (pass)
++			{
++				if (S_ISDIR(information.st_mode))
++					search_folder(search, path, depth - 1);
++			}
++			else if (S_ISREG(information.st_mode) && ending && (!strcasecmp(ending, ".iso") ||
++				!strcasecmp(ending, ".xiso") ||
++				(!strcasecmp(ending, ".exe") && information.st_size >= SMALLEST_INSTALLER)))
++			{
++				search_try(search, path);
++			}
++		}
++	}
++	closedir(directory);
++}
++
++/* a path of /proc/mounts, whose spaces and the like are written \040 */
++static void unescape(char *text)
++{
++	char *to = text;
++
++	while (*text)
++	{
++		if (text[0] == '\\' && text[1] >= '0' && text[1] <= '3' && text[2] >= '0' && text[2] <= '7' &&
++			text[3] >= '0' && text[3] <= '7')
++		{
++			*to++ = (char)((text[1] - '0') << 6 | (text[2] - '0') << 3 | (text[3] - '0'));
++			text += 4;
++		}
++		else
++		{
++			*to++ = *text++;
++		}
++	}
++	*to = '\0';
++}
++
++/* the discs (or the sticks) that are mounted */
++static void search_mounts(struct search *search, int discs)
++{
++	FILE *mounts = fopen("/proc/self/mounts", "r");
++	char line[IMPORT_PATH * 2], path[IMPORT_PATH], type[64];
++
++	while (mounts && fgets(line, sizeof(line), mounts))
++	{
++		if (sscanf(line, "%*s %4095s %63s", path, type) != 2)
++			continue;
++		if (discs ? strcmp(type, "iso9660") && strcmp(type, "udf") :
++			strcmp(type, "vfat") && strcmp(type, "exfat") && strcmp(type, "ntfs3"))
++		{
++			continue;
++		}
++		unescape(path);
++		search_folder(search, path, discs ? 1 : 3);
++	}
++	if (mounts)
++		fclose(mounts);
++}
++
++static const char *home_folder(void)
++{
++	const char *home = getenv("HOME");
++	struct passwd *account;
++
++	if (home && *home)
++		return home;
++	account = getpwuid(getuid());
++	return account ? account->pw_dir : "/";
++}
++
++void import_find(char sources[NUMBER_OF_IMPORTS][IMPORT_PATH])
++{
++	static const struct
++	{
++		const char *name;
++		int depth;
++	} folders[] = { { "/Downloads", 3 }, { "/Desktop", 3 }, { "/.opence", 0 }, { "", 0 } };
++	struct search search = { sources, 0 };
++	char path[IMPORT_PATH];
++	size_t index;
++
++	for (index = 0; index < NUMBER_OF_IMPORTS; index++)
++		sources[index][0] = '\0';
++	search_folder(&search, PACKAGED_FOLDER, 0);
++	search_mounts(&search, 1);
++	for (index = 0; index < sizeof(folders) / sizeof(folders[0]); index++)
++	{
++		if (snprintf(path, sizeof(path), "%s%s", home_folder(), folders[index].name) < (int)sizeof(path))
++			search_folder(&search, path, folders[index].depth);
++	}
++	search_mounts(&search, 0);
++}
++
++/* ---------- copying */
++
++void import_folder(int set, char *path)
++{
++	snprintf(path, IMPORT_PATH, "%s/.opence%s", home_folder(), set == _import_custom_edition ? "/custom_edition" : "");
++}
++
++int import_present(int set)
++{
++	char folder[IMPORT_PATH], path[IMPORT_PATH + 32];
++
++	import_folder(set, folder);
++	snprintf(path, sizeof(path), "%s/maps/%s", folder, set == _import_custom_edition ? "bitmaps.map" : "ui.map");
++	return access(path, R_OK) == 0;
++}
++
++/* makes the folder and those above it */
++static int make_folders(const char *folder)
++{
++	char path[IMPORT_PATH], *at;
++
++	if (snprintf(path, sizeof(path), "%s", folder) >= (int)sizeof(path))
++		return 0;
++	for (at = path + 1; *at; at++)
++	{
++		if (*at == '/')
++		{
++			*at = '\0';
++			mkdir(path, 0755);
++			*at = '/';
++		}
++	}
++	return mkdir(path, 0755) == 0 || errno == EEXIST;
++}
++
++int import_copy(const char *source, const char *folder, import_progress progress, void *context, char *error,
++	int error_size)
++{
++	if (!make_folders(folder))
++	{
++		snprintf(error, (size_t)error_size, "Could not create %s: %s.", folder, strerror(errno));
++		return 0;
++	}
++	return xiso_extract_maps(source, folder, progress, context, error, error_size);
++}
++
++void import_discard(const char *folder)
++{
++	char partial[IMPORT_PATH], path[IMPORT_PATH + 260];
++	DIR *directory;
++	struct dirent *entry;
++
++	/* (the name is xiso.c's) */
++	if (snprintf(partial, sizeof(partial), "%s/maps.partial", folder) >= (int)sizeof(partial) ||
++		!(directory = opendir(partial)))
++	{
++		return;
++	}
++	while ((entry = readdir(directory)) != NULL)
++	{
++		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
++			continue;
++		snprintf(path, sizeof(path), "%s/%s", partial, entry->d_name);
++		unlink(path);
++	}
++	closedir(directory);
++	rmdir(partial);
++}
++
++/* ---------- the command line */
++
++int import_command(int argc, char **argv)
++{
++	int index;
++
++	if (argc < 2)
++		return -1;
++	if (!strcmp(argv[1], "--find"))
++	{
++		static char sources[NUMBER_OF_IMPORTS][IMPORT_PATH];
++
++		import_find(sources);
++		printf("Halo: %s\nCustom Edition: %s\n", sources[_import_game], sources[_import_custom_edition]);
++		return 0;
++	}
++	if (strcmp(argv[1], "--to") || argc < 4)
++	{
++		fprintf(stderr, "usage: %s [--find | --to FOLDER FILE...]\n"
++			"Copies Halo's maps from a disc image, a disc's folder or the Halo Custom Edition installer.\n"
++			"Custom Edition's go to FOLDER/custom_edition/maps, the others to FOLDER/maps.\n", argv[0]);
++		return 2;
++	}
++	for (index = 3; index < argc; index++)
++	{
++		int set = import_kind(argv[index]);
++		char folder[IMPORT_PATH], error[512] = "It has no Halo maps.";
++
++		snprintf(folder, sizeof(folder), "%s%s", argv[2], set == _import_custom_edition ? "/custom_edition" : "");
++		if (set < 0 || !import_copy(argv[index], folder, NULL, NULL, error, sizeof(error)))
++		{
++			fprintf(stderr, "%s: %s\n", argv[index], error);
++			return 1;
++		}
++	}
++	return 0;
++}
+diff --git a/port/kanso/import/import.h b/port/kanso/import/import.h
+new file mode 100644
+index 0000000..0888792
+--- /dev/null
++++ b/port/kanso/import/import.h
+@@ -0,0 +1,55 @@
++/*
++IMPORT.H
++
++Finding Halo's maps and copying them (import.c), for the window and the
++command line.
++*/
++
++#ifndef __HALO_KANSO_IMPORT_H
++#define __HALO_KANSO_IMPORT_H
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++#define IMPORT_PATH 4096
++
++/* the two sets of maps; a source of each is a path, "" for none */
++enum
++{
++	_import_game,
++	_import_custom_edition,
++	NUMBER_OF_IMPORTS
++};
++
++/* the set that the path has, -1 for none: a disc image, the folder of a disc
++in a drive, or the Halo Custom Edition installer. Any thread */
++int import_kind(const char *path);
++
++/* looks for a source of each set in the places one is likely to be. Any
++thread; takes a few seconds */
++void import_find(char sources[NUMBER_OF_IMPORTS][IMPORT_PATH]);
++
++/* the player's folder for the set, which holds or will hold its maps folder */
++void import_folder(int set, char *path);
++/* whether the set's maps are there */
++int import_present(int set);
++
++typedef void (*import_progress)(void *context, const char *file, unsigned long long done, unsigned long long total);
++
++/* copies the maps into <folder>/maps, making the folder: nonzero, or 0 and the
++reason */
++int import_copy(const char *source, const char *folder, import_progress progress, void *context, char *error,
++	int error_size);
++/* removes what an import that was stopped has written */
++void import_discard(const char *folder);
++
++/* opence-import --to FOLDER FILE...: the exit status, or -1 when there are no
++such arguments */
++int import_command(int argc, char **argv);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif
+diff --git a/port/kanso/import/import_log.h b/port/kanso/import/import_log.h
+new file mode 100644
+index 0000000..44c4a55
+--- /dev/null
++++ b/port/kanso/import/import_log.h
+@@ -0,0 +1,13 @@
++/*
++IMPORT_LOG.H
++
++The one thing the disc code (port/linux/src/xiso.c, pc_disc.c) uses of the
++game's platform layer.
++*/
++
++#ifndef __HALO_KANSO_IMPORT_LOG_H
++#define __HALO_KANSO_IMPORT_LOG_H
++
++void platform_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
++
++#endif
+diff --git a/port/kanso/import/window.cpp b/port/kanso/import/window.cpp
+new file mode 100644
+index 0000000..91d9e7c
+--- /dev/null
++++ b/port/kanso/import/window.cpp
+@@ -0,0 +1,363 @@
++/*
++WINDOW.CPP
++
++Halo Disc Import: finds the player's disc, disc image or Halo Custom Edition
++installer, and copies the maps from it. Started from the menu, or by the
++game's launcher when there are no maps yet.
++*/
++
++#include "import.h"
++
++#include <atomic>
++#include <stdio.h>
++#include <string>
++#include <string.h>
++#include <thread>
++#include <unistd.h>
++
++#include <Alert.h>
++#include <Application.h>
++#include <Button.h>
++#include <CheckBox.h>
++#include <Entry.h>
++#include <FilePanel.h>
++#include <LayoutBuilder.h>
++#include <Messenger.h>
++#include <Path.h>
++#include <SeparatorView.h>
++#include <StatusBar.h>
++#include <String.h>
++#include <StringView.h>
++#include <Window.h>
++
++static const uint32 kFound = 'fnd ';
++static const uint32 kChoose = 'chos';
++static const uint32 kChosen = 'chsn';
++static const uint32 kTicked = 'tick';
++static const uint32 kImport = 'impt';
++static const uint32 kProgress = 'prog';
++static const uint32 kDone = 'done';
++static const uint32 kPlay = 'play';
++
++static const char *const kTitles[NUMBER_OF_IMPORTS] = {
++	"Halo: Combat Evolved", "Halo Custom Edition (optional)"
++};
++static const char *const kUses[NUMBER_OF_IMPORTS] = {
++	"The game itself: campaign and multiplayer.", "Needed for maps made by the community."
++};
++
++static bool play;
++/* set to stop the copy; the thread then removes what it wrote and is over */
++static std::atomic<bool> stopping, copying;
++
++struct Copy {
++	BMessenger window;
++	std::string sources[NUMBER_OF_IMPORTS];
++	char folder[IMPORT_PATH];
++};
++
++static void
++Progress(void *context, const char *file, unsigned long long done, unsigned long long total)
++{
++	Copy *copy = (Copy *)context;
++
++	if (stopping) {
++		import_discard(copy->folder);
++		_exit(0);
++	}
++	BMessage message(kProgress);
++	message.AddString("file", file);
++	message.AddFloat("done", total ? (float)((double)done / (double)total) : 0);
++	char text[64];
++	snprintf(text, sizeof(text), "%llu of %llu MB", done >> 20, total >> 20);
++	message.AddString("text", text);
++	/* (when the window is behind, one is left out) */
++	copy->window.SendMessage(&message, (BHandler *)NULL, 0);
++}
++
++static void
++RunCopy(Copy *copy)
++{
++	BMessage message(kDone);
++	for (int set = 0; set < NUMBER_OF_IMPORTS; set++) {
++		char error[512] = "";
++		if (copy->sources[set].empty())
++			continue;
++		import_folder(set, copy->folder);
++		if (!import_copy(copy->sources[set].c_str(), copy->folder, Progress, copy, error, sizeof(error))) {
++			BString text(kTitles[set]);
++			text << ": " << error;
++			message.AddString("error", text);
++			break;
++		}
++	}
++	copying = false;
++	if (stopping)
++		_exit(0);
++	copy->window.SendMessage(&message);
++	delete copy;
++}
++
++class ImportWindow : public BWindow {
++public:
++	ImportWindow()
++		: BWindow(BRect(0, 0, 520, 300), "Halo Disc Import", B_TITLED_WINDOW,
++			B_NOT_ZOOMABLE | B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_QUIT_ON_WINDOW_CLOSE)
++	{
++		fStatus = new BStringView("status", "Looking for your disc...");
++		fStatus->SetExplicitMinSize(BSize(520, B_SIZE_UNSET));
++		fStatus->SetTruncation(B_TRUNCATE_MIDDLE);
++		fBar = new BStatusBar("bar");
++		fBar->SetMaxValue(1);
++		fImport = new BButton("import", "Import", new BMessage(kImport));
++		fPlay = new BButton("play", "Play Halo", new BMessage(kPlay));
++
++		BLayoutBuilder::Group<> builder(this, B_VERTICAL, B_USE_DEFAULT_SPACING);
++		builder.SetInsets(B_USE_WINDOW_SPACING)
++			.Add(new BStringView("what", "Halo needs the maps from your own copy of the game."))
++			.Add(new BStringView("how", "Put the disc in the drive, or its image (.iso) in your Downloads folder."));
++		for (int set = 0; set < NUMBER_OF_IMPORTS; set++) {
++			BMessage *ticked = new BMessage(kTicked);
++			BMessage *choose = new BMessage(kChoose);
++			choose->AddInt32("set", set);
++			fTick[set] = new BCheckBox("tick", kTitles[set], ticked);
++			fSource[set] = new BStringView("source", "");
++			fSource[set]->SetTruncation(B_TRUNCATE_MIDDLE);
++			fSource[set]->SetExplicitMinSize(BSize(400, B_SIZE_UNSET));
++			fSource[set]->SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, B_SIZE_UNSET));
++			fChoose[set] = new BButton("choose", "Choose" B_UTF8_ELLIPSIS, choose);
++			builder.Add(new BSeparatorView(B_HORIZONTAL))
++				.AddGroup(B_HORIZONTAL)
++					.AddGroup(B_VERTICAL, 0)
++						.Add(fTick[set])
++						.Add(new BStringView("use", kUses[set]))
++						.Add(fSource[set])
++					.End()
++					.Add(fChoose[set])
++				.End();
++		}
++		builder.Add(new BSeparatorView(B_HORIZONTAL))
++			.Add(fStatus)
++			.Add(fBar)
++			.AddGroup(B_HORIZONTAL)
++				.AddGlue()
++				.Add(fImport)
++				.Add(fPlay)
++			.End();
++		Refresh();
++		CenterOnScreen();
++		BMessenger self(this);
++		std::thread([self] {
++			static char sources[NUMBER_OF_IMPORTS][IMPORT_PATH];
++			import_find(sources);
++			BMessage message(kFound);
++			for (int set = 0; set < NUMBER_OF_IMPORTS; set++)
++				message.AddString("source", sources[set]);
++			self.SendMessage(&message);
++		}).detach();
++	}
++
++	~ImportWindow() override { delete fPanel; }
++
++	bool QuitRequested() override
++	{
++		if (copying) {
++			BAlert *alert = new BAlert("Stop", "The maps are still being copied. Stop?", "Go on", "Stop");
++			alert->SetShortcut(0, B_ESCAPE);
++			if (alert->Go() != 1)
++				return false;
++			/* the copy ends the program once it has cleaned up */
++			stopping = true;
++			if (copying) {
++				Hide();
++				return false;
++			}
++		}
++		be_app->PostMessage(B_QUIT_REQUESTED);
++		return true;
++	}
++
++	void MessageReceived(BMessage *message) override
++	{
++		switch (message->what) {
++		case kFound:
++			fLooking = false;
++			for (int set = 0; set < NUMBER_OF_IMPORTS; set++) {
++				const char *source;
++				/* (what the player chose meanwhile stays) */
++				if (fPaths[set].empty() && message->FindString("source", set, &source) == B_OK)
++					SetSource(set, source);
++			}
++			Refresh();
++			break;
++
++		case kTicked:
++			Refresh();
++			break;
++
++		case kChoose:
++			if (message->FindInt32("set", &fChoosing) != B_OK)
++				break;
++			if (!fPanel) {
++				BMessenger self(this);
++				BMessage chosen(kChosen);
++				/* (a folder too: the disc's) */
++				fPanel = new BFilePanel(B_OPEN_PANEL, &self, NULL, B_FILE_NODE | B_DIRECTORY_NODE, false, &chosen);
++			}
++			fPanel->Show();
++			break;
++
++		case kChosen:
++		case B_SIMPLE_DATA:
++			Take(message);
++			break;
++
++		case kImport:
++			Start();
++			break;
++
++		case kProgress: {
++			const char *file, *text;
++			float done;
++			if (copying && message->FindString("file", &file) == B_OK && message->FindString("text", &text) == B_OK
++				&& message->FindFloat("done", &done) == B_OK) {
++				BString status("Copying ");
++				status << file << " (" << text << ")";
++				fStatus->SetText(status);
++				fBar->SetTo(done);
++			}
++			break;
++		}
++
++		case kDone: {
++			const char *error;
++			fBar->Reset();
++			fBar->SetMaxValue(1);
++			for (int set = 0; set < NUMBER_OF_IMPORTS; set++) {
++				if (import_present(set))
++					fTick[set]->SetValue(B_CONTROL_OFF);
++			}
++			Refresh();
++			if (message->FindString("error", &error) == B_OK) {
++				fStatus->SetText("The maps were not copied.");
++				(new BAlert("Error", error, "OK", NULL, NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT))->Go(NULL);
++			}
++			break;
++		}
++
++		case kPlay:
++			play = true;
++			be_app->PostMessage(B_QUIT_REQUESTED);
++			break;
++
++		default:
++			BWindow::MessageReceived(message);
++		}
++	}
++
++private:
++	void SetSource(int set, const char *path)
++	{
++		fPaths[set] = path;
++		fTick[set]->SetValue(*path && !import_present(set) ? B_CONTROL_ON : B_CONTROL_OFF);
++	}
++
++	/* a file the player chose or dropped: it goes to the set it is of */
++	void Take(BMessage *message)
++	{
++		entry_ref ref;
++		if (copying || message->FindRef("refs", &ref) != B_OK)
++			return;
++		BPath path(&ref);
++		int set = path.InitCheck() == B_OK ? import_kind(path.Path()) : -1;
++		if (set < 0) {
++			BString text("There are no Halo maps in \"");
++			text << ref.name << "\".\n\nChoose a disc image (.iso) of Halo for the PC or the Xbox, the disc itself, "
++				"or the Halo Custom Edition installer.";
++			(new BAlert("Error", text, "OK", NULL, NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT))->Go(NULL);
++			return;
++		}
++		SetSource(set, path.Path());
++		fTick[set]->SetValue(B_CONTROL_ON);
++		Refresh();
++	}
++
++	void Start()
++	{
++		Copy *copy = new Copy;
++		bool any = false;
++		copy->window = BMessenger(this);
++		for (int set = 0; set < NUMBER_OF_IMPORTS; set++) {
++			if (fTick[set]->Value() == B_CONTROL_ON && !fPaths[set].empty()) {
++				copy->sources[set] = fPaths[set];
++				any = true;
++			}
++		}
++		if (!any || copying) {
++			delete copy;
++			return;
++		}
++		copying = true;
++		Refresh();
++		std::thread(RunCopy, copy).detach();
++	}
++
++	void Refresh()
++	{
++		bool any = false, game = import_present(_import_game);
++		for (int set = 0; set < NUMBER_OF_IMPORTS; set++) {
++			const char *leaf = strrchr(fPaths[set].c_str(), '/');
++			bool source = !fPaths[set].empty();
++			BString text(import_present(set) ? "Installed. " : "");
++			if (source)
++				text << "Found: " << (leaf && leaf[1] ? leaf + 1 : fPaths[set].c_str());
++			else if (!import_present(set))
++				text << (fLooking ? "Looking" B_UTF8_ELLIPSIS : "Not found.");
++			fSource[set]->SetText(text);
++			fTick[set]->SetEnabled(source && !copying);
++			fChoose[set]->SetEnabled(!copying);
++			any |= source && fTick[set]->Value() == B_CONTROL_ON;
++		}
++		fImport->SetEnabled(any && !copying);
++		fPlay->SetEnabled(game && !copying);
++		SetDefaultButton(any ? fImport : fPlay);
++		if (copying)
++			fStatus->SetText("Reading the disc" B_UTF8_ELLIPSIS);
++		else if (any)
++			fStatus->SetText("Ready to import. The disc or its image is not changed.");
++		else if (game)
++			fStatus->SetText("Halo is ready to play.");
++		else if (!fLooking)
++			fStatus->SetText("Choose a disc image, or put the disc in the drive and open this again.");
++	}
++
++	BCheckBox *fTick[NUMBER_OF_IMPORTS];
++	BStringView *fSource[NUMBER_OF_IMPORTS];
++	BButton *fChoose[NUMBER_OF_IMPORTS];
++	BStringView *fStatus;
++	BStatusBar *fBar;
++	BButton *fImport, *fPlay;
++	BFilePanel *fPanel = NULL;
++	std::string fPaths[NUMBER_OF_IMPORTS];
++	int32 fChoosing = 0;
++	bool fLooking = true;
++};
++
++int
++main(int argc, char **argv)
++{
++	int status = import_command(argc, argv);
++	if (status >= 0)
++		return status;
++
++	{
++		BApplication app("application/x-vnd.Kanso-HaloDiscImport");
++		(new ImportWindow)->Show();
++		app.Run();
++	}
++	if (play)
++		execl("/usr/bin/opence", "opence", (char *)NULL);
++	/* (not exit: the thread that looks for discs may still be running) */
++	fflush(NULL);
++	_exit(0);
 +}
 diff --git a/port/linux/game/cache_file_formats.c b/port/linux/game/cache_file_formats.c
 index 57bade2..39258eb 100644
@@ -4124,16 +4967,17 @@ index a851516..509cc23 100644
  	return current;
 diff --git a/port/linux/src/pc_disc.c b/port/linux/src/pc_disc.c
 new file mode 100644
-index 0000000..15780a5
+index 0000000..41fb45c
 --- /dev/null
 +++ b/port/linux/src/pc_disc.c
-@@ -0,0 +1,905 @@
+@@ -0,0 +1,1084 @@
 +/*
 +PC_DISC.C
 +
 +The maps out of a disc image of Halo for the PC, for xiso.c: an ISO 9660
 +disc whose FilesCab folder holds Microsoft cabinets (Cab1.CAB and on), which
-+hold <cabinet>\maps\<name>.map compressed with LZX.
++hold <cabinet>\maps\<name>.map compressed with LZX. Halo Custom Edition's
++installer is a Windows program with one such cabinet in it.
 +
 +Written from the published descriptions of the three formats (ECMA-119;
 +Microsoft's cabinet and LZX documents). What this file relies on:
@@ -4153,7 +4997,12 @@ index 0000000..15780a5
 +name ending in .map.
 +*/
 +
++#ifdef HALO_KANSO_IMPORT
++/* (Kanso's importer, port/kanso/import: an ordinary 64-bit program) */
++#include "import_log.h"
++#else
 +#include "platform.h"
++#endif
 +#include "pc_disc.h"
 +
 +#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
@@ -4171,6 +5020,10 @@ index 0000000..15780a5
 +#define SECTOR_SIZE 2048
 +#define MAXIMUM_FOLDER_BYTES (1024 * 1024)
 +#define MAXIMUM_CABINETS 32
++/* how far into an installer its cabinet may begin, and the bytes read at once */
++#define MAXIMUM_INSTALLER_START (32ULL * 1024 * 1024)
++#define SCAN_SIZE (1024 * 1024)
++#define CABINET_HEADER_SIZE 36
 +#define MAXIMUM_FILES 64
 +#define MAXIMUM_PATH_BYTES 4096
 +/* the longest cabinet folders and files tables looked at */
@@ -4195,6 +5048,8 @@ index 0000000..15780a5
 +
 +struct disc_file
 +{
++	/* (the disc's, or for a disc in a drive the cabinet's own) */
++	int descriptor;
 +	unsigned long long offset;
 +	unsigned long size;
 +};
@@ -4749,6 +5604,19 @@ index 0000000..15780a5
 +	return 1;
 +}
 +
++/* a cabinet block's checksum: its words (the last of 1 to 3 bytes, the first
++of them highest) and then the two sizes after the checksum, all exclusive or */
++static unsigned long block_checksum(const unsigned char *bytes, unsigned long size, const unsigned char *sizes)
++{
++	unsigned long sum = 0, last = 0;
++
++	for (; size >= 4; size -= 4, bytes += 4)
++		sum ^= u32(bytes);
++	while (size--)
++		last = last << 8 | *bytes++;
++	return sum ^ last ^ u32(sizes);
++}
++
 +/* the name of a map in a cabinet, <folders>\maps\<name>.map, or NULL */
 +static const char *map_name(const char *path)
 +{
@@ -4794,7 +5662,7 @@ index 0000000..15780a5
 +	int count = 0, index, result = 0;
 +
 +	if (!disc_read(disc, cabinet->offset, header, sizeof(header)) || memcmp(header, "MSCF", 4))
-+		return fail(disc, "A cabinet of the disc image is damaged (is it complete?).");
++		return fail(disc, "A cabinet in it is damaged (is the file complete?).");
 +	files_at = u32(header + 16);
 +	folder_count = u16(header + 26);
 +	file_count = u16(header + 28);
@@ -4807,7 +5675,7 @@ index 0000000..15780a5
 +	if (u16(header + 30) & 3)
 +	{
 +		/* (its files may continue from or in another) */
-+		fail(disc, "The disc image's cabinets are of a kind this game cannot read.");
++		fail(disc, "Its cabinets are of a kind that cannot be read.");
 +		goto done;
 +	}
 +	/* (the tables: the folders, the files, and then the first folder's data) */
@@ -4825,7 +5693,7 @@ index 0000000..15780a5
 +	if (!disc_read(disc, cabinet->offset, table, table_size) ||
 +		folders_at + folder_count * (8 + folder_reserve) > table_size)
 +	{
-+		fail(disc, "A cabinet of the disc image is damaged (is it complete?).");
++		fail(disc, "A cabinet in it is damaged (is the file complete?).");
 +		goto done;
 +	}
 +	for (at = files_at; file_count; file_count--)
@@ -4836,7 +5704,7 @@ index 0000000..15780a5
 +
 +		if (!end)
 +		{
-+			fail(disc, "A cabinet of the disc image is damaged.");
++			fail(disc, "A cabinet in it is damaged.");
 +			goto done;
 +		}
 +		name = map_name((const char *)table + at + 16);
@@ -4890,7 +5758,7 @@ index 0000000..15780a5
 +			continue;
 +		if ((compression & 15) != 3 || window_bits < 15 || window_bits > 21)
 +		{
-+			fail(disc, "The disc image's cabinets are of a kind this game cannot read.");
++			fail(disc, "Its cabinets are of a kind that cannot be read.");
 +			goto done;
 +		}
 +		free(lzx->window);
@@ -4916,6 +5784,7 @@ index 0000000..15780a5
 +			decoded = u16(block + 6);
 +			if (!size || size > COMPRESSED_MAXIMUM || !decoded || decoded > FRAME_SIZE ||
 +				!disc_read(disc, data_at + sizeof(block) + data_reserve, compressed, size) ||
++				(!data_reserve && u32(block) && u32(block) != block_checksum(compressed, size, block + 4)) ||
 +				!frame_decode(lzx, compressed, size, frame, decoded))
 +			{
 +				break;
@@ -4961,7 +5830,7 @@ index 0000000..15780a5
 +		}
 +		if (position < needed)
 +		{
-+			fail(disc, "The disc image's maps could not be read (is it complete?).");
++			fail(disc, "Its maps could not be read (is the file complete, and the disc clean?).");
 +			goto done;
 +		}
 +	}
@@ -4985,21 +5854,142 @@ index 0000000..15780a5
 +	return result;
 +}
 +
-+/* ---------- public code */
++/* the maps of cabinets into the folder */
++static int cabinets_extract(struct disc *disc, const struct disc_file *cabinets, int count, const char *folder,
++	xiso_progress_proc progress, void *context)
++{
++	struct extraction extraction = { folder, 0, 0, 0, 0, progress, context };
++	posix_ulong free_low, free_high, total_low, total_high;
++	int index, writing;
++
++	for (writing = 0; writing < 2; writing++)
++	{
++		for (index = 0; index < count; index++)
++		{
++			disc->descriptor = cabinets[index].descriptor;
++			if (!cabinet_extract(disc, &cabinets[index], &extraction, writing))
++				return 0;
++		}
++		if (!extraction.ui_found)
++			return fail(disc, "It has no Halo maps.");
++		/* (a file system that cannot tell its size says 0) */
++		if (!writing && posix_disk_space(folder, &free_low, &free_high, &total_low, &total_high) == 0 &&
++			(total_low || total_high) &&
++			((unsigned long long)free_high << 32 | free_low) < extraction.total)
++		{
++			return fail(disc, "There is not enough free space: the maps need %llu MB.", (extraction.total >> 20) + 1);
++		}
++	}
++	return 1;
++}
 +
 +/* the cabinets of a PC disc of Halo; how many, 0 when it is not one */
 +static int disc_cabinets(struct disc *disc, struct disc_file *cabinets)
 +{
 +	unsigned char volume[SECTOR_SIZE];
 +	struct disc_file folder;
++	int count, index;
 +
 +	if (!disc_read(disc, 16ULL * SECTOR_SIZE, volume, sizeof(volume)) || memcmp(volume, "\1CD001", 6) ||
 +		folder_find(disc, u32(volume + 156 + 2), u32(volume + 156 + 10), "FilesCab", &folder, 1) != 1)
 +	{
 +		return 0;
 +	}
-+	return folder_find(disc, (unsigned long)(folder.offset / SECTOR_SIZE), folder.size, NULL, cabinets, MAXIMUM_CABINETS);
++	count = folder_find(disc, (unsigned long)(folder.offset / SECTOR_SIZE), folder.size, NULL, cabinets, MAXIMUM_CABINETS);
++	for (index = 0; index < count; index++)
++		cabinets[index].descriptor = disc->descriptor;
++	return count;
 +}
++
++/* the cabinet in an installer: the first in it that has Halo's maps */
++static int installer_cabinet(struct disc *disc, struct disc_file *cabinet)
++{
++	unsigned char *bytes = malloc(SCAN_SIZE);
++	unsigned long long start;
++	int found = 0;
++
++	if (!bytes || !disc_read(disc, 0, bytes, 2) || memcmp(bytes, "MZ", 2))
++	{
++		free(bytes);
++		return 0;
++	}
++	for (start = 0; !found && start < MAXIMUM_INSTALLER_START && start + CABINET_HEADER_SIZE <= disc->size;
++		start += SCAN_SIZE - CABINET_HEADER_SIZE)
++	{
++		unsigned long size = disc->size - start < SCAN_SIZE ? (unsigned long)(disc->size - start) : SCAN_SIZE;
++		unsigned long at;
++
++		if (!disc_read(disc, start, bytes, size))
++			break;
++		for (at = 0; !found && at + CABINET_HEADER_SIZE <= size; at++)
++		{
++			const unsigned char *header = bytes + at;
++			struct extraction extraction = { NULL, 0, 0, 0, 0, NULL, NULL };
++
++			if (header[0] != 'M' || memcmp(header, "MSCF", 4) || u32(header + 4) || u32(header + 12) ||
++				u32(header + 8) > disc->size - start - at)
++			{
++				continue;
++			}
++			cabinet->descriptor = disc->descriptor;
++			cabinet->offset = start + at;
++			cabinet->size = u32(header + 8);
++			found = cabinet_extract(disc, cabinet, &extraction, 0) && extraction.ui_found;
++		}
++	}
++	free(bytes);
++	return found;
++}
++
++/* opens the cabinets of a disc's folder; how many */
++static int folder_cabinets(const char *disc_path, struct disc_file *cabinets, unsigned long long *largest)
++{
++	char files[260], name[260], *path = malloc(MAXIMUM_PATH_BYTES);
++	void *directory = NULL;
++	int count = 0;
++
++	*largest = 0;
++	if (path && posix_find_entry_case_insensitive(disc_path, "FilesCab", files, sizeof(files)) &&
++		snprintf(path, MAXIMUM_PATH_BYTES, "%s/%s", disc_path, files) < MAXIMUM_PATH_BYTES)
++	{
++		directory = posix_directory_open(path);
++	}
++	while (directory && count < MAXIMUM_CABINETS && posix_directory_next(directory, name, sizeof(name)))
++	{
++		int length = (int)strlen(name), descriptor;
++		posix_ulong low, high;
++
++		if (length < 5 || !text_is(name + length - 4, 4, ".cab") ||
++			snprintf(path, MAXIMUM_PATH_BYTES, "%s/%s/%s", disc_path, files, name) >= MAXIMUM_PATH_BYTES ||
++			(descriptor = open(path, O_RDONLY | O_CLOEXEC)) < 0)
++		{
++			continue;
++		}
++		if (posix_seek(descriptor, 0, 0, SEEK_END, &low, &high) != 0 || high)
++		{
++			close(descriptor);
++			continue;
++		}
++		cabinets[count].descriptor = descriptor;
++		cabinets[count].offset = 0;
++		cabinets[count].size = low;
++		if (low > *largest)
++			*largest = low;
++		count++;
++	}
++	if (directory)
++		posix_directory_close(directory);
++	free(path);
++	return count;
++}
++
++static void folder_cabinets_close(const struct disc_file *cabinets, int count)
++{
++	while (count--)
++		close(cabinets[count].descriptor);
++}
++
++/* ---------- public code */
 +
 +int pc_disc_present(int descriptor, unsigned long long size)
 +{
@@ -5014,35 +6004,68 @@ index 0000000..15780a5
 +{
 +	struct disc disc = { descriptor, size, error, error_size };
 +	struct disc_file cabinets[MAXIMUM_CABINETS];
-+	struct extraction extraction = { folder, 0, 0, 0, 0, progress, context };
-+	int count = disc_cabinets(&disc, cabinets), index;
++	int count = disc_cabinets(&disc, cabinets);
 +
-+	for (index = 0; index < count; index++)
-+	{
-+		if (!cabinet_extract(&disc, &cabinets[index], &extraction, 0))
-+			return 0;
-+	}
-+	if (!extraction.ui_found)
-+		return fail(&disc, "The disc image has no Halo maps: it is not a Halo disc.");
-+	for (index = 0; index < count; index++)
-+	{
-+		if (!cabinet_extract(&disc, &cabinets[index], &extraction, 1))
-+			return 0;
-+	}
-+	return 1;
++	return cabinets_extract(&disc, cabinets, count, folder, progress, context);
++}
++
++int pc_installer_present(int descriptor, unsigned long long size)
++{
++	char error[256];
++	struct disc disc = { descriptor, size, error, sizeof(error) };
++	struct disc_file cabinet;
++
++	return installer_cabinet(&disc, &cabinet);
++}
++
++int pc_installer_extract_maps(int descriptor, unsigned long long size, const char *folder,
++	xiso_progress_proc progress, void *context, char *error, int error_size)
++{
++	struct disc disc = { descriptor, size, error, error_size };
++	struct disc_file cabinet;
++
++	if (!installer_cabinet(&disc, &cabinet))
++		return fail(&disc, "It has no Halo maps.");
++	return cabinets_extract(&disc, &cabinet, 1, folder, progress, context);
++}
++
++int pc_folder_present(const char *disc_path)
++{
++	struct disc_file cabinets[MAXIMUM_CABINETS];
++	unsigned long long largest;
++	int count = folder_cabinets(disc_path, cabinets, &largest);
++
++	folder_cabinets_close(cabinets, count);
++	return count > 0;
++}
++
++int pc_folder_extract_maps(const char *disc_path, const char *folder, xiso_progress_proc progress,
++	void *context, char *error, int error_size)
++{
++	struct disc_file cabinets[MAXIMUM_CABINETS];
++	unsigned long long largest;
++	int count = folder_cabinets(disc_path, cabinets, &largest), result;
++	/* (each cabinet's own size is checked against its tables' offsets by
++	the reads: past its end there is nothing) */
++	struct disc disc = { -1, largest, error, error_size };
++
++	result = cabinets_extract(&disc, cabinets, count, folder, progress, context);
++	folder_cabinets_close(cabinets, count);
++	return result;
 +}
 +
 +#endif
 diff --git a/port/linux/src/pc_disc.h b/port/linux/src/pc_disc.h
 new file mode 100644
-index 0000000..7d83235
+index 0000000..ecd0c06
 --- /dev/null
 +++ b/port/linux/src/pc_disc.h
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,32 @@
 +/*
 +PC_DISC.H
 +
-+The maps out of a disc image of Halo for the PC (pc_disc.c), for xiso.c.
++The maps out of a disc image of Halo for the PC, out of the disc itself, or
++out of the Halo Custom Edition installer (pc_disc.c), for xiso.c.
 +*/
 +
 +#ifndef __HALO_LINUX_PC_DISC_H
@@ -5058,9 +6081,37 @@ index 0000000..7d83235
 +int pc_disc_extract_maps(int descriptor, unsigned long long size, const char *folder, xiso_progress_proc progress,
 +	void *context, char *error, int error_size);
 +
++/* the same of the installer of Halo Custom Edition, a Windows program that
++holds one cabinet. It is only read: nothing of it is run */
++int pc_installer_present(int descriptor, unsigned long long size);
++int pc_installer_extract_maps(int descriptor, unsigned long long size, const char *folder,
++	xiso_progress_proc progress, void *context, char *error, int error_size);
++
++/* the same of a folder that holds the disc's files: the disc in a drive */
++int pc_folder_present(const char *disc_path);
++int pc_folder_extract_maps(const char *disc_path, const char *folder, xiso_progress_proc progress,
++	void *context, char *error, int error_size);
++
 +#endif
+diff --git a/port/linux/src/port_config.c b/port/linux/src/port_config.c
+index f5796f9..c7c954b 100644
+--- a/port/linux/src/port_config.c
++++ b/port/linux/src/port_config.c
+@@ -450,7 +450,12 @@ static const struct config_setting config_settings[] =
+ 	{ "audio.timer_volume", _config_real, "0.8", "HALO_TIMER_VOLUME", _environment_value, _platform_all,
+ 		"The talking timer's voice, 0.0 to 1.0 (of audio.volume). 0.8 plays its\n"
+ 		"clips at their recorded level; 1.0 is 25% louder." },
++#ifdef HALO_KANSO
++	/* (512 left short gaps in the sound on a busy computer) */
++	{ "audio.buffer_frames", _config_integer, "2048", "HALO_AUDIO_BUFFER_FRAMES", _environment_value,
++#else
+ 	{ "audio.buffer_frames", _config_integer, "512", "HALO_AUDIO_BUFFER_FRAMES", _environment_value,
++#endif
+ 		_platform_desktop,
+ 		"The audio device's buffer, in sample frames at 48 kHz (64 to 8192): larger\n"
+ 		"rides out stalls that cut the sound out, smaller has less delay (512\n"
 diff --git a/port/linux/src/sdl_platform.c b/port/linux/src/sdl_platform.c
-index e80e97f..89eaeea 100644
+index e80e97f..8944b50 100644
 --- a/port/linux/src/sdl_platform.c
 +++ b/port/linux/src/sdl_platform.c
 @@ -21,6 +21,7 @@ and the debug keyboard that the game's console reads.
@@ -5110,103 +6161,7 @@ index e80e97f..89eaeea 100644
  	platform_choose_video_driver();
  #endif
  #ifdef HALO_ANDROID
-@@ -526,13 +529,103 @@ static BOOL data_find_image(const char *directory, char *path, int size)
- 	return FALSE;
- }
- 
-+#ifdef HALO_KANSO
-+/* a disc image of Halo in the folder the maps go to, or where a player is
-+likely to have put one */
-+static BOOL data_find_player_image(const char *destination, char *path, int size)
-+{
-+	static const char *const folders[] = { "/Downloads", "/Desktop", "" };
-+	const char *home = getenv("HOME");
-+	int folder;
-+
-+	for (folder = -1; folder < (int)(sizeof(folders) / sizeof(folders[0])); folder++)
-+	{
-+		char directory[1024], name[512];
-+		BOOL found = FALSE;
-+		void *listing;
-+
-+		if (folder >= 0 && (!home || !*home))
-+			break;
-+		snprintf(directory, sizeof(directory), "%s%s", folder < 0 ? destination : home, folder < 0 ? "" : folders[folder]);
-+		/* (not SDL_GlobDirectory, which looks in every folder within) */
-+		listing = posix_directory_open(directory);
-+		while (listing && !found && posix_directory_next(listing, name, sizeof(name)))
-+		{
-+			const char *ending = strrchr(name, '.');
-+
-+			if (ending && (!SDL_strcasecmp(ending, ".iso") || !SDL_strcasecmp(ending, ".xiso")))
-+				found = snprintf(path, (size_t)size, "%s/%s", directory, name) < size && xiso_is_disc_image(path);
-+		}
-+		if (listing)
-+			posix_directory_close(listing);
-+		if (found)
-+			return TRUE;
-+	}
-+	return FALSE;
-+}
-+
-+/* Kanso's SDL has no file dialog: the player is told where to put the disc
-+image, and the game looks again when they say so */
-+static BOOL data_offer_player_image(const char *destination)
-+{
-+	static const SDL_MessageBoxButtonData extract_buttons[] =
-+	{
-+		{ SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Copy the maps" },
-+		{ SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit" },
-+	};
-+	static const SDL_MessageBoxButtonData look_buttons[] =
-+	{
-+		{ SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Look again" },
-+		{ SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit" },
-+	};
-+
-+	for (;;)
-+	{
-+		char image[1024], error[512], message[2600];
-+		BOOL found = data_find_player_image(destination, image, sizeof(image));
-+		SDL_MessageBoxData question = { SDL_MESSAGEBOX_INFORMATION, NULL, "Halo", message, 2,
-+			found ? extract_buttons : look_buttons, NULL };
-+		int answer = 0;
-+
-+		if (found)
-+		{
-+			snprintf(message, sizeof(message),
-+				"Halo needs the maps from your game disc.\n\nFound the disc image %s.\n\n"
-+				"Copy its maps (up to 2 GB)? The disc image itself is not changed.", image);
-+		}
-+		else
-+		{
-+			snprintf(message, sizeof(message),
-+				"Halo needs the maps from your game disc, which do not come with it.\n\n"
-+				"Put a disc image (.iso) of Halo: Combat Evolved, for the PC or the Xbox, in your Downloads folder, "
-+				"then choose Look again.");
-+		}
-+		if (!SDL_ShowMessageBox(&question, &answer) || answer != 1)
-+		{
-+			platform_log("no game data: quitting");
-+			exit(EXIT_SUCCESS);
-+		}
-+		if (!found)
-+			continue;
-+		platform_log("extracting the maps folder from %s to %s", image, destination);
-+		if (data_extract(image, destination, error, sizeof(error)))
-+		{
-+			platform_log("extracted the maps folder");
-+			return TRUE;
-+		}
-+		platform_log("extraction failed: %s", error);
-+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Halo", error, NULL);
-+	}
-+}
-+#endif
-+
- /* the disc image the player picks; FALSE if they pick none, with *failed
- set (and error written) when no dialog could be shown */
- static BOOL data_choose_image(char *path, int size, BOOL *failed, char *error, int error_size)
+@@ -532,7 +535,7 @@ static BOOL data_choose_image(char *path, int size, BOOL *failed, char *error, i
  {
  	static const SDL_DialogFileFilter filters[] =
  	{
@@ -5215,15 +6170,18 @@ index e80e97f..89eaeea 100644
  		{ "All files", "*" },
  	};
  	static struct data_image_choice choice;
-@@ -576,13 +669,16 @@ BOOL platform_offer_game_data(const char *destination)
+@@ -573,6 +576,10 @@ BOOL platform_offer_game_data(const char *destination)
+ 	/* On Linux even the file picker can load EGL. Windows' file
+ 	picker needs no OpenGL profile while the player imports data. */
+ 	driver_threading_start();
++#endif
++#ifdef HALO_KANSO
++	/* (port/kanso/import does this, before the game is started) */
++	return FALSE;
  #endif
  	if (!SDL_Init(SDL_INIT_VIDEO))
  		return FALSE;
-+#ifdef HALO_KANSO
-+	return data_offer_player_image(destination);
-+#endif
- 	image_found = data_find_image(destination, found, sizeof(found));
- 	if (image_found)
+@@ -581,8 +588,8 @@ BOOL platform_offer_game_data(const char *destination)
  	{
  		snprintf(message, sizeof(message),
  			"Halo's game data (its maps folder) was not found.\n\n"
@@ -5234,7 +6192,7 @@ index e80e97f..89eaeea 100644
  			"(Or put the maps folder there yourself, or set paths.data in config.toml.)",
  			found, destination);
  	}
-@@ -590,8 +686,8 @@ BOOL platform_offer_game_data(const char *destination)
+@@ -590,8 +597,8 @@ BOOL platform_offer_game_data(const char *destination)
  	{
  		snprintf(message, sizeof(message),
  			"Halo's game data (its maps folder) was not found.\n\n"
@@ -5245,7 +6203,7 @@ index e80e97f..89eaeea 100644
  			"(Or put the maps folder there yourself, or set paths.data in config.toml.)",
  			destination);
  	}
-@@ -623,8 +719,7 @@ BOOL platform_offer_game_data(const char *destination)
+@@ -623,8 +630,7 @@ BOOL platform_offer_game_data(const char *destination)
  			platform_log("no file dialog: %s", error);
  			snprintf(explanation, sizeof(explanation),
  				"No file dialog could be shown (%s).\n\n"
@@ -5255,8 +6213,68 @@ index e80e97f..89eaeea 100644
  				error, destination);
  			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Halo", explanation, NULL);
  			exit(EXIT_SUCCESS);
+@@ -1354,6 +1360,15 @@ static void menu_cursor_fit(void)
+ 	SDL_DestroySurface(pixels);
+ }
+ 
++#endif
++#endif
++
++/* (on Kanso too, whose build is OpenGL ES's) */
++#if !defined(HALO_ANDROID) && (!defined(HALO_GLES) || defined(HALO_KANSO))
++#define HALO_CONTROLLER_HIDES_CURSOR
++#endif
++
++#ifdef HALO_CONTROLLER_HIDES_CURSOR
+ /* A controller's buttons or sticks, used while a menu is up, hide the
+ cursor, and the mouse moved or clicked shows it again, so a player on a
+ controller has no arrow left over the menus; a menu opened while the
+@@ -1375,7 +1390,6 @@ static void menu_cursor_mouse_used(BOOL in_menus)
+ 		SDL_ShowCursor();
+ }
+ #endif
+-#endif
+ 
+ /* the swap interval set, each change only (on the desktop
+ platform_video_swap's: vsync while focused, none unfocused, its frames
+@@ -2651,7 +2665,7 @@ void platform_pump_events(void)
+ 			break;
+ 		case SDL_EVENT_MOUSE_MOTION:
+ #ifndef HALO_ANDROID
+-#ifndef HALO_GLES
++#ifdef HALO_CONTROLLER_HIDES_CURSOR
+ 			/* (not the warps: to the middle as a menu opens, and back to
+ 			where the mouse is held without relative mode) */
+ 			if (input_state.ui_pointer ? event.motion.x != ui_pointer.x || event.motion.y != ui_pointer.y :
+@@ -2687,7 +2701,7 @@ void platform_pump_events(void)
+ 			break;
+ 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+ 		case SDL_EVENT_MOUSE_BUTTON_UP:
+-#if !defined(HALO_ANDROID) && !defined(HALO_GLES)
++#ifdef HALO_CONTROLLER_HIDES_CURSOR
+ 			if (event.button.down)
+ 				menu_cursor_mouse_used(input_state.ui_pointer);
+ #endif
+@@ -2864,7 +2878,7 @@ void platform_pump_events(void)
+ 			}
+ #endif
+ 			break;
+-#if !defined(HALO_ANDROID) && !defined(HALO_GLES)
++#ifdef HALO_CONTROLLER_HIDES_CURSOR
+ 		case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+ 			menu_cursor_controller_used(input_state.ui_pointer);
+ 			break;
+@@ -2989,7 +3003,7 @@ void platform_ui_pointer_set_active(BOOL active)
+ 	memset(mouse_buttons_pressed, 0, sizeof(mouse_buttons_pressed));
+ 	pthread_mutex_unlock(&input_lock);
+ 	platform_mouse_capture(!active && !input_state.mouse_released);
+-#ifndef HALO_GLES
++#ifdef HALO_CONTROLLER_HIDES_CURSOR
+ 	if (active && menu_cursor_controller)
+ 		SDL_HideCursor();
+ #endif
 diff --git a/port/linux/src/xbox_files.c b/port/linux/src/xbox_files.c
-index c0a19df..7f6080c 100644
+index c0a19df..a84c046 100644
 --- a/port/linux/src/xbox_files.c
 +++ b/port/linux/src/xbox_files.c
 @@ -117,6 +117,12 @@ const char *platform_data_root(void)
@@ -5272,7 +6290,29 @@ index c0a19df..7f6080c 100644
  			if (!has_maps(root) && executable_directory[0] && !halo_server_mode() &&
  				platform_offer_game_data(executable_directory) &&
  				has_maps(executable_directory))
-@@ -537,6 +543,12 @@ static long map_file_version(const char *path)
+@@ -259,9 +265,21 @@ static int custom_edition_discover(char *root)
+ 	}
+ #else
+ 	const char *prefixes[] = { getenv("WINEPREFIX"), getenv("HOME") };
++#ifdef HALO_KANSO
++	char folder[MAX_PATH];
++#endif
+ 	const char *programs[] = { "Program Files (x86)", "Program Files" };
+ 	size_t prefix, index;
+ 
++#ifdef HALO_KANSO
++	/* where the importer (port/kanso/import) puts it */
++	if (getcwd(folder, sizeof(folder)) && strlen(folder) + sizeof("/custom_edition") <= sizeof(folder))
++	{
++		sprintf(root, "%s/custom_edition", folder);
++		if (custom_edition_install(root, 0))
++			return 1;
++	}
++#endif
+ 	for (prefix = 0; prefix < sizeof(prefixes) / sizeof(prefixes[0]); prefix++)
+ 	{
+ 		if (!prefixes[prefix] || prefixes[prefix][0] != '/' || strlen(prefixes[prefix]) >= MAX_PATH)
+@@ -537,6 +555,12 @@ static long map_file_version(const char *path)
  	return version;
  }
  
@@ -5285,7 +6325,7 @@ index c0a19df..7f6080c 100644
  static BOOL map_version_is_pc(long version)
  {
  	return version == HALO_PC_MAP_VERSION || version == CUSTOM_EDITION_MAP_VERSION;
-@@ -615,9 +627,11 @@ void platform_maps_folder_check(struct platform_maps_folder *maps)
+@@ -615,9 +639,11 @@ void platform_maps_folder_check(struct platform_maps_folder *maps)
  	}
  	platform_translate_path("d:\\maps\\ui.map", path, sizeof(path));
  	maps->ui_version = map_file_version(path);
@@ -5300,21 +6340,83 @@ index c0a19df..7f6080c 100644
  
  /* ---------- file handles */
 diff --git a/port/linux/src/xiso.c b/port/linux/src/xiso.c
-index ea9a1f7..13d690d 100644
+index ea9a1f7..93b9023 100644
 --- a/port/linux/src/xiso.c
 +++ b/port/linux/src/xiso.c
-@@ -42,6 +42,7 @@ left) and given the name maps only when every file is complete.
+@@ -40,8 +40,14 @@ copy is written to maps.partial (emptied first of what an earlier attempt
+ left) and given the name maps only when every file is complete.
+ */
  
++#ifdef HALO_KANSO_IMPORT
++/* (Kanso's importer, port/kanso/import: an ordinary 64-bit program) */
++#include "import_log.h"
++#else
  #include "platform.h"
++#endif
  #include "xiso.h"
 +#include "pc_disc.h"
  
  #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
  
-@@ -592,6 +593,26 @@ done:
+@@ -590,8 +596,81 @@ done:
+ 	free(data);
+ }
  
++/* the finished copy becomes the maps folder. When there is one already, its
++files are replaced one at a time and any others in it stay */
++static int xiso_publish(const char *partial_path, const char *maps_path, char *error, int error_size)
++{
++	void *directory;
++	char name[260], *from, *to;
++	int moved = 1;
++
++	if (rename(partial_path, maps_path) == 0)
++		return 1;
++	from = malloc(XISO_MAXIMUM_PATH);
++	to = malloc(XISO_MAXIMUM_PATH);
++	directory = from && to ? posix_directory_open(partial_path) : NULL;
++	if (!directory)
++		moved = 0;
++	while (moved && posix_directory_next(directory, name, sizeof(name)))
++	{
++		moved = snprintf(from, XISO_MAXIMUM_PATH, "%s/%s", partial_path, name) < XISO_MAXIMUM_PATH &&
++			snprintf(to, XISO_MAXIMUM_PATH, "%s/%s", maps_path, name) < XISO_MAXIMUM_PATH && rename(from, to) == 0;
++	}
++	if (directory)
++		posix_directory_close(directory);
++	free(from);
++	free(to);
++	if (!moved)
++		xiso_error(error, error_size, "Could not create %s.", maps_path);
++	else
++		remove(partial_path);
++	return moved;
++}
++
  /* ---------- public code */
  
++int xiso_kind(const char *path)
++{
++	posix_ulong size_low, size_high;
++	int descriptor, kind = _xiso_nothing;
++
++	if (pc_folder_present(path))
++		return _xiso_game;
++	if (xiso_is_disc_image(path))
++		return _xiso_game;
++	descriptor = open(path, O_RDONLY | O_LARGEFILE | O_CLOEXEC);
++	if (descriptor >= 0)
++	{
++		if (posix_seek(descriptor, 0, 0, SEEK_END, &size_low, &size_high) == 0 &&
++			pc_installer_present(descriptor, (unsigned long long)size_high << 32 | size_low))
++		{
++			kind = _xiso_custom_edition;
++		}
++		close(descriptor);
++	}
++	return kind;
++}
++
 +int xiso_is_disc_image(const char *image_path)
 +{
 +	struct xiso_image image;
@@ -5338,13 +6440,16 @@ index ea9a1f7..13d690d 100644
  int xiso_extract_maps(const char *image_path, const char *destination, xiso_progress_proc progress, void *context,
  	char *error, int error_size)
  {
-@@ -632,7 +653,28 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
+@@ -632,7 +711,36 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
  
  	if (!xiso_find_volume(&image, &root_sector, &root_size))
  	{
 -		xiso_error(error, error_size, "This is not an Xbox disc image.");
 +		/* (Halo PC's disc, whose maps are in cabinets: pc_disc.c) */
-+		if (!pc_disc_present(image.descriptor, image.size))
++		int disc = pc_disc_present(image.descriptor, image.size);
++		int folder = !disc && pc_folder_present(image_path);
++
++		if (!disc && !folder && !pc_installer_present(image.descriptor, image.size))
 +		{
 +			xiso_error(error, error_size, "This is not a disc image of Halo for the Xbox or the PC.");
 +			goto done;
@@ -5357,19 +6462,37 @@ index ea9a1f7..13d690d 100644
 +		}
 +		posix_make_directory(partial_path);
 +		xiso_empty_directory(partial_path, file_path, XISO_MAXIMUM_PATH);
-+		if (!pc_disc_extract_maps(image.descriptor, image.size, partial_path, progress, context, error, error_size))
-+			goto done;
-+		if (rename(partial_path, maps_path) != 0)
++		if (folder)
++			succeeded = pc_folder_extract_maps(image_path, partial_path, progress, context, error, error_size);
++		else if (disc)
++			succeeded = pc_disc_extract_maps(image.descriptor, image.size, partial_path, progress, context, error, error_size);
++		else
++			succeeded = pc_installer_extract_maps(image.descriptor, image.size, partial_path, progress, context, error, error_size);
++		if (!succeeded)
 +		{
-+			xiso_error(error, error_size, "Could not create %s.", maps_path);
-+			goto done;
++			/* (what was copied is of no use, and large) */
++			xiso_empty_directory(partial_path, file_path, XISO_MAXIMUM_PATH);
++			remove(partial_path);
 +		}
-+		succeeded = 1;
++		succeeded = succeeded && xiso_publish(partial_path, maps_path, error, error_size);
  		goto done;
  	}
  
+@@ -740,11 +848,8 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
+ 	}
+ 	if (!has_loading)
+ 		xiso_write_loading_picture(&image, &xbe, partial_path, file_path, XISO_MAXIMUM_PATH);
+-	if (rename(partial_path, maps_path) != 0)
+-	{
+-		xiso_error(error, error_size, "Could not create %s.", maps_path);
++	if (!xiso_publish(partial_path, maps_path, error, error_size))
+ 		goto done;
+-	}
+ 	succeeded = 1;
+ 
+ done:
 diff --git a/port/linux/src/xiso.h b/port/linux/src/xiso.h
-index fb6281c..56d7a1f 100644
+index fb6281c..c6694e0 100644
 --- a/port/linux/src/xiso.h
 +++ b/port/linux/src/xiso.h
 @@ -1,7 +1,7 @@
@@ -5381,17 +6504,31 @@ index fb6281c..56d7a1f 100644
  */
  
  #ifndef __HALO_LINUX_XISO_H
-@@ -12,6 +12,10 @@ all the files' */
+@@ -12,7 +12,23 @@ all the files' */
  typedef void (*xiso_progress_proc)(void *context, const char *file, unsigned long long done,
  	unsigned long long total);
  
+-/* copies the image's maps folder to <destination>/maps; returns nonzero on
 +/* whether the file is a disc image that may have Halo's maps: an Xbox disc,
 +or a PC one with Halo's cabinets */
 +int xiso_is_disc_image(const char *image_path);
 +
- /* copies the image's maps folder to <destination>/maps; returns nonzero on
++/* what maps the path has, for the Kanso importer: a disc image, the folder of
++a disc in a drive, or the Halo Custom Edition installer */
++enum
++{
++	_xiso_nothing,
++	_xiso_game,
++	_xiso_custom_edition,
++};
++int xiso_kind(const char *path);
++
++/* copies the image's maps folder (or any that xiso_kind knows) to
++<destination>/maps, replacing the maps of the same names in one that is
++there; returns nonzero on
  success, or 0 with the reason (for the player) in error. Called from any
  thread */
+ int xiso_extract_maps(const char *image_path, const char *destination, xiso_progress_proc progress, void *context,
 diff --git a/source/cache/cache_files.c b/source/cache/cache_files.c
 index dbc9603..87708a2 100644
 --- a/source/cache/cache_files.c
@@ -5667,10 +6804,10 @@ index 0000000..8dca405
 +    {"sdl": sdl, "gl": gl}[sys.argv[1]](*sys.argv[2:])
 diff --git a/tools/kanso_build.py b/tools/kanso_build.py
 new file mode 100644
-index 0000000..2a12de4
+index 0000000..d9b9be1
 --- /dev/null
 +++ b/tools/kanso_build.py
-@@ -0,0 +1,226 @@
+@@ -0,0 +1,241 @@
 +#!/usr/bin/env python3
 +"""Write build/kanso/build.ninja: OpenCE for Kanso OS (port/kanso/README.md).
 +
@@ -5739,6 +6876,7 @@ index 0000000..2a12de4
 +    parser.add_argument("--sdl-lib", required=True)
 +    parser.add_argument("--gles-include", required=True)
 +    parser.add_argument("--kanso-include", help="Kanso OS's src/kanso/libs/include, for aiming past the screen's edges")
++    parser.add_argument("--kanso-tracker", default="-ltracker", help="Kanso's libtracker.so (the file panel), when the sysroot has none")
 +    parser.add_argument("--sysroot", default="")
 +    parser.add_argument("--checked", action="store_true", help="stop at the first failed assertion")
 +    options = parser.parse_args()
@@ -5857,6 +6995,15 @@ index 0000000..2a12de4
 +                                               LINUX / "src/memory_watch.c", *miniupnpc_sources()]]
 +    host += [(s, f"{host_flags} -I{MBEDTLS_DIR}/library -w") for s in mbedtls_sources()]
 +
++    # ---------- the importer (port/kanso/import), a program of its own
++    importer = []
++    if options.kanso_include:
++        import_flags = (f"--sysroot={options.sysroot} -O2 -g1 -fno-pie -Wall -Wextra -D_GNU_SOURCE -DHALO_KANSO_IMPORT "
++                        f"-I{PORT}/import -I{LINUX}/src")
++        importer = [(s, f"{import_flags} -std=gnu11") for s in
++                    (PORT / "import/import.c", LINUX / "src/xiso.c", LINUX / "src/pc_disc.c", LINUX / "src/posix_files.c")]
++        importer.append((PORT / "import/window.cpp", f"{import_flags} -Wno-unused-parameter -Wno-multichar -Wno-deprecated-copy -std=gnu++17{kits}"))
++
 +    # ---------- the rules
 +    def quote(path):
 +        return str(path).replace(" ", "$ ").replace(":", "$:")
@@ -5876,12 +7023,12 @@ index 0000000..2a12de4
 +             "  rspfile = $out.rsp", "  rspfile_content = $in_newline", "  description = JOIN $out",
 +             "rule link", "  command = $cc $flags -no-pie -o $out @$out.rsp $libs",
 +             "  rspfile = $out.rsp", "  rspfile_content = $in", "  description = LINK $out"]
-+    objects = {"guest": [], "host": []}
-+    for kind, units in (("guest", guest), ("host", host)):
++    objects = {"guest": [], "host": [], "import": []}
++    for kind, units in (("guest", guest), ("host", host), ("import", importer)):
 +        for path, flags in units:
 +            obj = BUILD / "obj" / kind / (re.sub(r"[ /]", "_", str(path)).rpartition(".")[0] + ".o")
 +            objects[kind].append(obj)
-+            lines += [f"build {quote(obj)}: {kind}_cc {quote(path)}"
++            lines += [f"build {quote(obj)}: {'guest' if kind == 'guest' else 'host'}_cc {quote(path)}"
 +                      + (f" | {BUILD}/inline_names.txt" if kind == "guest" else ""),
 +                      f"  path = {path}", f"  flags = {flags}"]
 +    joined = BUILD / "guest.o"
@@ -5891,6 +7038,11 @@ index 0000000..2a12de4
 +              f"  libs = -L{options.sdl_lib} -Wl,--enable-new-dtags,-rpath,'$$ORIGIN' -l:libSDL3.so.0 {'-lbe -lstdc++ ' if options.kanso_include else ''}-lm -lpthread -ldl "
 +              f"-Wl,--allow-shlib-undefined -Wl,-z,noexecstack -Wl,-Map={BUILD}/opence.map",
 +              f"default {BUILD}/opence", ""]
++    if importer:
++        lines += [f"build {BUILD}/opence-import: link {' '.join(quote(o) for o in objects['import'])}",
++                  f"  flags = --sysroot={options.sysroot} -g",
++                  f"  libs = -lbe {options.kanso_tracker} -lstdc++ -lpthread -Wl,--allow-shlib-undefined -Wl,-z,noexecstack",
++                  f"default {BUILD}/opence-import", ""]
 +    write(BUILD / "build.ninja", "\n".join(lines))
 +    print(f"kanso_build: {len(guest)} guest and {len(host)} host sources")
 +

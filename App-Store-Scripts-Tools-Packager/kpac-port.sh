@@ -14,6 +14,8 @@
 # private_libs=usr/lib/kanso/<app> in kanso.build puts bundled libraries in
 # that folder, which the installer accepts for an app. /usr/lib it refuses.
 #
+# more_menu="Title=command" adds a second menu entry beside menu=.
+#
 # The folder is checked with app-folder-check.py first. Findings are printed as
 # a warning and the build goes on. A new version cannot have a test record
 # until it has been built once: KANSO_BEFORE_TEST=1 leaves out that one rule.
@@ -149,6 +151,7 @@ wave=wave1
 net=no
 section=
 menu=
+more_menu=
 private_libs=
 kanso_build() { echo "kpac-port: kanso.build defines no kanso_build" >&2; exit 1; }
 kanso_install() { echo "kpac-port: kanso.build defines no kanso_install" >&2; exit 1; }
@@ -375,6 +378,8 @@ meta=$work/meta
 		printf 'kind app\n'
 		bin=${menu:-$(basename "$(find "$STAGE/usr/bin" -maxdepth 1 -type f -perm -0100 | head -1)")}
 		printf 'applet\t%s\t%s\t/usr/bin/%s\n' "$full" "$bin" "$bin"
+		[ -z "$more_menu" ] ||
+			printf 'applet\t%s\t%s\t/usr/bin/%s\n' "$full" "${more_menu%%=*}" "${more_menu#*=}"
 	else
 		printf 'kind cli\n'
 	fi
