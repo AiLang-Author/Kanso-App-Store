@@ -19,8 +19,8 @@ with the Kanso compiler and CMake. SDL2 comes from the Kanso OS checkout in
 
 - kanso_base 2026.4 or newer
 - SDL2 2.28.5 (in the package)
-- OpenAL-Soft (in the package)
-- libzip 1.10.1 or newer (in the package)
+- OpenAL Soft 1.25.2 and libzip 1.10.1 (in the package, built by
+  `kanso-game-lib.sh`)
 - OpenGL (Mesa), libcurl, OpenSSL, SQLite, PostgreSQL client, FreeType,
   libpng, libjpeg, Ogg, Vorbis, GMP, zlib and zstd
 

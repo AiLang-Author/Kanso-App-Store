@@ -6,10 +6,12 @@ wave=wave1
 private_libs=usr/lib/kanso/luanti
 
 kanso_build() {
-	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl2 "$work/build/sdl2" "$STAGE/$private_libs"
+	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl2 "$work/build/sdl2" "$STAGE/$private_libs" || return 1
+	for lib in openal libzip; do
+		"$TOOLS/kanso-game-lib.sh" $lib "$work/build/$lib" "$STAGE/$private_libs" || return 1
+	done
 
-	# The sysroot's OpenAL needs libmedia.so, whose own symbols are only
-	# found at run time.
+	# OpenAL needs libmedia.so, whose own symbols are only found at run time.
 	cmake -S . -B build \
 		-DCMAKE_TOOLCHAIN_FILE="$work/build/sdl2/toolchain.cmake" \
 		-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
@@ -17,12 +19,16 @@ kanso_build() {
 		-DCUSTOM_BINDIR="/$private_libs" \
 		-DCUSTOM_SHAREDIR=/usr/share/kanso/luanti \
 		-DCUSTOM_DOCDIR=/usr/share/kanso/luanti/doc \
-		-DENABLE_GETTEXT=OFF
+		-DOPENAL_INCLUDE_DIR="$work/build/openal/include/AL" \
+		-DOPENAL_LIBRARY="$STAGE/$private_libs/libopenal.so.1" \
+		-DLIBZIP_INCLUDE_DIR="$work/build/libzip/include" \
+		-DLIBZIP_LIBRARY="$STAGE/$private_libs/libzip.so.5" \
+		-DENABLE_GETTEXT=OFF || return 1
 	cmake --build build -j"$JOBS"
 }
 
 kanso_install() {
-	DESTDIR="$STAGE" cmake --install build
+	DESTDIR="$STAGE" cmake --install build || return 1
 	# "minetest" is upstream's old name for the same program. The rest is for
 	# Linux desktops, in folders the installer refuses.
 	rm -rf "$STAGE/$private_libs/minetest" "$STAGE/usr/share/applications" \
@@ -32,6 +38,7 @@ kanso_install() {
 	mkdir -p "$licenses" "$STAGE/usr/bin"
 	cp LICENSE.txt COPYING.LESSER "$licenses/"
 	cp "$OS_DIR/src/kanso/kits/3d/sdl2/LICENSE.txt" "$licenses/SDL2.txt"
+	cp "$work/build/openal/openal.txt" "$work/build/libzip/libzip.txt" "$licenses/"
 
 	cat > "$STAGE/usr/bin/luanti" <<'LAUNCH'
 #!/bin/sh
