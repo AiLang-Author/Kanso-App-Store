@@ -197,7 +197,12 @@ export CGO_ENABLED=${CGO_ENABLED:-0}
 export GOFLAGS=${GOFLAGS:--trimpath}
 
 echo "kpac-port: building $name $version"
-( cd "$work/build/src" && kanso_build && kanso_install )
+# Separate commands: in an && list the shell ignores a failed step inside them.
+(
+	cd "$work/build/src"
+	kanso_build
+	kanso_install
+)
 
 # Drop setuid bits. A store command is never setuid.
 find "$STAGE" -type f -perm /6000 -exec chmod a-s {} \;
@@ -367,7 +372,7 @@ meta=$work/meta
 		demos)    full="Demos" ;;
 		games)    full="Games" ;;
 		esac
-		printf 'kind gui\n'
+		printf 'kind app\n'
 		bin=${menu:-$(basename "$(find "$STAGE/usr/bin" -maxdepth 1 -type f -perm -0100 | head -1)")}
 		printf 'applet\t%s\t%s\t/usr/bin/%s\n' "$full" "$bin" "$bin"
 	else
