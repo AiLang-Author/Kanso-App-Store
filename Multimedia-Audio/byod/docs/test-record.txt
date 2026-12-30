@@ -10,6 +10,9 @@ Install      Version 1.3.1 could not be installed: the installer refused its lic
              new R4.1 system, signed with a test key for that machine, it installs
              next to the 12 other plug-in packages of the store, and MediaWerks
              9.11.0.9 lists it.
+             The signed package from the store, on another new R4.1 system, with
+             the App Store window: installs, and MediaWerks from the Start menu
+             lists it.
              The rest below was tested with 1.3.1, whose program is the same.
 
 Window       Opens in a native window from the FX panel of a track and closes
