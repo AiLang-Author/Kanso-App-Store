@@ -37,6 +37,8 @@ campaign, skirmish and multiplayer options.
 - Game controllers.
 - Vulkan backend is disabled (Kanso has no Vulkan); OpenGL only.
 - Discord integration is disabled.
+- The campaign videos are not in the package. The game says so at the start,
+  and its FAQ on wz2100.net tells how to add them.
 - Multiplayer uses direct TCP connections, the game's default. Games hosted
   over GameNetworkingSockets, the second kind, cannot be joined: that library
   needs Protobuf, which Kanso does not have.
