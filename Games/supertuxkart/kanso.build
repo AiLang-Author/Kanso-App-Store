@@ -9,14 +9,22 @@ private_libs=usr/lib/kanso/supertuxkart
 
 kanso_build() {
 	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl2 "$work/build/sdl2" "$STAGE/$private_libs"
+	OS_DIR=$OS_DIR OUT=$OUT "$TOOLS/kanso-game-lib.sh" openal "$work/build/openal" "$STAGE/$private_libs"
+	OUT=$OUT "$TOOLS/kanso-game-lib.sh" harfbuzz "$work/build/harfbuzz" "$work/build/root"
 
 	cmake -S . -B "$work/build/game" \
 		-DCMAKE_TOOLCHAIN_FILE="$work/build/sdl2/toolchain.cmake" \
 		-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
 		-DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined" \
+		-DSDL2_LIBRARY="$work/build/sdl2/libSDL2-2.0.so.0" \
+		-DSDL2_INCLUDEDIR="$work/build/sdl2/include/SDL2;$work/build/sdl2/include-config-release/SDL2" \
+		-DOPENAL_INCLUDE_DIR="$work/build/openal/include" \
+		-DOPENAL_LIBRARY="$STAGE/$private_libs/libopenal.so.1" \
+		-DHARFBUZZ_INCLUDEDIR="$work/build/root/include" \
+		-DHARFBUZZ_LIBRARY="$work/build/root/lib/libharfbuzz.a" \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=/usr \
-		-DSTK_INSTALL_BINARY_DIR="$private_libs" \
+		-DSTK_INSTALL_BINARY_DIR="${private_libs#usr/}" \
 		-DSTK_INSTALL_DATA_DIR=share/kanso/supertuxkart \
 		-DNO_SHADERC=on \
 		-DUSE_WIIUSE=OFF \
@@ -34,6 +42,7 @@ kanso_install() {
 	mkdir -p "$STAGE/usr/bin" "$data/licenses"
 	cp COPYING "$data/licenses/"
 	cp "$OS_DIR/src/kanso/kits/3d/sdl2/LICENSE.txt" "$data/licenses/SDL2.txt"
+	cp "$work/build/openal/openal.txt" "$work/build/harfbuzz/harfbuzz.txt" "$data/licenses/"
 	# Desktop files and headers for other systems. The installer takes only
 	# the kanso folders.
 	find "$STAGE/usr/share" -mindepth 1 -maxdepth 1 ! -name kanso -exec rm -rf {} +

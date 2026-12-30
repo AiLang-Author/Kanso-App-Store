@@ -20,10 +20,11 @@ Kanso compiler, CMake. SDL2 comes from the Kanso OS checkout in
 - kanso_base 2026.4 or newer
 - SDL2 2.28.5 (in the package)
 - OpenGL (Mesa, in sysroot)
-- OpenAL-Soft (in the package)
+- OpenAL Soft 1.25.2 (in the package)
+- HarfBuzz 8.3.0 (linked into the program)
 - libcurl, libsqlite3 (in sysroot)
 - libogg, libvorbis (in sysroot)
-- HarfBuzz, FreeType, libpng, libjpeg (in sysroot)
+- FreeType, libpng, libjpeg (in sysroot)
 - OpenSSL (in sysroot)
 - zlib (in sysroot)
 - glibc, libpthread, libdl, libstdc++ (base system)
