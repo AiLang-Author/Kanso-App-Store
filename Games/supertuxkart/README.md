@@ -10,17 +10,17 @@ multiplayer, and online play.
 
 ## Build
 
-Requires the Kanso SDK (buildroot GCC 13.2) and CMake.
-
-The `kanso.build` script downloads the 1.5 source package (693 MB, includes
-game data, verified by SHA-256), cross-compiles with CMake, and installs the
-binary and data. No patches needed. No manual steps.
+`App-Store-Scripts-Tools-Packager/kpac-port.sh Games/supertuxkart` does it all: it
+downloads the source and game data, checks the SHA-256, and compiles with the
+Kanso compiler, CMake. SDL2 comes from the Kanso OS checkout in
+`KANSO_OS_DIR`.
 
 ## Dependencies
 
-- SDL2 (in sysroot, with Kanso/Haiku video backend)
+- kanso_base 2026.4 or newer
+- SDL2 2.28.5 (in the package)
 - OpenGL (Mesa, in sysroot)
-- OpenAL-Soft (in sysroot)
+- OpenAL-Soft (in the package)
 - libcurl, libsqlite3 (in sysroot)
 - libogg, libvorbis (in sysroot)
 - HarfBuzz, FreeType, libpng, libjpeg (in sysroot)
@@ -31,7 +31,7 @@ binary and data. No patches needed. No manual steps.
 ## Test
 
 Run `supertuxkart` from the Deskbar or terminal. The game opens in windowed
-mode (1024x768) with the main menu. Audio plays immediately. Try a quick
+mode (800x600) with the main menu. Audio plays immediately. Try a quick
 race to verify rendering and input.
 
 ## What does not work
@@ -40,9 +40,18 @@ race to verify rendering and input.
 - WiiMote input is disabled (no Bluetooth stack).
 - In-game recorder is disabled (no libopenglrecorder).
 - SDL sensor support missing (harmless warning).
-- SDL mouse grab bugs (being fixed in separate SDL2/SDL3 session).
+- Game controllers.
 
 ## Notes
+
+The game carries its own copy of SDL2, built from the Kanso OS 3D kit
+(`src/kanso/kits/3d`) with `kanso-sdl.sh`. It has no game controller support
+yet. Sound goes through BSoundPlayer. The mouse is not held in the window.
+
+Switched off: USE_WIIUSE and BUILD_RECORDER (see above), and CHECK_ASSETS,
+which looks for a second copy of the data. USE_SYSTEM_ENET, USE_SYSTEM_MCPP and
+USE_SYSTEM_SQUISH are off because Kanso does not have those libraries; the
+game's own copies are used.
 
 Builds clean from upstream source — no patches required. The game uses its
 own bundled Irrlicht fork (Antarctica Rendering Engine), Bullet physics,

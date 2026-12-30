@@ -1,55 +1,23 @@
+store_category=Games
 section=games
 menu=supertuxkart
 net=yes
 wave=wave1
+private_libs=usr/lib/kanso/supertuxkart
 
-# SuperTuxKart: family-friendly kart racer.
-#
-# C++ project using CMake. Links against system SDL2, OpenGL, OpenAL,
-# and codec libraries; ships ~780 MB of game data (tracks, karts, textures).
-#
-# No patches needed — builds clean from the release source package.
+# kpac-port.sh unpacks the source, which includes the game data, and checks it.
 
 kanso_build() {
-	local STK_VERSION="1.5"
-	local STK_URL="https://github.com/supertuxkart/stk-code/releases/download/${STK_VERSION}/SuperTuxKart-${STK_VERSION}-src.tar.gz"
-	local STK_SHA256="33cf8841e4ff4082d80b9248014295bbbea61d14683e86dff100e3ab8f7b27cb"
+	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl2 "$work/build/sdl2" "$STAGE/$private_libs"
 
-	# --- Download and verify source (includes game data) ---
-	curl -sL -o "SuperTuxKart-${STK_VERSION}-src.tar.gz" "$STK_URL"
-	echo "${STK_SHA256}  SuperTuxKart-${STK_VERSION}-src.tar.gz" | sha256sum -c || return 1
-	tar xzf "SuperTuxKart-${STK_VERSION}-src.tar.gz"
-	cd "SuperTuxKart-${STK_VERSION}-src"
-
-	# --- Cross-compile toolchain file ---
-	local toolchain="$PWD/kanso-toolchain.cmake"
-	cat > "$toolchain" << TOOLCHAIN
-set(CMAKE_SYSTEM_NAME Linux)
-set(CMAKE_SYSTEM_PROCESSOR x86_64)
-set(CMAKE_SYSROOT $SYSROOT)
-
-set(CMAKE_C_COMPILER $CC)
-set(CMAKE_CXX_COMPILER ${CC%gcc}g++)
-set(CMAKE_AR ${CC%gcc}ar)
-set(CMAKE_RANLIB ${CC%gcc}ranlib)
-set(CMAKE_STRIP ${CC%gcc}strip)
-
-set(CMAKE_FIND_ROOT_PATH $SYSROOT)
-set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
-set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
-
-set(PKG_CONFIG_EXECUTABLE ${CC%gcc}../../bin/pkg-config)
-TOOLCHAIN
-
-	# --- Configure ---
-	mkdir -p build && cd build
-	cmake .. \
-		-DCMAKE_TOOLCHAIN_FILE="$toolchain" \
-		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
-		-DCMAKE_INSTALL_PREFIX=/usr \
+	cmake -S . -B "$work/build/game" \
+		-DCMAKE_TOOLCHAIN_FILE="$work/build/sdl2/toolchain.cmake" \
+		-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
 		-DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined" \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DSTK_INSTALL_BINARY_DIR="$private_libs" \
+		-DSTK_INSTALL_DATA_DIR=share/kanso/supertuxkart \
 		-DNO_SHADERC=on \
 		-DUSE_WIIUSE=OFF \
 		-DBUILD_RECORDER=OFF \
@@ -57,26 +25,26 @@ TOOLCHAIN
 		-DUSE_SYSTEM_ENET=OFF \
 		-DUSE_SYSTEM_MCPP=OFF \
 		-DUSE_SYSTEM_SQUISH=OFF
-
-	# --- Build ---
-	make -j$(nproc)
+	cmake --build "$work/build/game" -j"$JOBS"
 }
 
 kanso_install() {
-	cd "SuperTuxKart-1.5-src/build"
-	DESTDIR="$STAGE" make install
+	DESTDIR="$STAGE" cmake --install "$work/build/game"
+	data=$STAGE/usr/share/kanso/supertuxkart
+	mkdir -p "$STAGE/usr/bin" "$data/licenses"
+	cp COPYING "$data/licenses/"
+	cp "$OS_DIR/src/kanso/kits/3d/sdl2/LICENSE.txt" "$data/licenses/SDL2.txt"
+	# Desktop files and headers for other systems. The installer takes only
+	# the kanso folders.
+	find "$STAGE/usr/share" -mindepth 1 -maxdepth 1 ! -name kanso -exec rm -rf {} +
+	find "$STAGE/usr/lib" -mindepth 1 -maxdepth 1 ! -name kanso -exec rm -rf {} +
+	rm -rf "$STAGE/usr/include"
 
-	# Move binary aside for launcher wrapper
-	mkdir -p "$STAGE/usr/lib/supertuxkart"
-	mv "$STAGE/usr/bin/supertuxkart" "$STAGE/usr/lib/supertuxkart/supertuxkart"
-
-	# Launcher script (sets data dir and XDG_RUNTIME_DIR for PipeWire-ALSA)
-	cat > "$STAGE/usr/bin/supertuxkart" << 'LAUNCH'
+	cat > "$STAGE/usr/bin/supertuxkart" <<'LAUNCH'
 #!/bin/sh
-export XDG_RUNTIME_DIR=/run/user/$(id -u)
-export SUPERTUXKART_DATADIR=/usr/share/supertuxkart
-export SDL_VIDEO_DRIVER=${SDL_VIDEO_DRIVER:-haiku}
-exec /usr/lib/supertuxkart/supertuxkart --windowed --screensize=800x600 "$@"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export SUPERTUXKART_DATADIR=/usr/share/kanso/supertuxkart
+exec /usr/lib/kanso/supertuxkart/supertuxkart --windowed --screensize=800x600 "$@"
 LAUNCH
 	chmod 755 "$STAGE/usr/bin/supertuxkart"
 }

@@ -11,6 +11,9 @@
 # license, summary) and a kanso.build file. kanso.build is a shell fragment
 # that defines kanso_build and kanso_install. This script does not sign.
 #
+# private_libs=usr/lib/kanso/<app> in kanso.build puts bundled libraries in
+# that folder, which the installer accepts for an app. /usr/lib it refuses.
+#
 # The folder is checked with app-folder-check.py first. Findings are printed as
 # a warning and the build goes on. A new version cannot have a test record
 # until it has been built once: KANSO_BEFORE_TEST=1 leaves out that one rule.
@@ -146,6 +149,7 @@ wave=wave1
 net=no
 section=
 menu=
+private_libs=
 kanso_build() { echo "kpac-port: kanso.build defines no kanso_build" >&2; exit 1; }
 kanso_install() { echo "kpac-port: kanso.build defines no kanso_install" >&2; exit 1; }
 # shellcheck disable=SC1091
@@ -155,7 +159,7 @@ yes|no) ;;
 *) echo "kpac-port: kanso.build net must be yes or no" >&2; exit 1 ;;
 esac
 case "$section" in
-""|internet|media|productivity|system|applets|preferences|demos) ;;
+""|internet|media|productivity|system|applets|preferences|demos|games) ;;
 *) echo "kpac-port: bad section '$section'" >&2; exit 1 ;;
 esac
 case "$wave" in
@@ -234,13 +238,14 @@ repo_has() {
 	' "$REPO"
 }
 bundled=0
+libdir=${private_libs:-usr/lib}
 need_copy() {
 	lib=$1
 	if repo_has "$lib"; then
 		return 1
 	fi
 	for dir in "$IMAGE/lib" "$IMAGE/usr/lib" "$IMAGE/lib64" "$IMAGE/usr/lib64" \
-		"$STAGE/lib" "$STAGE/usr/lib"; do
+		"$STAGE/lib" "$STAGE/usr/lib" "$STAGE/$libdir"; do
 		if [ -e "$dir/$lib" ]; then
 			return 1
 		fi
@@ -250,7 +255,7 @@ need_copy() {
 find_lib() {
 	lib=$1
 	for dir in "$SYSROOT/lib" "$SYSROOT/usr/lib" "$SYSROOT/lib64" "$SYSROOT/usr/lib64" \
-		"$STAGE/lib" "$STAGE/usr/lib"; do
+		"$STAGE/lib" "$STAGE/usr/lib" "$STAGE/$libdir"; do
 		if [ -e "$dir/$lib" ]; then
 			echo "$dir/$lib"
 			return 0
@@ -261,16 +266,16 @@ find_lib() {
 copy_lib() {
 	lib=$1
 	src=$(find_lib "$lib") || { echo "kpac-port: missing library $lib" >&2; exit 1; }
-	mkdir -p "$STAGE/usr/lib"
+	mkdir -p "$STAGE/$libdir"
 	if [ -L "$src" ]; then
 		target=$(readlink "$src")
-		ln -sfn "$target" "$STAGE/usr/lib/$lib"
+		ln -sfn "$target" "$STAGE/$libdir/$lib"
 		case "$target" in
 		/*) echo "kpac-port: $lib points outside the library dir" >&2; exit 1 ;;
 		*) copy_lib "$(basename "$target")" ;;
 		esac
 	else
-		cp -a "$src" "$STAGE/usr/lib/$lib"
+		cp -a "$src" "$STAGE/$libdir/$lib"
 	fi
 	bundled=1
 }
@@ -301,7 +306,9 @@ while [ "$pass" -lt 8 ]; do
 	[ "$found" -eq 1 ] || break
 done
 
-if [ "$bundled" -eq 1 ]; then
+if [ -n "${private_libs:-}" ]; then
+	PATCHELF=${PATCHELF:-$BR/host/bin/patchelf} python3 -I "$TOOLS/kpac-self-contained.py" "$STAGE" --base "$IMAGE"
+elif [ "$bundled" -eq 1 ]; then
 	# The runner execs the command from its ext4 copy. $ORIGIN/../lib is
 	# that package directory's lib, which activate publishes next to it.
 	if ! command -v patchelf >/dev/null 2>&1; then
@@ -358,6 +365,7 @@ meta=$work/meta
 		applets)  full="Desktop applets" ;;
 		preferences) full="Preferences" ;;
 		demos)    full="Demos" ;;
+		games)    full="Games" ;;
 		esac
 		printf 'kind gui\n'
 		bin=${menu:-$(basename "$(find "$STAGE/usr/bin" -maxdepth 1 -type f -perm -0100 | head -1)")}

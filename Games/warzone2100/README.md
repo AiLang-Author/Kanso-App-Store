@@ -10,17 +10,17 @@ in-game map/unit design.
 
 ## Build
 
-Requires the Kanso SDK (buildroot GCC 13.2), CMake, and Ninja.
-
-The `kanso.build` script downloads the 4.7.0 source tarball (verified by
-SHA-256), applies the BGLView double-buffer patch, cross-compiles with CMake
-and Ninja, and installs the binary and game data. No manual steps.
+`App-Store-Scripts-Tools-Packager/kpac-port.sh Games/warzone2100` does it all: it
+downloads the source and game data, checks the SHA-256, and compiles with the
+Kanso compiler, CMake and Ninja. SDL3 comes from the Kanso OS checkout in
+`KANSO_OS_DIR`.
 
 ## Dependencies
 
-- SDL3 (in sysroot)
+- kanso_base 2026.4 or newer
+- SDL3 3.5.3 (in the package)
 - OpenGL (Mesa, in sysroot)
-- OpenAL-Soft (in sysroot)
+- OpenAL-Soft (in the package)
 - libcurl, libsqlite3, libzip (in sysroot)
 - libogg, libvorbis, libopus, libtheora, libvpx (in sysroot)
 - HarfBuzz, FreeType, libpng, fribidi (in sysroot)
@@ -35,14 +35,20 @@ campaign, skirmish and multiplayer options.
 
 ## What does not work
 
-- SDL3 mouse grab and oversized window bugs are being fixed in a separate
-  SDL2/SDL3 session. Until that lands, mouse capture and window sizing may
-  misbehave.
+- Game controllers.
 - Vulkan backend is disabled (Kanso has no Vulkan); OpenGL only.
 - Discord integration is disabled.
 - Translations (NLS) are disabled in this build.
 
 ## Notes
+
+The game carries its own copy of SDL3, built from the Kanso OS 3D kit
+(`src/kanso/kits/3d`) with `kanso-sdl.sh`. It has no game controller support
+yet. Sound goes through BSoundPlayer. The mouse is not held in the window.
+
+Switched off: WZ_ENABLE_BACKEND_VULKAN, ENABLE_DISCORD and ENABLE_NLS (see
+above), ENABLE_DOCS, and WZ_ENABLE_WARNINGS_AS_ERRORS, which would stop the
+build on a harmless warning of another compiler version.
 
 One patch (`patches/0001-kanso-bglview-doublebuffer.patch`): relaxes the
 SDL GL double-buffer check. Kanso's BGLView uses EGL surfaceless + FBO

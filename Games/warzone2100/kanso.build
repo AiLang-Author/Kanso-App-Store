@@ -1,85 +1,46 @@
+store_category=Games
 section=games
 menu=warzone2100
 net=yes
 wave=wave1
+private_libs=usr/lib/kanso/warzone2100
 
-# Warzone 2100: post-nuclear real-time strategy game.
-#
-# C++ project using CMake + Ninja. Links against system SDL3, OpenGL, OpenAL,
-# and codec libraries; ships its own game data (~500 MB).
-#
-# One patch: relax the GL double-buffer check for the Kanso BGLView FBO
-# rendering path.
+# kpac-port.sh unpacks the source, checks it and applies patches/.
 
 kanso_build() {
-	local WZ_VERSION="4.7.0"
-	local WZ_URL="https://github.com/Warzone2100/warzone2100/releases/download/${WZ_VERSION}/warzone2100_src.tar.xz"
-	local WZ_SHA256="95ee4d5b88680ea1b1cf230b67ea84028e08a2458b84605ac9f7fb9eb97c4e37"
+	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl3 "$work/build/sdl3" "$STAGE/$private_libs"
 
-	# --- Download and verify source ---
-	curl -sL -o "warzone2100_src.tar.xz" "$WZ_URL"
-	echo "${WZ_SHA256}  warzone2100_src.tar.xz" | sha256sum -c || return 1
-	tar xJf warzone2100_src.tar.xz
-	cd warzone2100
-
-	# --- Apply Kanso patches ---
-	for p in "$KANSO_APP_STORE_DIR/Games/warzone2100/patches/"*.patch; do
-		[ -f "$p" ] && patch -p1 < "$p"
-	done
-
-	# --- Cross-compile toolchain file ---
-	local toolchain="$PWD/kanso-toolchain.cmake"
-	cat > "$toolchain" << TOOLCHAIN
-set(CMAKE_SYSTEM_NAME Linux)
-set(CMAKE_SYSTEM_PROCESSOR x86_64)
-set(CMAKE_SYSROOT $SYSROOT)
-
-set(CMAKE_C_COMPILER $CC)
-set(CMAKE_CXX_COMPILER ${CC%gcc}g++)
-set(CMAKE_AR ${CC%gcc}ar)
-set(CMAKE_RANLIB ${CC%gcc}ranlib)
-set(CMAKE_STRIP ${CC%gcc}strip)
-
-set(CMAKE_FIND_ROOT_PATH $SYSROOT)
-set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
-set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
-
-set(PKG_CONFIG_EXECUTABLE ${CC%gcc}../../bin/pkg-config)
-TOOLCHAIN
-
-	# --- Configure ---
-	mkdir -p build && cd build
-	cmake .. \
-		-GNinja \
-		-DCMAKE_TOOLCHAIN_FILE="$toolchain" \
-		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
+	cmake -S . -B "$work/build/game" -GNinja \
+		-DCMAKE_TOOLCHAIN_FILE="$work/build/sdl3/toolchain.cmake" \
+		-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
+		-DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined" \
+		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_INSTALL_BINDIR="$private_libs" \
+		-DWZ_DATADIR=share/kanso/warzone2100 \
+		-DWZ_BUILDMANIFEST_DIR="$private_libs" \
 		-DWZ_ENABLE_BACKEND_VULKAN=OFF \
 		-DENABLE_DISCORD=OFF \
 		-DENABLE_NLS=OFF \
 		-DENABLE_DOCS=OFF \
-		-DWZ_DISTRIBUTOR="Kanso" \
+		-DWZ_DISTRIBUTOR=Kanso \
 		-DWZ_ENABLE_WARNINGS_AS_ERRORS=OFF
-
-	# --- Build ---
-	ninja -j$(nproc)
+	cmake --build "$work/build/game" -j"$JOBS"
 }
 
 kanso_install() {
-	cd warzone2100/build
-	DESTDIR="$STAGE" ninja install
+	DESTDIR="$STAGE" cmake --install "$work/build/game"
+	data=$STAGE/usr/share/kanso/warzone2100
+	mkdir -p "$STAGE/usr/bin" "$data/licenses"
+	cp COPYING COPYING.NONGPL COPYING.SECTION7 AUTHORS "$data/licenses/"
+	cp "$OS_DIR/src/kanso/kits/3d/sdl3/LICENSE.txt" "$data/licenses/SDL3.txt"
+	# Desktop files of other systems. The installer takes only the kanso folder.
+	find "$STAGE/usr/share" -mindepth 1 -maxdepth 1 ! -name kanso -exec rm -rf {} +
 
-	# CMake installs the binary to /usr/bin; move it aside for a launcher wrapper
-	mkdir -p "$STAGE/usr/lib/warzone2100"
-	mv "$STAGE/usr/bin/warzone2100" "$STAGE/usr/lib/warzone2100/warzone2100"
-
-	# Launcher script (sets XDG_RUNTIME_DIR for PipeWire-ALSA audio)
-	cat > "$STAGE/usr/bin/warzone2100" << 'LAUNCH'
+	cat > "$STAGE/usr/bin/warzone2100" <<'LAUNCH'
 #!/bin/sh
-export XDG_RUNTIME_DIR=/run/user/$(id -u)
-exec /usr/lib/warzone2100/warzone2100 --window --resolution=800x600 "$@"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+exec /usr/lib/kanso/warzone2100/warzone2100 --datadir=/usr/share/kanso/warzone2100 --window --resolution=800x600 "$@"
 LAUNCH
 	chmod 755 "$STAGE/usr/bin/warzone2100"
 }
