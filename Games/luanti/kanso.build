@@ -1,0 +1,49 @@
+store_category=Games
+section=games
+menu=luanti
+net=yes
+wave=wave1
+private_libs=usr/lib/kanso/luanti
+
+kanso_build() {
+	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl2 "$work/build/sdl2" "$STAGE/$private_libs"
+
+	# The sysroot's OpenAL needs libmedia.so, whose own symbols are only
+	# found at run time.
+	cmake -S . -B build \
+		-DCMAKE_TOOLCHAIN_FILE="$work/build/sdl2/toolchain.cmake" \
+		-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined" \
+		-DCUSTOM_BINDIR="/$private_libs" \
+		-DCUSTOM_SHAREDIR=/usr/share/kanso/luanti \
+		-DCUSTOM_DOCDIR=/usr/share/kanso/luanti/doc \
+		-DENABLE_GETTEXT=OFF
+	cmake --build build -j"$JOBS"
+}
+
+kanso_install() {
+	DESTDIR="$STAGE" cmake --install build
+	# "minetest" is upstream's old name for the same program. The rest is for
+	# Linux desktops, in folders the installer refuses.
+	rm -rf "$STAGE/$private_libs/minetest" "$STAGE/usr/share/applications" \
+		"$STAGE/usr/share/metainfo" "$STAGE/usr/share/icons" "$STAGE/usr/share/man"
+
+	licenses=$STAGE/usr/share/kanso/luanti/licenses
+	mkdir -p "$licenses" "$STAGE/usr/bin"
+	cp LICENSE.txt COPYING.LESSER "$licenses/"
+	cp "$OS_DIR/src/kanso/kits/3d/sdl2/LICENSE.txt" "$licenses/SDL2.txt"
+
+	cat > "$STAGE/usr/bin/luanti" <<'LAUNCH'
+#!/bin/sh
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+# First start only: a window that fits small screens. Luanti saves the size
+# the user picks after that.
+conf=$HOME/.minetest/minetest.conf
+if [ ! -e "$conf" ]; then
+	mkdir -p "$HOME/.minetest"
+	printf 'screen_w = 800\nscreen_h = 600\n' > "$conf"
+fi
+exec /usr/lib/kanso/luanti/luanti "$@"
+LAUNCH
+	chmod 755 "$STAGE/usr/bin/luanti"
+}

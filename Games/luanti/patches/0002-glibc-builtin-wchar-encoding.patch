@@ -1,0 +1,21 @@
+Use the wide character encoding that is built into glibc.
+
+Kanso does not ship glibc's gconv modules, so iconv_open("UTF-32LE") fails and
+all text becomes "<invalid wide string>". WCHAR_T is the same encoding for a
+32-bit wchar_t, and glibc handles it without a module.
+
+--- a/src/util/string.cpp
++++ b/src/util/string.cpp
+@@ -80,7 +80,12 @@
+ 	if constexpr (sz == 2) {
+ 		return (BYTE_ORDER == BIG_ENDIAN) ? "UTF-16BE" : "UTF-16LE";
+ 	} else {
++#ifdef __GLIBC__
++		// built into glibc, unlike UTF-32LE, which needs a gconv module
++		return "WCHAR_T";
++#else
+ 		return (BYTE_ORDER == BIG_ENDIAN) ? "UTF-32BE" : "UTF-32LE";
++#endif
+ 	}
+ })();
+ 

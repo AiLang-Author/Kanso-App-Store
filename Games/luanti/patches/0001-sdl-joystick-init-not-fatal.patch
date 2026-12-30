@@ -1,0 +1,40 @@
+Do not give up on video when SDL has no joystick support.
+
+Irrlicht asks SDL for video and joystick in one SDL_Init() call. Kanso's SDL2
+is built without joystick support, so the whole call fails and the game stops
+with "Could not initialize any supported video driver!". Start the joystick
+part separately and only log a warning if it fails.
+
+--- a/irr/src/CIrrDeviceSDL.cpp
++++ b/irr/src/CIrrDeviceSDL.cpp
+@@ -409,10 +409,6 @@
+ #endif
+ 		if (CreationParams.DriverType != video::EDT_NULL)
+ 			flags |= SDL_INIT_VIDEO;
+-#if defined(_IRR_COMPILE_WITH_JOYSTICK_EVENTS_)
+-		flags |= SDL_INIT_JOYSTICK;
+-		flags |= SDL_INIT_GAMEPAD;
+-#endif
+ 
+ #ifdef _IRR_USE_SDL3_
+ 		if (!SDL_Init(flags))
+@@ -423,6 +419,19 @@
+ 			os::Printer::log("Unable to initialize SDL", SDL_GetError(), ELL_ERROR);
+ 			Close = true;
+ 		}
++#if defined(_IRR_COMPILE_WITH_JOYSTICK_EVENTS_)
++		else {
++			u32 joy_flags = SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD;
++#ifdef _IRR_USE_SDL3_
++			if (!SDL_InitSubSystem(joy_flags))
++#else
++			if (SDL_InitSubSystem(joy_flags) < 0)
++#endif
++			{
++				os::Printer::log("Joystick/gamepad init failed (non-fatal)", SDL_GetError(), ELL_WARNING);
++			}
++		}
++#endif
+ 	}
+ 
+ 	// create keymap
