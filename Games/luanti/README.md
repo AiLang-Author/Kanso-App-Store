@@ -38,8 +38,8 @@ and the item bar must appear.
 
 ## Notes
 
-The package has only the engine and "Development Test", a plain test game.
-Players get real games, such as Minetest Game or VoxeLibre, in the Content tab.
+The package has only the engine. Players get games, such as Minetest Game or
+VoxeLibre, with "Install a game" or in the Content tab.
 
 - `0001-sdl-joystick-init-not-fatal.patch`: the game did not start because SDL
   has no joystick support.
