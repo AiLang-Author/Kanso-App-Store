@@ -1,0 +1,63 @@
+SUMMARY="Post-nuclear real-time strategy game"
+DESCRIPTION="Warzone 2100 is an open-source real-time strategy game set in \
+a post-nuclear world. Features a campaign, skirmish mode, and multiplayer \
+with cooperative play and in-game unit/structure design."
+HOMEPAGE="https://wz2100.net"
+COPYRIGHT="2005-2026 Warzone 2100 Project, 1999-2004 Eidos Interactive"
+LICENSE="GNU GPL v3"
+REVISION="1"
+SOURCE_URI="https://github.com/Warzone2100/warzone2100/releases/download/4.7.0/warzone2100_src.tar.xz"
+CHECKSUM_SHA256="95ee4d5b88680ea1b1cf230b67ea84028e08a2458b84605ac9f7fb9eb97c4e37"
+
+ARCHITECTURES="x86_64"
+
+PROVIDES="
+	warzone2100 = $portVersion
+	app:warzone2100 = $portVersion
+	"
+REQUIRES="
+	kanso
+	lib:libSDL3
+	lib:libGL
+	lib:libopenal
+	lib:libcurl
+	lib:libsqlite3
+	lib:libzip
+	lib:libogg
+	lib:libvorbis
+	lib:libopus
+	lib:libtheoradec
+	lib:libvpx
+	lib:libharfbuzz
+	lib:libfreetype
+	lib:libpng16
+	lib:libfribidi
+	lib:libphysfs
+	lib:libsodium
+	"
+BUILD_REQUIRES="
+	kanso_devel
+	devel:libSDL3
+	devel:libGL
+	devel:libopenal
+	devel:libcurl
+	devel:libsqlite3
+	devel:libzip
+	devel:libogg
+	devel:libvorbis
+	devel:libopus
+	devel:libtheoradec
+	devel:libvpx
+	devel:libharfbuzz
+	devel:libfreetype
+	devel:libpng16
+	devel:libfribidi
+	devel:libphysfs
+	devel:libsodium
+	"
+BUILD_PREREQUIRES="
+	cmd:cmake
+	cmd:ninja
+	cmd:gcc
+	cmd:pkg_config
+	"

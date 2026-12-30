@@ -1,0 +1,48 @@
+Relax SDL GL double-buffer check for the Kanso BGLView rendering path.
+
+Kanso's BGLView uses EGL surfaceless + FBO rendering. The FBO-to-BBitmap
+present path is effectively double-buffered, but GL_DOUBLEBUFFER reports 0
+for the default framebuffer. Without this patch the game refuses to start.
+
+diff --git a/lib/sdl/gfx_api_gl_sdl.cpp b/lib/sdl/gfx_api_gl_sdl.cpp
+index 5487042..f0a7a56 100644
+--- a/lib/sdl/gfx_api_gl_sdl.cpp
++++ b/lib/sdl/gfx_api_gl_sdl.cpp
+@@ -206,32 +206,15 @@ bool sdl_OpenGL_Impl::createGLContext()
+ 	{
+ 		if (value == 0)
+ 		{
+-			debug(LOG_ERROR, "OpenGL initialization did not give double buffering! (%d)", value);
+-			debug(LOG_ERROR, "Double buffering is required for this game!");
+-			SDL_GL_DestroyContext(WZglcontext);
+-			return false;
++			// Kanso: BGLView uses EGL surfaceless + FBO rendering, which is
++			// effectively double-buffered (FBO -> BBitmap -> present) but
++			// GL_DOUBLEBUFFER reports 0 for the default framebuffer.
++			debug(LOG_3D, "OpenGL reports no double buffering (%d) - Kanso FBO path provides it", value);
+ 		}
+ 	}
+ 	else
+ 	{
+-		// SDL_GL_GetAttribute failed for SDL_GL_DOUBLEBUFFER
+-		// For desktop OpenGL, treat this as a fatal error
+-		code_part log_type = LOG_ERROR;
+-		if (isOpenGLES())
+-		{
+-			// For OpenGL ES (EGL?), log this + let execution continue
+-			//
+-			// If SDL is compiled with Desktop OpenGL support, it may not properly
+-			// query double buffering status for OpenGL ES contexts (as of: SDL 2.0.10)
+-			log_type = LOG_3D;
+-		}
+-		debug(log_type, "SDL_GL_GetAttribute failed to get value for SDL_GL_DOUBLEBUFFER (%s)", SDL_GetError());
+-		debug(log_type, "Double buffering is required for this game - if it isn't actually enabled, things will fail!");
+-		if (log_type == LOG_ERROR)
+-		{
+-			SDL_GL_DestroyContext(WZglcontext);
+-			return false;
+-		}
++		debug(LOG_3D, "SDL_GL_GetAttribute failed for SDL_GL_DOUBLEBUFFER (%s) - continuing", SDL_GetError());
+ 	}
+ 
+ 	int r, g, b, a;
