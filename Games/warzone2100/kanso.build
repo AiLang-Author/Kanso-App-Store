@@ -65,9 +65,11 @@ TC
 
 kanso_install() {
 	DESTDIR="$STAGE" cmake --install "$work/build/game"
+	# 280 MB that only a debugger reads.
+	rm "$STAGE/$private_libs/warzone2100.debug"
 	data=$STAGE/usr/share/kanso/warzone2100
 	mkdir -p "$STAGE/usr/bin" "$data/licenses"
-	cp COPYING COPYING.NONGPL COPYING.SECTION7 AUTHORS "$data/licenses/"
+	cp COPYING COPYING.NONGPL COPYING.README AUTHORS "$data/licenses/"
 	cp "$OS_DIR/src/kanso/kits/3d/sdl3/LICENSE.txt" "$data/licenses/SDL3.txt"
 	for lib in openal libzip $wz_static; do
 		cp "$work/build/$lib/$lib.txt" "$data/licenses/"
