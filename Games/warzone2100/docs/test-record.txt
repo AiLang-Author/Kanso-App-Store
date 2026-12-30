@@ -1,0 +1,16 @@
+date: 2026-12-30
+commit: 2c2b076
+version: 4.7.0
+machine: PC with an AMD Radeon R9 200 card, Kanso OS V1 Beta R5; and QEMU, the released R5 image
+result: OK
+screenshot: docs/screenshot.png
+
+The package was installed with kpac install on both.
+
+QEMU          On a new R5 system without a graphics card. The menu opens. Fast
+              Play loads its map, and units, buildings, radar and clock work.
+              The screenshot is from here.
+PC            The signed package. The menu opens on the Radeon card with 16% of
+              the processor. Music and sound effects work.
+
+Not tested    Playing over the network, saved games and full screen.

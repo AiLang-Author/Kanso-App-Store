@@ -1,0 +1,297 @@
+Subject: Install content outside the main thread
+
+The main menu copied a downloaded game to its folder on the thread that draws
+the window. A game can be thousands of files, and on Kanso that took 49 seconds
+with a dead window. Copy on an async thread, as the download already does, so
+the animated icon keeps running, and say "Installing...". The .conf file is
+written before the copy, and the unpacked files are deleted from /tmp after it.
+
+--- a/builtin/mainmenu/content/contentdb.lua
++++ b/builtin/mainmenu/content/contentdb.lua
+@@ -71,6 +71,85 @@
+ end
+ 
+ 
++-- Create a coroutine from `fn` and provide results to `callback` when complete (dead).
++-- Returns a resumer function.
++local function make_callback_coroutine(fn, callback)
++	local co = coroutine.create(fn)
++
++	local function resumer(...)
++		local ok, result = coroutine.resume(co, ...)
++
++		if not ok then
++			error(result)
++		elseif coroutine.status(co) == "dead" then
++			callback(result)
++		end
++	end
++
++	return resumer
++end
++
++
++-- Writes what ContentDB knows about the package to its .conf file.
++local function write_package_conf(package, path)
++	local conf_path
++	local name_is_title = false
++	if package.type == "mod" then
++		local actual_type = pkgmgr.get_folder_type(path)
++		if actual_type.type == "modpack" then
++			conf_path = path .. DIR_DELIM .. "modpack.conf"
++		else
++			conf_path = path .. DIR_DELIM .. "mod.conf"
++		end
++	elseif package.type == "game" then
++		conf_path = path .. DIR_DELIM .. "game.conf"
++		name_is_title = true
++	elseif package.type == "txp" then
++		conf_path = path .. DIR_DELIM .. "texture_pack.conf"
++	end
++
++	if not conf_path then
++		return
++	end
++
++	local conf = Settings(conf_path)
++	if not conf:get("title") then
++		conf:set("title", package.title)
++	end
++	if not name_is_title then
++		conf:set("name", package.name)
++	end
++	if not conf:get("description") then
++		conf:set("description", package.short_description)
++	end
++	conf:set("author",     package.author)
++	conf:set("release",    package.release)
++	if package.aliases then
++		local gameid_aliases = {}
++		for _, alias in ipairs(package.aliases) do
++			local alias_cut = alias:match("[^/]+$")
++			if alias_cut ~= package.name then
++				gameid_aliases[#gameid_aliases + 1] = alias_cut
++			end
++		end
++		conf:set("aliases", table.concat(gameid_aliases, ","))
++	end
++	conf:write()
++end
++
++
++-- Runs outside the main thread: a game can be thousands of files.
++local function replace_dir_async(param)
++	if param.old then
++		core.delete_dir(param.old)
++	end
++	core.delete_dir(param.target)
++	local ok = core.copy_dir(param.source, param.target, false)
++	core.delete_dir(param.temp)
++	return ok
++end
++
++
+ local function start_install(package, reason)
+ 	local params = {
+ 		package = package,
+@@ -79,62 +158,15 @@
+ 
+ 	contentdb.number_downloading = contentdb.number_downloading + 1
+ 
+-	local function callback(result)
++	local function finish(result)
+ 		if result.msg then
+ 			gamedata.errormessage = result.msg
+ 		else
+-			local path, msg = pkgmgr.install_dir(package.type, result.path, package.name, package.path)
+-			if not path then
+-				gamedata.errormessage = fgettext_ne("Error installing \"$1\": $2", package.title, msg)
+-			else
+-				core.log("action", "Installed package to " .. path)
+-
+-				local conf_path
+-				local name_is_title = false
+-				if package.type == "mod" then
+-					local actual_type = pkgmgr.get_folder_type(path)
+-					if actual_type.type == "modpack" then
+-						conf_path = path .. DIR_DELIM .. "modpack.conf"
+-					else
+-						conf_path = path .. DIR_DELIM .. "mod.conf"
+-					end
+-				elseif package.type == "game" then
+-					conf_path = path .. DIR_DELIM .. "game.conf"
+-					name_is_title = true
+-				elseif package.type == "txp" then
+-					conf_path = path .. DIR_DELIM .. "texture_pack.conf"
+-				end
+-
+-				if conf_path then
+-					local conf = Settings(conf_path)
+-					if not conf:get("title") then
+-						conf:set("title", package.title)
+-					end
+-					if not name_is_title then
+-						conf:set("name", package.name)
+-					end
+-					if not conf:get("description") then
+-						conf:set("description", package.short_description)
+-					end
+-					conf:set("author",     package.author)
+-					conf:set("release",    package.release)
+-					if package.aliases then
+-						local gameid_aliases = {}
+-						for _, alias in ipairs(package.aliases) do
+-							local alias_cut = alias:match("[^/]+$")
+-							if alias_cut ~= package.name then
+-								gameid_aliases[#gameid_aliases + 1] = alias_cut
+-							end
+-						end
+-						conf:set("aliases", table.concat(gameid_aliases, ","))
+-					end
+-					conf:write()
+-				end
+-
+-				pkgmgr.reload_by_type(package.type)
+-			end
++			core.log("action", "Installed package to " .. result.path)
++			pkgmgr.reload_by_type(package.type)
+ 		end
+ 
++		package.installing = false
+ 		package.downloading = false
+ 
+ 		contentdb.number_downloading = contentdb.number_downloading - 1
+@@ -148,6 +180,37 @@
+ 		ui.update()
+ 	end
+ 
++	local function callback(result)
++		if result.msg then
++			finish(result)
++			return
++		end
++
++		package.installing = true
++		ui.update()
++
++		local resumer
++		resumer = make_callback_coroutine(function()
++			local path, msg = pkgmgr.install_dir(package.type, result.path, package.name, package.path,
++				function(source, target, old)
++					write_package_conf(package, source)
++					core.handle_async(replace_dir_async, {
++						source = source,
++						target = target,
++						old = old,
++						temp = result.path,
++					}, resumer)
++					return coroutine.yield()
++				end)
++			if not path then
++				core.delete_dir(result.path)
++				return { msg = fgettext_ne("Error installing \"$1\": $2", package.title, msg) }
++			end
++			return { path = path }
++		end, finish)
++		resumer()
++	end
++
+ 	package.queued = false
+ 	package.downloading = true
+ 
+@@ -198,25 +261,6 @@
+ end
+ 
+ 
+--- Create a coroutine from `fn` and provide results to `callback` when complete (dead).
+--- Returns a resumer function.
+-local function make_callback_coroutine(fn, callback)
+-	local co = coroutine.create(fn)
+-
+-	local function resumer(...)
+-		local ok, result = coroutine.resume(co, ...)
+-
+-		if not ok then
+-			error(result)
+-		elseif coroutine.status(co) == "dead" then
+-			callback(result)
+-		end
+-	end
+-
+-	return resumer
+-end
+-
+-
+ local function get_raw_dependencies_async(package)
+ 	local url_fmt = "/api/packages/%s/dependencies/?only_hard=1&protocol_version=%s&engine_version=%s"
+ 	local version = core.get_version()
+--- a/builtin/mainmenu/content/dlg_contentdb.lua
++++ b/builtin/mainmenu/content/dlg_contentdb.lua
+@@ -264,7 +264,15 @@
+ 			formspec[#formspec + 1] = fgettext("$1 downloading,\n$2 queued",
+ 					contentdb.number_downloading, #contentdb.download_queue)
+ 		else
+-			formspec[#formspec + 1] = fgettext("$1 downloading...", contentdb.number_downloading)
++			local installing = 0
++			for _, package in ipairs(contentdb.packages_full) do
++				if package.installing then
++					installing = installing + 1
++				end
++			end
++			formspec[#formspec + 1] = installing == contentdb.number_downloading and
++				fgettext("Installing...") or
++				fgettext("$1 downloading...", contentdb.number_downloading)
+ 		end
+ 		formspec[#formspec + 1] = "]"
+ 	else
+--- a/builtin/mainmenu/content/pkgmgr.lua
++++ b/builtin/mainmenu/content/pkgmgr.lua
+@@ -609,8 +609,20 @@
+ end
+ 
+ --------------------------------------------------------------------------------
++local function replace_dir(source, target, old)
++	if old then
++		core.delete_dir(old)
++	end
++	core.delete_dir(target)
++	return core.copy_dir(source, target, false)
++end
++
++--------------------------------------------------------------------------------
+ -- Caller is responsible for reloading content types (see reload_by_type)
+-function pkgmgr.install_dir(expected_type, path, basename, targetpath)
++-- replace: optional function(source, target, old) that puts the folder in place.
++-- It may yield. Returns true when it worked.
++function pkgmgr.install_dir(expected_type, path, basename, targetpath, replace)
++	replace = replace or replace_dir
+ 	assert(type(expected_type) == "string")
+ 	assert(type(path) == "string")
+ 	assert(basename == nil or type(basename) == "string")
+@@ -641,8 +653,7 @@
+ 		if not targetpath then
+ 			targetpath = core.get_texturepath() .. DIR_DELIM .. basename
+ 		end
+-		core.delete_dir(targetpath)
+-		if not core.copy_dir(from, targetpath, false) then
++		if not replace(from, targetpath) then
+ 			return nil,
+ 				fgettext_ne("Failed to install $1 to $2", basename, targetpath)
+ 		end
+@@ -677,14 +688,10 @@
+ 			return nil,
+ 				fgettext_ne("Install: Unable to find suitable folder name for $1", path)
+ 		end
+-	elseif delete_old_dir then
+-		-- Name has changed, delete old directory
+-		core.delete_dir(delete_old_dir)
+ 	end
+ 
+-	-- Copy it
+-	core.delete_dir(targetpath)
+-	if not core.copy_dir(basefolder.path, targetpath, false) then
++	-- Copy it. If the name has changed, the old directory is deleted.
++	if not replace(basefolder.path, targetpath, delete_old_dir) then
+ 		return nil,
+ 			fgettext_ne("Failed to install $1 to $2", basename, targetpath)
+ 	end
