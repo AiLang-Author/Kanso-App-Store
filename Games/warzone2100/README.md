@@ -52,8 +52,10 @@ The game carries its own copy of SDL3, built from the Kanso OS 3D kit
 yet. Sound goes through BSoundPlayer. The mouse is not held in the window.
 
 Switched off: WZ_ENABLE_BACKEND_VULKAN, ENABLE_GNS_NETWORK_BACKEND,
-ENABLE_DISCORD and ENABLE_NLS (see above), ENABLE_DOCS, and WZ_ENABLE_WARNINGS_AS_ERRORS, which would stop the
-build on a harmless warning of another compiler version.
+ENABLE_DISCORD and ENABLE_NLS (see above), ENABLE_DOCS,
+SQLITE_ENABLE_COLUMN_METADATA (Kanso's SQLite is built without it and the game
+does not use it), and WZ_ENABLE_WARNINGS_AS_ERRORS, which would stop the build
+on a harmless warning of another compiler version.
 
 One patch (`patches/0001-kanso-bglview-doublebuffer.patch`): relaxes the
 SDL GL double-buffer check. Kanso's BGLView uses EGL surfaceless + FBO
