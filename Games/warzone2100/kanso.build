@@ -5,26 +5,60 @@ net=yes
 wave=wave1
 private_libs=usr/lib/kanso/warzone2100
 
+# Libraries Kanso OS does not have, linked into the program.
+wz_static="physfs libsodium opus libtheora fribidi harfbuzz libvpx"
+
 # kpac-port.sh unpacks the source, checks it and applies patches/.
 
 kanso_build() {
 	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl3 "$work/build/sdl3" "$STAGE/$private_libs"
+	for lib in openal libzip; do
+		OS_DIR=$OS_DIR OUT=$OUT "$TOOLS/kanso-game-lib.sh" $lib "$work/build/$lib" "$STAGE/$private_libs"
+	done
+	for lib in $wz_static; do
+		OUT=$OUT "$TOOLS/kanso-game-lib.sh" $lib "$work/build/$lib" "$work/build/root"
+	done
+	# The game's build asks pkg-config for these libraries and for Ogg, which is
+	# in the system. Each file names its whole path, so the system folder is not
+	# put before it, and pkgconf runs without the wrapper that would do that.
+	sed "s|=/usr\$|=$SYSROOT/usr|" "$SYSROOT/usr/lib/pkgconfig/ogg.pc" \
+		> "$work/build/root/lib/pkgconfig/ogg.pc"
+	export PKG_CONFIG_LIBDIR="$work/build/root/lib/pkgconfig"
+	unset PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_PATH
+	# Warzone builds its texture tool while it configures.
+	export CMAKE_BUILD_PARALLEL_LEVEL="$JOBS"
+	cat > "$work/build/toolchain.cmake" <<TC
+include("$work/build/sdl3/toolchain.cmake")
+list(PREPEND CMAKE_FIND_ROOT_PATH "$work/build/root" "$work/build/libzip/root")
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+set(PKG_CONFIG_EXECUTABLE "$(dirname "$CC")/pkgconf")
+set(ENV{PKG_CONFIG_SYSROOT_DIR} "")
+TC
 
+	# The large terrain texture pack is a separate download. The game's build
+	# checks its SHA-512. A copy in the cache saves the next build the download.
+	assets=$OUT/cache/warzone2100-assets
+	mkdir -p "$assets"
 	cmake -S . -B "$work/build/game" -GNinja \
-		-DCMAKE_TOOLCHAIN_FILE="$work/build/sdl3/toolchain.cmake" \
-		-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
+		-DWZ_DOWNLOAD_PREBUILT_PACKAGES_ASSET_DIR="$assets" \
+		-DCMAKE_TOOLCHAIN_FILE="$work/build/toolchain.cmake" \
+		-DSDL3_DIR="$work/build/sdl3" \
+		-DOPENAL_INCLUDE_DIR="$work/build/openal/include/AL" \
+		-DOPENAL_LIBRARY="$STAGE/$private_libs/libopenal.so.1" \
 		-DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined" \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=/usr \
-		-DCMAKE_INSTALL_BINDIR="$private_libs" \
+		-DCMAKE_INSTALL_BINDIR="${private_libs#usr/}" \
 		-DWZ_DATADIR=share/kanso/warzone2100 \
-		-DWZ_BUILDMANIFEST_DIR="$private_libs" \
+		-DWZ_BUILDMANIFEST_DIR="${private_libs#usr/}" \
 		-DWZ_ENABLE_BACKEND_VULKAN=OFF \
+		-DENABLE_GNS_NETWORK_BACKEND=OFF \
 		-DENABLE_DISCORD=OFF \
 		-DENABLE_NLS=OFF \
 		-DENABLE_DOCS=OFF \
 		-DWZ_DISTRIBUTOR=Kanso \
 		-DWZ_ENABLE_WARNINGS_AS_ERRORS=OFF
+	cp "$work/build/game/data/terrain_overrides/high.wz" "$assets/"
 	cmake --build "$work/build/game" -j"$JOBS"
 }
 
@@ -34,6 +68,9 @@ kanso_install() {
 	mkdir -p "$STAGE/usr/bin" "$data/licenses"
 	cp COPYING COPYING.NONGPL COPYING.SECTION7 AUTHORS "$data/licenses/"
 	cp "$OS_DIR/src/kanso/kits/3d/sdl3/LICENSE.txt" "$data/licenses/SDL3.txt"
+	for lib in openal libzip $wz_static; do
+		cp "$work/build/$lib/$lib.txt" "$data/licenses/"
+	done
 	# Desktop files of other systems. The installer takes only the kanso folder.
 	find "$STAGE/usr/share" -mindepth 1 -maxdepth 1 ! -name kanso -exec rm -rf {} +
 

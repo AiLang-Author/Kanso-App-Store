@@ -13,18 +13,17 @@ in-game map/unit design.
 `App-Store-Scripts-Tools-Packager/kpac-port.sh Games/warzone2100` does it all: it
 downloads the source and game data, checks the SHA-256, and compiles with the
 Kanso compiler, CMake and Ninja. SDL3 comes from the Kanso OS checkout in
-`KANSO_OS_DIR`.
+`KANSO_OS_DIR`. The game's own build also downloads one texture pack
+(`high.wz`) and checks its SHA-512; it is kept in the build cache.
 
 ## Dependencies
 
 - kanso_base 2026.4 or newer
 - SDL3 3.5.3 (in the package)
-- OpenGL (Mesa, in sysroot)
-- OpenAL-Soft (in the package)
-- libcurl, libsqlite3, libzip (in sysroot)
-- libogg, libvorbis, libopus, libtheora, libvpx (in sysroot)
-- HarfBuzz, FreeType, libpng, fribidi (in sysroot)
-- PhysicsFS, libsodium (in sysroot)
+- OpenAL Soft 1.25.2 and libzip 1.10.1 (in the package)
+- PhysicsFS 3.2.0, libsodium 1.0.20, Opus 1.5.2, Theora 1.1.1, FriBidi 1.0.16,
+  HarfBuzz 8.3.0 and libvpx 1.14.1 (linked into the program)
+- OpenGL (Mesa), libcurl, SQLite, Ogg, Vorbis, FreeType, libpng (base system)
 - glibc, libpthread, libdl, libstdc++ (base system)
 
 ## Test
@@ -38,16 +37,22 @@ campaign, skirmish and multiplayer options.
 - Game controllers.
 - Vulkan backend is disabled (Kanso has no Vulkan); OpenGL only.
 - Discord integration is disabled.
+- Multiplayer uses direct TCP connections, the game's default. Games hosted
+  over GameNetworkingSockets, the second kind, cannot be joined: that library
+  needs Protobuf, which Kanso does not have.
 - Translations (NLS) are disabled in this build.
 
 ## Notes
+
+`kanso-game-lib.sh` builds the libraries Kanso OS does not have, from checked
+sources.
 
 The game carries its own copy of SDL3, built from the Kanso OS 3D kit
 (`src/kanso/kits/3d`) with `kanso-sdl.sh`. It has no game controller support
 yet. Sound goes through BSoundPlayer. The mouse is not held in the window.
 
-Switched off: WZ_ENABLE_BACKEND_VULKAN, ENABLE_DISCORD and ENABLE_NLS (see
-above), ENABLE_DOCS, and WZ_ENABLE_WARNINGS_AS_ERRORS, which would stop the
+Switched off: WZ_ENABLE_BACKEND_VULKAN, ENABLE_GNS_NETWORK_BACKEND,
+ENABLE_DISCORD and ENABLE_NLS (see above), ENABLE_DOCS, and WZ_ENABLE_WARNINGS_AS_ERRORS, which would stop the
 build on a harmless warning of another compiler version.
 
 One patch (`patches/0001-kanso-bglview-doublebuffer.patch`): relaxes the
