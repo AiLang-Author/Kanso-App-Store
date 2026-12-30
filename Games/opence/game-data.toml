@@ -1,0 +1,119 @@
+# OpenCE Game Data Manifest
+# Read by the Kanso Game Data Importer to validate and package
+# retail Halo CE files into a read-only data container.
+
+[meta]
+target_app_id = "com.kanso.opence"
+display_name  = "Halo: Combat Evolved"
+engine        = "opence"
+# versions of retail media this manifest covers
+versions      = ["pc-retail-1.0", "pc-retail-1.10", "ce-retail-1.10"]
+
+[source]
+# how the importer finds files on the user's media
+media_types  = ["optical", "iso", "folder"]
+# for optical/ISO: volume label hints (case-insensitive substring)
+volume_hints = ["HALO", "HALOCE", "HALO_CE"]
+# for folder: marker file that confirms the right directory
+marker_files = ["setup.exe", "autorun.inf"]
+
+# extraction steps, run in order
+# each step names an operation and its inputs/outputs
+[[extraction_steps]]
+op       = "detect_installer"
+# try each format in order; first match wins
+formats  = ["innosetup", "installshield", "freearc", "raw_folder"]
+# if raw_folder: just copy from the paths below
+
+[[extraction_steps]]
+op       = "extract"
+# paths inside the installer/archive to pull out (glob-safe)
+include  = ["maps/*.map", "Maps/*.map"]
+# flatten into the output container's maps/ directory
+dest     = "maps/"
+
+[[extraction_steps]]
+op       = "extract"
+include  = ["shaders/*.bin", "Shaders/*.bin"]
+dest     = "shaders/"
+
+# file validation: every file in the output must match at least one
+# known hash set (one set per retail version)
+[hashes.pc-retail-1.0]
+"maps/bitmaps.map"   = "sha256:placeholder_bitmaps_hash"
+"maps/sounds.map"    = "sha256:placeholder_sounds_hash"
+"maps/loc.map"       = "sha256:placeholder_loc_hash"
+"maps/a10.map"       = "sha256:placeholder_a10_hash"
+"maps/a30.map"       = "sha256:placeholder_a30_hash"
+"maps/a50.map"       = "sha256:placeholder_a50_hash"
+"maps/b30.map"       = "sha256:placeholder_b30_hash"
+"maps/b40.map"       = "sha256:placeholder_b40_hash"
+"maps/c10.map"       = "sha256:placeholder_c10_hash"
+"maps/c20.map"       = "sha256:placeholder_c20_hash"
+"maps/c40.map"       = "sha256:placeholder_c40_hash"
+"maps/d20.map"       = "sha256:placeholder_d20_hash"
+"maps/d40.map"       = "sha256:placeholder_d40_hash"
+"maps/bloodgulch.map"  = "sha256:placeholder_bloodgulch_hash"
+"maps/beavercreek.map" = "sha256:placeholder_beavercreek_hash"
+"maps/boardingaction.map" = "sha256:placeholder_boardingaction_hash"
+"maps/carousel.map"    = "sha256:placeholder_carousel_hash"
+"maps/chillout.map"    = "sha256:placeholder_chillout_hash"
+"maps/damnation.map"   = "sha256:placeholder_damnation_hash"
+"maps/dangercanyon.map" = "sha256:placeholder_dangercanyon_hash"
+"maps/deathisland.map" = "sha256:placeholder_deathisland_hash"
+"maps/gephyrophobia.map" = "sha256:placeholder_gephyrophobia_hash"
+"maps/hangemhigh.map"  = "sha256:placeholder_hangemhigh_hash"
+"maps/icefields.map"   = "sha256:placeholder_icefields_hash"
+"maps/infinity.map"    = "sha256:placeholder_infinity_hash"
+"maps/longest.map"     = "sha256:placeholder_longest_hash"
+"maps/prisoner.map"    = "sha256:placeholder_prisoner_hash"
+"maps/putput.map"      = "sha256:placeholder_putput_hash"
+"maps/ratrace.map"     = "sha256:placeholder_ratrace_hash"
+"maps/sidewinder.map"  = "sha256:placeholder_sidewinder_hash"
+"maps/timberland.map"  = "sha256:placeholder_timberland_hash"
+"maps/wizard.map"      = "sha256:placeholder_wizard_hash"
+"maps/ui.map"          = "sha256:placeholder_ui_hash"
+
+[hashes.ce-retail-1.10]
+# Custom Edition has different map files; fill with real hashes later
+"maps/bitmaps.map"   = "sha256:placeholder_ce_bitmaps_hash"
+"maps/sounds.map"    = "sha256:placeholder_ce_sounds_hash"
+"maps/loc.map"       = "sha256:placeholder_ce_loc_hash"
+"maps/ui.map"        = "sha256:placeholder_ce_ui_hash"
+
+# output container settings
+[container]
+format      = "squashfs"       # read-only, compressed, mountable
+compression = "zstd"           # fast decompression on the Phenom II
+block_size  = 131072           # 128K blocks
+# the importer writes this to /data/game-data/opence.sqfs
+output_path = "opence.sqfs"
+# shared across all user accounts on this machine
+shared      = true
+
+# mod overlay support
+# Halo CE mods are self-contained .map files (SPV3, custom MP maps, UI mods).
+# Each mod imported through the importer becomes a secondary read-only sqfs
+# mounted as an overlay above the base data container.
+[mods]
+enabled     = true
+# where mod containers live (each is a separate sqfs)
+overlay_dir = "opence-mods"
+# file types the importer accepts for mod import
+accept      = ["*.map", "*.zip", "*.7z", "*.rar"]
+# mods mount over data/ — a mod's maps/foo.map shadows the base maps/foo.map
+mount_mode  = "overlay-ro"
+# max number of active mod overlays (overlayfs stacking limit)
+max_layers  = 8
+
+# community hash registry
+# the importer checks this repo-hosted registry for known-good file hashes
+# so we don't depend on Microsoft/Bungie for official verification
+[hashes.registry]
+# URL of the community-maintained hash list (updated via kpac)
+# falls back to the [hashes.*] tables above if offline
+source      = "local"          # "local" = use tables below; "registry" = fetch
+# when "registry": url = "https://raw.githubusercontent.com/.../halo-ce-hashes.toml"
+# registry covers: PC retail 1.0-1.10, Custom Edition 1.00-1.10, MCC legacy maps
+# unknown hashes get a warning, not a block — the user owns their files
+strict      = false
