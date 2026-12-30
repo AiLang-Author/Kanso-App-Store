@@ -1,0 +1,55 @@
+SUMMARY="Family-friendly kart racing game"
+DESCRIPTION="SuperTuxKart is an open-source kart racer featuring \
+single-player campaign, split-screen multiplayer, and online play \
+with a cast of open-source mascots."
+HOMEPAGE="https://supertuxkart.net"
+COPYRIGHT="2006-2025 SuperTuxKart Team"
+LICENSE="GNU GPL v3"
+REVISION="1"
+SOURCE_URI="https://github.com/supertuxkart/stk-code/releases/download/1.5/SuperTuxKart-1.5-src.tar.gz"
+CHECKSUM_SHA256="33cf8841e4ff4082d80b9248014295bbbea61d14683e86dff100e3ab8f7b27cb"
+
+ARCHITECTURES="x86_64"
+
+PROVIDES="
+	supertuxkart = $portVersion
+	app:supertuxkart = $portVersion
+	"
+REQUIRES="
+	kanso
+	lib:libSDL2
+	lib:libGL
+	lib:libopenal
+	lib:libcurl
+	lib:libsqlite3
+	lib:libogg
+	lib:libvorbis
+	lib:libfreetype
+	lib:libharfbuzz
+	lib:libpng16
+	lib:libjpeg
+	lib:libssl
+	lib:libz
+	"
+BUILD_REQUIRES="
+	kanso_devel
+	devel:libSDL2
+	devel:libGL
+	devel:libopenal
+	devel:libcurl
+	devel:libsqlite3
+	devel:libogg
+	devel:libvorbis
+	devel:libfreetype
+	devel:libharfbuzz
+	devel:libpng16
+	devel:libjpeg
+	devel:libssl
+	devel:libz
+	"
+BUILD_PREREQUIRES="
+	cmd:cmake
+	cmd:make
+	cmd:gcc
+	cmd:pkg_config
+	"

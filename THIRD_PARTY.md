@@ -53,6 +53,7 @@ These are store packages of kind `app`. A GPL package ships its source tarball b
 
 | opence | 0.1.0 (main branch) | GNU AGPL v3. The text is `Games/opence/LICENSE`. The game needs retail Halo CE assets (not included). https://github.com/OpenCommunityEdition/OpenCE |
 | sauerbraten | 2020-12-29 edition | Zlib (engine), other (content). The text is `Games/sauerbraten/LICENSE`. https://sauerbraten.org |
+| supertuxkart | 1.5 | GNU GPL v3 or later (code), mixed (data). The text is `Games/supertuxkart/COPYING`. https://supertuxkart.net |
 | warzone2100 | 4.7.0 | GNU GPL v3 or later. The text is `Games/warzone2100/COPYING`. Bundled third-party libraries have their own licenses; see upstream `README-LICENSING.md`. https://github.com/Warzone2100/warzone2100 |
 
 ## Native applications
