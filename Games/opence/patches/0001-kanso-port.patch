@@ -6804,10 +6804,10 @@ index 0000000..8dca405
 +    {"sdl": sdl, "gl": gl}[sys.argv[1]](*sys.argv[2:])
 diff --git a/tools/kanso_build.py b/tools/kanso_build.py
 new file mode 100644
-index 0000000..d9b9be1
+index 0000000..9428d06
 --- /dev/null
 +++ b/tools/kanso_build.py
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,243 @@
 +#!/usr/bin/env python3
 +"""Write build/kanso/build.ninja: OpenCE for Kanso OS (port/kanso/README.md).
 +
@@ -7041,7 +7041,9 @@ index 0000000..d9b9be1
 +    if importer:
 +        lines += [f"build {BUILD}/opence-import: link {' '.join(quote(o) for o in objects['import'])}",
 +                  f"  flags = --sysroot={options.sysroot} -g",
-+                  f"  libs = -lbe {options.kanso_tracker} -lstdc++ -lpthread -Wl,--allow-shlib-undefined -Wl,-z,noexecstack",
++                  # (the run path is the one the package needs: patchelf would
++                  # add it, and strip then breaks the program)
++                  f"  libs = -Wl,--enable-new-dtags,-rpath,'$$ORIGIN' -lbe {options.kanso_tracker} -lstdc++ -lpthread -Wl,--allow-shlib-undefined -Wl,-z,noexecstack",
 +                  f"default {BUILD}/opence-import", ""]
 +    write(BUILD / "build.ninja", "\n".join(lines))
 +    print(f"kanso_build: {len(guest)} guest and {len(host)} host sources")
