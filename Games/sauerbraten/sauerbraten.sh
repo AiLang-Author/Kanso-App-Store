@@ -110,6 +110,6 @@ fetch_game() {
 
 [ -d "$game" ] || fetch_game
 exec 9>&-
-cd "$game" || stop "The game folder could not be opened."
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-exec "$app/sauer_client" "-q$home" "$@"
+# -k and not cd: SDL on Kanso changes to the folder of the program.
+exec "$app/sauer_client" "-q$home" "-k$game" "$@"
