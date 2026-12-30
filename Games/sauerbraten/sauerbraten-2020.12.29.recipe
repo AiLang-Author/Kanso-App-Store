@@ -1,0 +1,49 @@
+SUMMARY="Cube 2: Sauerbraten — free multiplayer FPS with in-game level editing"
+DESCRIPTION="Sauerbraten (a.k.a. Cube 2) is a free multiplayer/singleplayer \
+first person shooter, built as a major redesign of the Cube FPS. It features \
+real-time in-game geometry editing, an efficient rendering engine, and a \
+large collection of single-player and multiplayer maps."
+HOMEPAGE="http://sauerbraten.org"
+COPYRIGHT="2001-2020 Wouter van Oortmerssen, Lee Salzman et al."
+LICENSE="Zlib"
+REVISION="1"
+SOURCE_URI="https://sourceforge.net/projects/sauerbraten/files/sauerbraten/2020_11_29/sauerbraten_2020_12_29_linux.tar.bz2/download#sauerbraten-2020.12.29.tar.bz2"
+CHECKSUM_SHA256="cdba7c4a47cefd30d0afdd6a912199a1384319cf1619923cb7189e72e468be70"
+
+ARCHITECTURES="x86_64"
+
+PROVIDES="
+	sauerbraten = $portVersion
+	app:Sauerbraten = $portVersion
+	"
+REQUIRES="
+	lib:libSDL2
+	lib:libGL
+	lib:libopenal
+	lib:libz
+	"
+
+BUILD_REQUIRES="
+	devel:libSDL2
+	devel:libGL
+	devel:libopenal
+	devel:libz
+	"
+BUILD_PREREQUIRES="
+	cmd:g++
+	cmd:make
+	"
+
+BUILD()
+{
+	cd src
+	make -j$jobCount
+}
+
+INSTALL()
+{
+	mkdir -p $appsDir/Sauerbraten
+	cp -a bin_unix/linux_64_client $appsDir/Sauerbraten/sauerbraten
+	cp -a data packages $appsDir/Sauerbraten/
+	addAppDeskbarSymlink $appsDir/Sauerbraten/sauerbraten Sauerbraten
+}
