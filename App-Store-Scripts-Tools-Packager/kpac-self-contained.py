@@ -8,8 +8,8 @@ For every ELF file under STAGE, each NEEDED library is looked up in the
 package first. RUNPATH becomes $ORIGIN plus the $ORIGIN-relative folders
 that hold those libraries, so the package loads with no LD_LIBRARY_PATH
 and no path from the build machine. A NEEDED name the package does not
-ship must be in the base system (ROOT, default ~/kanso-br/target: lib,
-lib64, usr/lib). Anything else is reported and the exit code is 1.
+ship must be in the base system (ROOT, default $KANSO_TARGET, then
+~/kanso-br/target: lib, lib64, usr/lib). Anything else is reported and the exit code is 1.
 
 --requires lists what the package's metadata requires. A NEEDED library
 that is neither in the package nor in the base system is accepted only
@@ -212,7 +212,8 @@ def main(argv):
         # A misplaced option here used to check nothing and report success.
         print("no such folder: %s" % argv[1], file=sys.stderr)
         return 2
-    root = os.path.expanduser("~/kanso-br/target")
+    root = os.environ.get(
+        "KANSO_TARGET", os.path.expanduser("~/kanso-br/target"))
     check = "--check" in argv
     as_json = "--json" in argv
     if as_json and not check:
