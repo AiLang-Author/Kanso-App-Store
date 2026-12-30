@@ -8,7 +8,7 @@ private_libs=usr/lib/kanso/luanti
 kanso_build() {
 	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl2 "$work/build/sdl2" "$STAGE/$private_libs" || return 1
 	for lib in openal libzip; do
-		"$TOOLS/kanso-game-lib.sh" $lib "$work/build/$lib" "$STAGE/$private_libs" || return 1
+		OS_DIR=$OS_DIR OUT=$OUT "$TOOLS/kanso-game-lib.sh" $lib "$work/build/$lib" "$STAGE/$private_libs" || return 1
 	done
 
 	# OpenAL needs libmedia.so, whose own symbols are only found at run time.
