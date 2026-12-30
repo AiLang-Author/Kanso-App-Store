@@ -120,6 +120,7 @@ author can claim the work at any time, and that claim controls.
 | iff_catalog | 0.5 | MIT. The text is `Unfinished/iff_catalog/LICENSE`. http://pulkomandy.tk/_/_Development/_IFFCatalog |
 | imagetoicon | 1.0 | GNU GPL v2. The text is `Graphics-Design/imagetoicon/License.rst`. https://github.com/augiedoggie/ImageToIcon |
 | jammin | 0.1.0 | MIT. The text is `Development-Engineering/jammin/LICENSE`. https://github.com/HaikuArchives/JamMin |
+| kansotask | 1.0.0 | MIT. The text is `System-Utilities/kansotask/LICENSE`. Native Kanso app. |
 | kasen | 1.0.0 | MIT. The text is `Multimedia-Audio/kasen/LICENSE`. https://github.com/rations/kasen |
 | keycursor | 1.2 | Be Sample Code License. The text is `Desktop-Input/keycursor/LICENSE`. https://github.com/HaikuArchives/KeyCursor |
 | lightsoff | 1.1 | MIT. The text is `Games/lightsoff/LICENSE`. https://github.com/HaikuArchives/$APP |
