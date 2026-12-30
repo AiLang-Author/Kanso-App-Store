@@ -1,0 +1,39 @@
+Put the menu cursor where the mouse cursor is on the screen.
+
+The game adds scaled mouse movement to a cursor that starts in the middle of
+the window. Kanso does not trap the mouse in a window, so the two cursors
+were apart as soon as the mouse came in from an edge.
+
+--- a/src/engine/3dgui.cpp	2026-12-30 12:59:22.800466876 -0500
++++ b/src/engine/3dgui.cpp	2026-12-30 12:59:22.849123095 -0500
+@@ -1259,19 +1259,25 @@
+     else x = y = 0.5f;
+ }
+ 
++static void snapcursor()
++{
++    int x, y;
++    SDL_GetMouseState(&x, &y);
++    cursorx = clamp(x/float(max(screenw-1, 1)), 0.0f, 1.0f);
++    cursory = clamp(y/float(max(screenh-1, 1)), 0.0f, 1.0f);
++}
++
+ void g3d_resetcursor()
+ {
+-    cursorx = cursory = 0.5f;
++    snapcursor();
+ }
+ 
+-FVARP(guisens, 1e-3f, 1, 1e3f);
++FVARP(guisens, 1e-3f, 1, 1e3f); // unused: the menu cursor follows the screen cursor
+ 
+ bool g3d_movecursor(int dx, int dy)
+ {
+     if(!guis2d.length() || !hascursor) return false;
+-    const float CURSORSCALE = 500.0f;
+-    cursorx = max(0.0f, min(1.0f, cursorx+guisens*dx*(screenh/(screenw*CURSORSCALE))));
+-    cursory = max(0.0f, min(1.0f, cursory+guisens*dy/CURSORSCALE));
++    snapcursor();
+     return true;
+ }
+ 

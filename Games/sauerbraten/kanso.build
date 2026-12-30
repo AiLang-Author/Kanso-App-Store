@@ -1,245 +1,77 @@
-section=demos
+store_category=Games
+section=games
 menu=sauerbraten
 net=yes
 wave=wave1
+private_libs=usr/lib/kanso/sauerbraten
+
+# fetch NAME SHA256 URL: a source archive, kept in the cache and checked.
+sauer_fetch() {
+	file=$OUT/cache/$1
+	if ! printf '%s  %s\n' "$2" "$file" | sha256sum -c --status 2>/dev/null; then
+		curl -fsSL --retry 3 -o "$file.part" "$3"
+		mv "$file.part" "$file"
+	fi
+	printf '%s  %s\n' "$2" "$file" | sha256sum -c --quiet
+	tar -xzf "$file" -C "$work/build"
+}
+
+# sdl_library NAME [CMAKE OPTION]...: SDL2_image or SDL2_mixer.
+sauer_sdl_library() {
+	src=$1
+	shift
+	cmake -S "$work/build/$src" -B "$work/build/$src-build" \
+		-DCMAKE_TOOLCHAIN_FILE="$work/build/sdl2/toolchain.cmake" \
+		-DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+		-DBUILD_SHARED_LIBS=ON "$@"
+	cmake --build "$work/build/$src-build" -j"$JOBS"
+	DESTDIR="$work/build/sdl-root" cmake --install "$work/build/$src-build"
+}
 
 kanso_build() {
-	sdl2libs="$STAGE/../sdl2-extra"
-	mkdir -p "$sdl2libs/usr/lib" "$sdl2libs/usr/include/SDL2"
-	OS_DIR="${KANSO_OS_DIR:-$HOME/kanso-wt/main}"
-	FLAT="$OS_DIR/src/kanso/libs/include/flat"
-	KANSO_INC="$OS_DIR/src/kanso/libs/include"
-	BR_PKGCONFIG="${CC%gcc}../../bin/pkg-config"
+	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl2 "$work/build/sdl2" "$STAGE/$private_libs"
 
-	# Build custom SDL2 with Kanso/Haiku video backend
-	curl -sL -o SDL2-2.28.5.tar.gz \
-		"https://github.com/libsdl-org/SDL/releases/download/release-2.28.5/SDL2-2.28.5.tar.gz"
-	tar xzf SDL2-2.28.5.tar.gz
+	sauer_fetch SDL2_image-2.8.2.tar.gz \
+		8f486bbfbcf8464dd58c9e5d93394ab0255ce68b51c5a966a918244820a76ddc \
+		https://github.com/libsdl-org/SDL_image/releases/download/release-2.8.2/SDL2_image-2.8.2.tar.gz
+	sauer_fetch SDL2_mixer-2.8.0.tar.gz \
+		1cfb34c87b26dbdbc7afd68c4f545c0116ab5f90bbfecc5aebe2a9cb4bb31549 \
+		https://github.com/libsdl-org/SDL_mixer/releases/download/release-2.8.0/SDL2_mixer-2.8.0.tar.gz
+	sauer_sdl_library SDL2_image-2.8.2 -DSDL2IMAGE_BACKEND_STB=ON \
+		-DSDL2IMAGE_WEBP=OFF -DSDL2IMAGE_AVIF=OFF -DSDL2IMAGE_JXL=OFF \
+		-DSDL2IMAGE_TIF=OFF -DSDL2IMAGE_SAMPLES=OFF -DSDL2IMAGE_TESTS=OFF
+	sauer_sdl_library SDL2_mixer-2.8.0 -DSDL2MIXER_VORBIS=VORBISFILE \
+		-DSDL2MIXER_OPUS=OFF -DSDL2MIXER_FLAC=OFF -DSDL2MIXER_MOD=OFF \
+		-DSDL2MIXER_MIDI=OFF -DSDL2MIXER_MP3=OFF -DSDL2MIXER_WAVPACK=OFF \
+		-DSDL2MIXER_SAMPLES=OFF -DSDL2MIXER_CMD=OFF
+	root=$work/build/sdl-root/usr
+	cp -a "$root"/lib/libSDL2_image-2.0.so.0* "$root"/lib/libSDL2_mixer-2.0.so.0* \
+		"$STAGE/$private_libs/"
 
-	# Patch CMakeLists.txt: add SDL_KANSO_VIDEO option in the Linux video section
-	sed -i '/CheckQNXScreen()/a\
-\n    # Kanso/Haiku video backend\n    if(SDL_KANSO_VIDEO)\n      set(SDL_VIDEO_DRIVER_HAIKU 1)\n      file(GLOB HAIKUVIDEO_SOURCES ${SDL2_SOURCE_DIR}/src/video/haiku/*.cc)\n      list(APPEND SOURCE_FILES ${HAIKUVIDEO_SOURCES})\n      list(APPEND SOURCE_FILES ${SDL2_SOURCE_DIR}/src/main/haiku/SDL_BeApp.cc)\n      set(HAVE_SDL_VIDEO TRUE)\n      if(SDL_OPENGL)\n        set(SDL_VIDEO_OPENGL 1)\n        set(SDL_VIDEO_OPENGL_HAIKU 1)\n        set(SDL_VIDEO_RENDER_OGL 1)\n        set(HAVE_OPENGL TRUE)\n      endif()\n      list(APPEND EXTRA_LIBS be media GL dl)\n    endif()' \
-		SDL2-2.28.5/CMakeLists.txt
-
-	# Patch SDL_BeApp.cc: widen the platform guard, skip Haiku image_info lookup
-	sed -i 's/#if defined(__HAIKU__)/#if defined(__HAIKU__) || defined(SDL_VIDEO_DRIVER_HAIKU)/' \
-		SDL2-2.28.5/src/main/haiku/SDL_BeApp.cc
-	sed -i 's/#endif \/\* __HAIKU__ \*\//#endif \/* __HAIKU__ || SDL_VIDEO_DRIVER_HAIKU *\//' \
-		SDL2-2.28.5/src/main/haiku/SDL_BeApp.cc
-	sed -i '/\/\/ dig resources for correct signature/,/^    }$/c\    (void)unused;' \
-		SDL2-2.28.5/src/main/haiku/SDL_BeApp.cc
-
-	# Patch SDL_BApp.h: add Application.h for be_app global
-	sed -i '/#include <Path.h>/a #include <Application.h>' \
-		SDL2-2.28.5/src/main/haiku/SDL_BApp.h
-
-	# Patch SDL_bopengl.cc: use dlopen/dlsym instead of Haiku image API
-	sed -i 's/#include <KernelKit.h>/#include <dlfcn.h>/' \
-		SDL2-2.28.5/src/video/haiku/SDL_bopengl.cc
-	python3 -I -c "
-import sys
-f = 'SDL2-2.28.5/src/video/haiku/SDL_bopengl.cc'
-with open(f) as fh: t = fh.read()
-old = '''/* Passing a NULL path means load pointers from the application */
-int HAIKU_GL_LoadLibrary(_THIS, const char *path)
-{
-/* FIXME: Is this working correctly? */
-    image_info info;
-            int32 cookie = 0;
-    while (get_next_image_info(0, &cookie, &info) == B_OK) {
-        void *location = NULL;
-        if ( get_image_symbol(info.id, \"glBegin\", B_SYMBOL_TYPE_ANY,
-                &location) == B_OK) {
-
-            _this->gl_config.dll_handle = (void *) (addr_t) info.id;
-            _this->gl_config.driver_loaded = 1;
-            SDL_strlcpy(_this->gl_config.driver_path, \"libGL.so\",
-                    SDL_arraysize(_this->gl_config.driver_path));
-        }
-    }
-    return 0;
-}
-
-void *HAIKU_GL_GetProcAddress(_THIS, const char *proc)
-{
-    if (_this->gl_config.dll_handle != NULL) {
-        void *location = NULL;
-        status_t err;
-        if ((err =
-            get_image_symbol((image_id) (addr_t) _this->gl_config.dll_handle,
-                              proc, B_SYMBOL_TYPE_ANY,
-                              &location)) == B_OK) {
-            return location;
-        } else {
-                SDL_SetError(\"Couldn't find OpenGL symbol\");
-                return NULL;
-        }
-    } else {
-        SDL_SetError(\"OpenGL library not loaded\");
-        return NULL;
-    }
-}'''
-new = '''int HAIKU_GL_LoadLibrary(_THIS, const char *path)
-{
-    if (path == NULL) path = \"libGL.so\";
-    void *handle = dlopen(path, RTLD_LAZY | RTLD_GLOBAL);
-    if (handle == NULL) return SDL_SetError(\"Failed to load %s: %s\", path, dlerror());
-    _this->gl_config.dll_handle = handle;
-    _this->gl_config.driver_loaded = 1;
-    SDL_strlcpy(_this->gl_config.driver_path, path, SDL_arraysize(_this->gl_config.driver_path));
-    return 0;
-}
-
-void *HAIKU_GL_GetProcAddress(_THIS, const char *proc)
-{
-    if (_this->gl_config.dll_handle != NULL) {
-        void *sym = dlsym(_this->gl_config.dll_handle, proc);
-        if (sym == NULL) SDL_SetError(\"Couldn't find OpenGL symbol: %s\", dlerror());
-        return sym;
-    } else {
-        SDL_SetError(\"OpenGL library not loaded\");
-        return NULL;
-    }
-}'''
-t = t.replace(old, new)
-with open(f, 'w') as fh: fh.write(t)
-"
-
-	# Patch SDL_bvideo.cc: fix BUrl constructor ambiguity
-	sed -i 's/BUrl burl(url);/BUrl burl(url, false);/' \
-		SDL2-2.28.5/src/video/haiku/SDL_bvideo.cc
-
-	# Write cmake toolchain for the SDL2 build
-	cat > sdl2-toolchain.cmake << TCEOF
-set(CMAKE_SYSTEM_NAME Linux)
-set(CMAKE_SYSTEM_PROCESSOR x86_64)
-set(CMAKE_C_COMPILER "$CC")
-set(CMAKE_CXX_COMPILER "$CXX")
-set(CMAKE_AR "$AR")
-set(CMAKE_RANLIB "$RANLIB")
-set(CMAKE_STRIP "$STRIP")
-set(CMAKE_SYSROOT "$SYSROOT")
-set(CMAKE_FIND_ROOT_PATH "$SYSROOT")
-set(CMAKE_C_FLAGS_INIT "-I$FLAT -I$KANSO_INC")
-set(CMAKE_CXX_FLAGS_INIT "-I$FLAT -I$KANSO_INC -std=c++17")
-set(CMAKE_SHARED_LINKER_FLAGS_INIT "-Wl,--allow-shlib-undefined")
-set(CMAKE_EXE_LINKER_FLAGS_INIT "-Wl,--allow-shlib-undefined")
-set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
-set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-set(PKG_CONFIG_EXECUTABLE "$BR_PKGCONFIG")
-TCEOF
-
-	mkdir -p sdl2-build && cd sdl2-build
-	cmake ../SDL2-2.28.5 \
-		-DCMAKE_TOOLCHAIN_FILE=../sdl2-toolchain.cmake \
-		-DSDL_SHARED=ON -DSDL_STATIC=OFF \
-		-DSDL_KANSO_VIDEO=ON \
-		-DSDL_VIDEO=ON -DSDL_OPENGL=ON -DSDL_OPENGLES=OFF \
-		-DSDL_AUDIO=ON -DSDL_ALSA=ON -DSDL_ALSA_SHARED=OFF \
-		-DSDL_PIPEWIRE=ON -DSDL_PIPEWIRE_SHARED=OFF \
-		-DSDL_PULSEAUDIO=OFF -DSDL_JACK=OFF -DSDL_OSS=OFF \
-		-DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_POWER=OFF \
-		-DSDL_FILESYSTEM=OFF -DSDL_TIMERS=ON -DSDL_THREADS=ON \
-		-DSDL_SENSOR=OFF -DSDL_LOCALE=OFF -DSDL_MISC=OFF \
-		-DSDL_TEST=OFF -DSDL_HIDAPI=OFF \
-		-DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF \
-		-DSDL_DIRECTFB=OFF -DSDL_RPI=OFF -DSDL_VIVANTE=OFF \
-		-DSDL_VULKAN=OFF -DSDL_DBUS=OFF -DSDL_IBUS=OFF
-	make -j"$JOBS"
-	cp libSDL2-2.0.so.0* "$sdl2libs/usr/lib/"
-	cd "$sdl2libs/usr/lib" && ln -sf libSDL2-2.0.so.0.* libSDL2-2.0.so.0 && ln -sf libSDL2-2.0.so.0 libSDL2.so
-	cd "$STAGE/.."
-
-	# Build SDL2_image
-	mkdir -p sdl2img-build && cd sdl2img-build
-	curl -sL -o SDL2_image-2.8.2.tar.gz \
-		"https://github.com/libsdl-org/SDL_image/releases/download/release-2.8.2/SDL2_image-2.8.2.tar.gz"
-	tar xzf SDL2_image-2.8.2.tar.gz
-	mkdir -p build && cd build
-	cmake ../SDL2_image-2.8.2 \
-		-DCMAKE_C_COMPILER="$CC" \
-		-DCMAKE_SYSROOT="$SYSROOT" \
-		-DCMAKE_INSTALL_PREFIX=/usr \
-		-DCMAKE_FIND_ROOT_PATH="$SYSROOT;$sdl2libs" \
-		-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
-		-DSDL2IMAGE_BACKEND_STB=ON \
-		-DSDL2IMAGE_JPG=ON -DSDL2IMAGE_PNG=ON \
-		-DSDL2IMAGE_WEBP=OFF -DSDL2IMAGE_AVIF=OFF \
-		-DSDL2IMAGE_JXL=OFF -DSDL2IMAGE_TIF=OFF \
-		-DSDL2IMAGE_SAMPLES=OFF -DSDL2IMAGE_TESTS=OFF \
-		-DBUILD_SHARED_LIBS=ON
-	make -j"$JOBS"
-	make DESTDIR="$sdl2libs" install
-	cd ../..
-
-	# Build SDL2_mixer
-	mkdir -p sdl2mix-build && cd sdl2mix-build
-	curl -sL -o SDL2_mixer-2.8.0.tar.gz \
-		"https://github.com/libsdl-org/SDL_mixer/releases/download/release-2.8.0/SDL2_mixer-2.8.0.tar.gz"
-	tar xzf SDL2_mixer-2.8.0.tar.gz
-	mkdir -p build && cd build
-	cmake ../SDL2_mixer-2.8.0 \
-		-DCMAKE_C_COMPILER="$CC" \
-		-DCMAKE_SYSROOT="$SYSROOT" \
-		-DCMAKE_INSTALL_PREFIX=/usr \
-		-DCMAKE_FIND_ROOT_PATH="$SYSROOT;$sdl2libs" \
-		-DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
-		-DSDL2MIXER_VORBIS=VORBISFILE \
-		-DSDL2MIXER_OPUS=OFF -DSDL2MIXER_FLAC=OFF \
-		-DSDL2MIXER_MOD=OFF -DSDL2MIXER_MIDI=OFF \
-		-DSDL2MIXER_MP3=OFF -DSDL2MIXER_WAVPACK=OFF \
-		-DSDL2MIXER_SAMPLES=OFF -DSDL2MIXER_CMD=OFF \
-		-DBUILD_SHARED_LIBS=ON
-	make -j"$JOBS"
-	make DESTDIR="$sdl2libs" install
-	cd ../..
-
-	# Build enet (bundled networking lib)
 	cd src
 	make -C enet CC="$CC" AR="$AR" CFLAGS="--sysroot=$SYSROOT -O2" -j"$JOBS"
-
-	# Disable PCH (cross-compile GCC has issues with it)
+	# An empty precompiled header is newer than its source, so make skips it,
+	# and the compiler reads the ordinary header.
 	touch shared/cube.h.gch engine/engine.h.gch fpsgame/game.h.gch
-
-	# Build client and server
-	make \
-		CXX="$CXX" CC="$CC" AR="$AR" PLATFORM=LINUX \
+	make CXX="$CXX" CC="$CC" AR="$AR" PLATFORM=LINUX \
 		CXXFLAGS="-O2 --sysroot=$SYSROOT -fomit-frame-pointer -ffast-math" \
-		CLIENT_INCLUDES="-Ishared -Iengine -Ifpsgame -Ienet/include -I$SYSROOT/usr/include/SDL2 -I$sdl2libs/usr/include/SDL2" \
-		CLIENT_LIBS="-Lenet -lenet -L$sdl2libs/usr/lib -L$SYSROOT/usr/lib -lSDL2 -lSDL2_image -lSDL2_mixer -lz -lGL -lrt -Wl,--allow-shlib-undefined" \
+		CLIENT_INCLUDES="-Ishared -Iengine -Ifpsgame -Ienet/include -I$SYSROOT/usr/include/SDL2 -I$root/include/SDL2" \
+		CLIENT_LIBS="-Lenet -lenet -L$root/lib -lSDL2 -lSDL2_image -lSDL2_mixer -lz -lGL -lrt -Wl,--allow-shlib-undefined" \
 		SERVER_INCLUDES="-DSTANDALONE -Ishared -Iengine -Ifpsgame -Ienet/include" \
 		SERVER_LIBS="-Lenet -lenet -lz -lrt" \
 		-j"$JOBS" client server
 	cd ..
 }
 
+# The game's own files are not packed: sauerbraten.sh downloads them.
 kanso_install() {
-	# Binaries
-	mkdir -p "$STAGE/usr/lib/sauerbraten"
-	install -m 0755 src/sauer_client "$STAGE/usr/lib/sauerbraten/sauer_client"
-	install -m 0755 src/sauer_server "$STAGE/usr/lib/sauerbraten/sauer_server"
-
-	# Game data
-	sharedir="$STAGE/usr/share/sauerbraten"
-	mkdir -p "$sharedir"
-	cp -a data "$sharedir/"
-	cp -a packages "$sharedir/"
-	cp -a server-init.cfg "$sharedir/"
-
-	# Launcher wrapper
-	mkdir -p "$STAGE/usr/bin"
-	cat > "$STAGE/usr/bin/sauerbraten" << 'LAUNCH'
-#!/bin/sh
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-cd /usr/share/sauerbraten
-exec /usr/lib/sauerbraten/sauer_client -q/usr/share/sauerbraten "$@"
-LAUNCH
-	chmod 755 "$STAGE/usr/bin/sauerbraten"
-
-	# SDL2 with Kanso video backend + SDL2_image + SDL2_mixer (bundled)
-	sdl2libs="$STAGE/../sdl2-extra"
-	cp -a "$sdl2libs"/usr/lib/libSDL2-2.0.so.0* "$STAGE/usr/lib/"
-	cp -a "$sdl2libs"/usr/lib/libSDL2_image*.so* "$STAGE/usr/lib/"
-	cp -a "$sdl2libs"/usr/lib/libSDL2_mixer*.so* "$STAGE/usr/lib/"
+	app=$STAGE/$private_libs
+	licenses=$STAGE/usr/share/kanso/sauerbraten/licenses
+	mkdir -p "$STAGE/usr/bin" "$licenses"
+	install -m 0755 src/sauer_client src/sauer_server "$app/"
+	install -m 0755 "$portdir/sauerbraten.sh" "$STAGE/usr/bin/sauerbraten"
+	cp "$portdir/LICENSE" "$licenses/"
+	cp "$work/build/SDL2_image-2.8.2/LICENSE.txt" "$licenses/SDL2_image.txt"
+	cp "$work/build/SDL2_mixer-2.8.0/LICENSE.txt" "$licenses/SDL2_mixer.txt"
+	cp "$OS_DIR/src/kanso/kits/3d/sdl2/LICENSE.txt" "$licenses/SDL2.txt"
 }
