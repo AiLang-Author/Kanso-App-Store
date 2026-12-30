@@ -79,7 +79,7 @@ kanso_install() {
 	cat > "$STAGE/usr/bin/warzone2100" << 'LAUNCH'
 #!/bin/sh
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
-exec /usr/lib/warzone2100/warzone2100 --window "$@"
+exec /usr/lib/warzone2100/warzone2100 --window --resolution=800x600 "$@"
 LAUNCH
 	chmod 755 "$STAGE/usr/bin/warzone2100"
 }

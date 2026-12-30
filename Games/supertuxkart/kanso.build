@@ -76,7 +76,7 @@ kanso_install() {
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 export SUPERTUXKART_DATADIR=/usr/share/supertuxkart
 export SDL_VIDEO_DRIVER=${SDL_VIDEO_DRIVER:-haiku}
-exec /usr/lib/supertuxkart/supertuxkart --windowed "$@"
+exec /usr/lib/supertuxkart/supertuxkart --windowed --screensize=800x600 "$@"
 LAUNCH
 	chmod 755 "$STAGE/usr/bin/supertuxkart"
 }
