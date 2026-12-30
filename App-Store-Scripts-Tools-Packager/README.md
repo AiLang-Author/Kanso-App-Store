@@ -56,6 +56,23 @@ A package may use a library from a library package such as `qt6-base` instead of
 
 `STAGE` is the staged package tree and `DIR` a folder of `.kpac` files. `BASE_PROVIDES` is `images/base-provides-2026.4.txt` in the Buildroot output. Every check must exit 0. `kpac-needed-check.sh` also runs `kpac-layout-check.py`.
 
+Each check takes `--json`, for editors and agents. The exit code is the same, and standard output is one object:
+
+```json
+{"tool": "app-folder-check", "format": 1, "ok": false, "blocks_signing": false,
+ "findings": [{"folder": "Games/luanti", "rule": 18, "rule_name": "test record",
+   "file": "docs/test-record.txt", "line": 1, "message": "there is no test record", "upstream": ""}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | Raised when a field is removed or changes meaning. A new field does not raise it |
+| `ok` | True when there are no findings, the same as exit code 0 |
+| `blocks_signing` | True when `kpac-sign.sh` refuses a package with these findings. False when it prints a warning, or does not run this check |
+| `findings` | Each has a `message`. The rest depends on the tool: `package`, `version`, `file`, `line`, `rule`, `kind` |
+
+A tool that cannot run prints no object, only its message on standard error.
+
 ## 3. Sign and publish
 
 Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and `kpac-install-check.py`, and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package, and prints any findings as a warning. A program of the Kanso OS repository, such as the App Store itself, records its folder there instead; the script checks that `KANSO_OS_DIR` has that commit and skips the app folder check. A package that records no folder, or was packed with uncommitted changes, is refused.

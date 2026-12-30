@@ -8,6 +8,7 @@ a single thing broken, made in a temporary directory: a repository must not
 carry a fake key, package or build output of its own.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -68,6 +69,27 @@ class Store(unittest.TestCase):
         prefix = "FAIL %s %d %s" % (APP, rule, where)
         self.assertTrue(any(line.startswith(prefix) and reason in line
             for line in findings), done.stdout)
+
+
+class Json(Store):
+    def test_same_findings_as_text(self):
+        os.remove(self.path("docs/test-record.txt"))
+        done = self.check("--json", APP)
+        report = json.loads(done.stdout)
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(report["ok"], False)
+        self.assertEqual(report["blocks_signing"], False)
+        self.assertEqual(report["folders"],
+            [{"folder": APP, "ok": False, "version": "1.2.0"}])
+        self.assertEqual(report["findings"], [{
+            "folder": APP, "rule": 18, "rule_name": "test record",
+            "file": "docs/test-record.txt", "line": 1,
+            "message": "there is no test record", "upstream": ""}])
+
+    def test_good_folder(self):
+        done = self.check("--json", APP)
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(json.loads(done.stdout)["findings"], [])
 
 
 class FolderIsComplete(Store):

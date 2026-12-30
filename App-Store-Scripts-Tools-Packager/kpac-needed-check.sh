@@ -4,9 +4,16 @@
 # (RPATH, when RUNPATH is absent) to a file in the same archive, a file
 # in a library package this package requires, or a SONAME in base-provides.
 #
-# usage: kpac-needed-check.sh <base-provides> <dir>
+# usage: kpac-needed-check.sh [--json] <base-provides> <dir>
+# --json prints one JSON object instead, described in README.md. It covers the
+# checks of this script only: run kpac-layout-check.py --json for the other.
 set -eu
 
+JSON=0
+if [ "${1:-}" = --json ]; then
+	JSON=1
+	shift
+fi
 BASE=${1:?base-provides}
 DIR=${2:?directory of .kpac}
 KPAC=${KPAC:-kpac}
@@ -29,13 +36,16 @@ fi
 
 # A NEEDED miss must not skip the layout check below.
 set +e
-BASE="$BASE" DIR="$DIR" KPAC="$KPAC" READELF="$READELF" python3 - << 'PY'
-import atexit, os, re, shutil, subprocess, sys, tempfile
+BASE="$BASE" DIR="$DIR" KPAC="$KPAC" READELF="$READELF" JSON="$JSON" python3 - << 'PY'
+import atexit, json, os, re, shutil, subprocess, sys, tempfile
 
 base_path = os.environ["BASE"]
 directory = os.environ["DIR"]
 kpac = os.environ["KPAC"]
 readelf = os.environ["READELF"]
+as_json = os.environ["JSON"] == "1"
+# In JSON mode the only thing on standard output is the object.
+progress = sys.stderr if as_json else sys.stdout
 
 base = set()
 with open(base_path) as fh:
@@ -369,7 +379,7 @@ shown = []
 elfs = 0
 for filename, (name, kind, requires, provides, members, files) in parsed.items():
     archive = os.path.join(directory, filename)
-    print("check %s" % name, flush=True)
+    print("check %s" % name, file=progress, flush=True)
     if not free_ok():
         print("kpac-needed-check: less than 2G free", file=sys.stderr)
         sys.exit(1)
@@ -381,7 +391,7 @@ for filename, (name, kind, requires, provides, members, files) in parsed.items()
         if proc.returncode != 0:
             shutil.rmtree(stage, ignore_errors=True)
             os.makedirs(stage)
-            print("fallback %s" % name, flush=True)
+            print("fallback %s" % name, file=progress, flush=True)
             if not extract_members(archive, stage, files):
                 sys.exit(1)
         for dirpath, _dirnames, filenames in os.walk(stage):
@@ -443,6 +453,16 @@ if runpath_out:
         for name, rel, search in shown:
             fh.write("%s\t%s\t%s\n" % (name, rel, search))
 
+if as_json:
+    rows = [{"kind": "unresolved", "package": name, "file": rel,
+             "message": "needs %s" % soname} for name, rel, soname in missing]
+    rows += [{"kind": "symbol version", "package": name, "file": rel,
+              "message": "%s lacks %s" % (lib, ver)}
+             for name, rel, lib, ver in versions]
+    print(json.dumps({"tool": "kpac-needed-check", "format": 1,
+        "ok": not rows, "blocks_signing": False, "findings": rows}))
+    sys.exit(1 if rows else 0)
+
 print("packages %d" % len(packages))
 print("elfs %d" % elfs)
 if missing:
@@ -460,6 +480,9 @@ if missing or versions:
     sys.exit(1)
 PY
 need_status=$?
+if [ "$JSON" -eq 1 ]; then
+	exit "$need_status"
+fi
 
 # RUNPATH, SONAME symlinks, and launcher paths. The same directory of
 # packages is the set, so one package's requires can see the others.

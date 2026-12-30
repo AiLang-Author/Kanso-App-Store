@@ -11,9 +11,11 @@
 #    and any other /usr or /lib path it names) must be a member of this
 #    package, of a package it requires, or of the base system.
 #
-# usage: kpac-layout-check.py [--base-root DIR] <file.kpac | directory> [...]
+# usage: kpac-layout-check.py [--json] [--base-root DIR] <file.kpac | directory> [...]
+# --json prints one JSON object instead, described in README.md.
 # KANSO_TARGET is the base root when --base-root is omitted.
 
+import json
 import os
 import shutil
 import re
@@ -283,7 +285,7 @@ def launcher_paths(blob_path, script):
     return found
 
 
-def check_package(archive, others):
+def package_problems(archive, others):
     name, version, requires = parse_header(info_lines(archive))
     files, links, dirs = parse_members(list_lines(archive))
     label = "%s %s" % (name, version)
@@ -309,7 +311,7 @@ def check_package(archive, others):
         if not extract_tree(archive, tree):
             shutil.rmtree(tree, ignore_errors=True)
             os.makedirs(tree)
-            print("layout fallback: %s" % label, flush=True)
+            print("layout fallback: %s" % label, file=sys.stderr, flush=True)
             for rel in sorted(files):
                 if not maybe_elf(rel):
                     continue
@@ -375,12 +377,27 @@ def check_package(archive, others):
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
-    if problems:
+    return name, version, problems
+
+
+def print_text(name, version, problems):
+    label = "%s %s" % (name, version)
+    for item in problems:
+        print("layout fail: %s %s" % (label, item))
+    if not problems:
+        print("layout ok: %s" % label)
+
+
+def print_json(results):
+    rows = []
+    for name, version, problems in results:
         for item in problems:
-            print("layout fail: %s %s" % (label, item))
-        return False
-    print("layout ok: %s" % label)
-    return True
+            # Every problem starts with "rule N: ".
+            rule, text = item.split(": ", 1)
+            rows.append({"package": name, "version": version,
+                "rule": int(rule.split()[1]), "message": text})
+    print(json.dumps({"tool": "kpac-layout-check", "format": 1,
+        "ok": not rows, "blocks_signing": False, "findings": rows}))
 
 
 def archives_of(arg):
@@ -394,6 +411,8 @@ def archives_of(arg):
 
 def main(argv):
     global BASE_ROOT
+    as_json = "--json" in argv
+    argv = [arg for arg in argv if arg != "--json"]
     args = []
     i = 0
     while i < len(argv):
@@ -406,7 +425,7 @@ def main(argv):
             args.append(argv[i])
         i += 1
     if not args:
-        sys.exit("usage: kpac-layout-check.py [--base-root DIR] <file.kpac | directory> [...]")
+        sys.exit("usage: kpac-layout-check.py [--json] [--base-root DIR] <file.kpac | directory> [...]")
     paths = []
     for arg in args:
         paths.extend(archives_of(arg))
@@ -417,14 +436,17 @@ def main(argv):
     for path in paths:
         name, _version, _requires = parse_header(info_lines(path))
         index[name] = parse_members(list_lines(path))
-    ok = True
+    results = []
     for path in paths:
         # A package does not satisfy its own require of a different name,
         # and it already sees its own members.
         others = {key: value for key, value in index.items() if key != parse_header(info_lines(path))[0]}
-        if not check_package(path, others):
-            ok = False
-    if not ok:
+        results.append(package_problems(path, others))
+        if not as_json:
+            print_text(*results[-1])
+    if as_json:
+        print_json(results)
+    if any(problems for _name, _version, problems in results):
         sys.exit(1)
 
 
