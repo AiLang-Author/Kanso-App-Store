@@ -14,6 +14,19 @@ wave=wave1
 #   - SDL3 headers bundled (not in sysroot)
 
 kanso_build() {
+	# --- Download and extract source ---
+	local OPENCE_VERSION="0.1.0"
+	local OPENCE_URL="https://github.com/OpenCommunityEdition/OpenCE/archive/refs/heads/main.tar.gz"
+	curl -sL -o "opence-${OPENCE_VERSION}.tar.gz" "$OPENCE_URL"
+	tar xzf "opence-${OPENCE_VERSION}.tar.gz"
+	cd OpenCE-main
+
+	# --- Apply 64-bit port patch ---
+	patch -p1 < "$KANSO_APP_STORE_DIR/Games/opence/patches/0001-gcc13-64bit-port.patch"
+
+	# --- Copy stubs ---
+	cp "$KANSO_APP_STORE_DIR/Games/opence/opence_stubs.c" .
+
 	local src
 	src=$(pwd)
 
@@ -260,6 +273,9 @@ kanso_sdl_ok:\
 	echo "=== Building stubs ==="
 	$CC --sysroot=$SYSROOT -O2 -g -std=gnu11 -w \
 		-c "$src/opence_stubs.c" -o "$objdir/third_party/opence_stubs.o"
+
+	# --- Copy game-data manifest ---
+	cp "$KANSO_APP_STORE_DIR/Games/opence/game-data.toml" .
 
 	# --- Link ---
 	echo "=== Linking ==="

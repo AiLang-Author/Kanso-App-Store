@@ -51,6 +51,9 @@ These are store packages of kind `app`. A GPL package ships its source tarball b
 | first-night | 1.0.0 | Sean Collins Software License (SCSL v1.0). Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Multimedia-Audio/first-night/LICENSE`. |
 | how-to-animate-with-svg | 1.0.0 | Sean Collins Software License (SCSL v1.0). Copyright 2026 Sean Collins, 2 Paws Machine and Engineering. The text is `Graphics-Design/how-to-animate-with-svg/LICENSE`. |
 
+| opence | 0.1.0 (main branch) | GNU AGPL v3. The text is `Games/opence/LICENSE`. The game needs retail Halo CE assets (not included). https://github.com/OpenCommunityEdition/OpenCE |
+| sauerbraten | 2020-12-29 edition | Zlib (engine), other (content). The text is `Games/sauerbraten/LICENSE`. https://sauerbraten.org |
+
 ## Native applications
 
 The source of each is in its own folder, with Kanso edits. The licence is the

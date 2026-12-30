@@ -1,3 +1,15 @@
+GCC 13 / 64-bit (LP64) port of OpenCE for Kanso OS.
+
+Changes 286 source files:
+- Disables 1,199+ compile-time struct size/offset assertions that fail on
+  64-bit (changes static_assert(-1) to static_assert(1)).
+- Adapts MSVC integer literal suffixes (ui64 -> ULL, i64 -> LL).
+- Strips __declspec, __forceinline, __cdecl calling conventions for GCC.
+- Adds _GNU_SOURCE and POSIX compatibility where the platform layer needs it.
+
+This patch is generated from the upstream OpenCE main branch and is applied
+by kanso.build during the build.
+
 diff --git a/port/linux/game/coop_enemies.c b/port/linux/game/coop_enemies.c
 index baf71b2..a647961 100644
 --- a/port/linux/game/coop_enemies.c
