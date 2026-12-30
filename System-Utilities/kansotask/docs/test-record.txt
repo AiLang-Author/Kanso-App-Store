@@ -1,0 +1,21 @@
+date: 2026-12-30
+commit: 1def7b0
+version: 1.0.0
+machine: QEMU, the released Kanso OS V1 Beta R5 image, 3 processors, no graphics card
+result: OK
+screenshot: docs/screenshot.png
+
+The package was installed with kpac install on a new R5 system, signed with a
+test key.
+
+Pages         All seven open and draw. Three of the seven themes were tried:
+              System Default, Dark and Green Phosphor.
+Processes     The list matches the system. The selection and the scroll
+              position stay when it refreshes. The filter works.
+End Task      Cancel leaves the process running, End Task ends it. A system
+              process is refused with a message.
+Settings      The theme is kept after quitting and starting again.
+Own use       3 % of one processor on Summary, 12 % on Processes, 21 MB.
+
+Not tested    Force Kill, temperature, battery and SD card readings, more than
+              three processors, and a real PC.

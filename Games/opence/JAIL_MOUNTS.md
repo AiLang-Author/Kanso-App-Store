@@ -1,5 +1,8 @@
 # OpenCE App Jail Mount Layout
 
+Status: a design, not built. The package keeps the maps, settings and saved
+games in `.opence` in the player's home.
+
 ## Jail filesystem as OpenCE sees it
 
 ```

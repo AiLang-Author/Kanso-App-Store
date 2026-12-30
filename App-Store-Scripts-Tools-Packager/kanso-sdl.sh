@@ -6,13 +6,21 @@
 # kpac-port.sh runs a recipe with the needed variables set: CC, CXX, AR,
 # RANLIB, STRIP, SYSROOT, JOBS and OS_DIR. Video is the native backend, sound
 # is BSoundPlayer, and no Linux video or audio backend is compiled in.
+#
+# KANSO_SDL_JOYSTICK=ON adds game controllers, read through BJoystick. SDL3
+# only, and off unless the recipe asks: SDL2's driver does not build yet.
 set -eu
+joystick=${KANSO_SDL_JOYSTICK:-OFF}
 [ $# -eq 3 ] || { echo "usage: $0 sdl2|sdl3 <build folder> <library folder>" >&2; exit 2; }
 which=$1 build=$2 dest=$3
 kit=$OS_DIR/src/kanso/kits/3d/$which
 inc=$OS_DIR/src/kanso/libs/include
 [ -f "$kit/CMakeLists.txt" ] || { echo "kanso-sdl: no $which in $OS_DIR" >&2; exit 1; }
 mkdir -p "$build" "$dest"
+case "$which$joystick" in
+*OFF|sdl3ON) ;;
+*) echo "kanso-sdl: KANSO_SDL_JOYSTICK is OFF, or ON with sdl3" >&2; exit 2 ;;
+esac
 cat > "$build/toolchain.cmake" <<TC
 set(CMAKE_SYSTEM_NAME Linux)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
@@ -31,7 +39,7 @@ TC
 flags="-I$inc/flat -I$inc"
 off="-DSDL_ALSA=OFF -DSDL_PIPEWIRE=OFF -DSDL_PULSEAUDIO=OFF -DSDL_JACK=OFF
 	-DSDL_OSS=OFF -DSDL_SNDIO=OFF -DSDL_X11=OFF -DSDL_WAYLAND=OFF
-	-DSDL_KMSDRM=OFF -DSDL_VULKAN=OFF -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF
+	-DSDL_KMSDRM=OFF -DSDL_VULKAN=OFF -DSDL_JOYSTICK=$joystick -DSDL_HAPTIC=OFF
 	-DSDL_HIDAPI=OFF -DSDL_SENSOR=OFF -DSDL_POWER=OFF -DSDL_DBUS=OFF -DSDL_IBUS=OFF"
 case $which in
 sdl2)
@@ -61,3 +69,5 @@ cp -a "$build"/lib"$(echo $which | tr a-z A-Z)"*.so.0* "$dest/"
 lib=$(find "$dest" -maxdepth 1 -type f -name "lib$(echo $which | tr a-z A-Z)*.so.0*" | head -1)
 "${CC%gcc}nm" -C "$lib" | grep -q HAIKU_CreateWindow || { echo "kanso-sdl: no native video in $lib" >&2; exit 1; }
 "${CC%gcc}readelf" -d "$lib" | grep -q 'libmedia\.so' || { echo "kanso-sdl: no native sound in $lib" >&2; exit 1; }
+[ "$joystick" = OFF ] || "${CC%gcc}nm" -C "$lib" | grep -q BJoystick ||
+	{ echo "kanso-sdl: no controllers in $lib" >&2; exit 1; }

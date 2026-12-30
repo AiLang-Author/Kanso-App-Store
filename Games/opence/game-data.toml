@@ -1,119 +1,49 @@
-# OpenCE Game Data Manifest
-# Read by the Kanso Game Data Importer to validate and package
-# retail Halo CE files into a read-only data container.
+# The game data OpenCE needs, for a tool that imports or checks it.
+# OpenCE has its own, opence-import (port/kanso/import in the patched source),
+# and nothing reads this file yet.
 
 [meta]
-target_app_id = "com.kanso.opence"
-display_name  = "Halo: Combat Evolved"
-engine        = "opence"
-# versions of retail media this manifest covers
-versions      = ["pc-retail-1.0", "pc-retail-1.10", "ce-retail-1.10"]
+display_name = "Halo: Combat Evolved"
+engine       = "opence"
 
 [source]
-# how the importer finds files on the user's media
-media_types  = ["optical", "iso", "folder"]
-# for optical/ISO: volume label hints (case-insensitive substring)
-volume_hints = ["HALO", "HALOCE", "HALO_CE"]
-# for folder: marker file that confirms the right directory
-marker_files = ["setup.exe", "autorun.inf"]
+media_types = ["iso"]
+# PC disc: ISO 9660, Microsoft cabinets with LZX compression
+cabinets    = "FilesCab/Cab*.CAB"
+include     = "Cab*/maps/*.map"
+dest        = "maps/"
 
-# extraction steps, run in order
-# each step names an operation and its inputs/outputs
-[[extraction_steps]]
-op       = "detect_installer"
-# try each format in order; first match wins
-formats  = ["innosetup", "installshield", "freearc", "raw_folder"]
-# if raw_folder: just copy from the paths below
-
-[[extraction_steps]]
-op       = "extract"
-# paths inside the installer/archive to pull out (glob-safe)
-include  = ["maps/*.map", "Maps/*.map"]
-# flatten into the output container's maps/ directory
-dest     = "maps/"
-
-[[extraction_steps]]
-op       = "extract"
-include  = ["shaders/*.bin", "Shaders/*.bin"]
-dest     = "shaders/"
-
-# file validation: every file in the output must match at least one
-# known hash set (one set per retail version)
-[hashes.pc-retail-1.0]
-"maps/bitmaps.map"   = "sha256:placeholder_bitmaps_hash"
-"maps/sounds.map"    = "sha256:placeholder_sounds_hash"
-"maps/loc.map"       = "sha256:placeholder_loc_hash"
-"maps/a10.map"       = "sha256:placeholder_a10_hash"
-"maps/a30.map"       = "sha256:placeholder_a30_hash"
-"maps/a50.map"       = "sha256:placeholder_a50_hash"
-"maps/b30.map"       = "sha256:placeholder_b30_hash"
-"maps/b40.map"       = "sha256:placeholder_b40_hash"
-"maps/c10.map"       = "sha256:placeholder_c10_hash"
-"maps/c20.map"       = "sha256:placeholder_c20_hash"
-"maps/c40.map"       = "sha256:placeholder_c40_hash"
-"maps/d20.map"       = "sha256:placeholder_d20_hash"
-"maps/d40.map"       = "sha256:placeholder_d40_hash"
-"maps/bloodgulch.map"  = "sha256:placeholder_bloodgulch_hash"
-"maps/beavercreek.map" = "sha256:placeholder_beavercreek_hash"
-"maps/boardingaction.map" = "sha256:placeholder_boardingaction_hash"
-"maps/carousel.map"    = "sha256:placeholder_carousel_hash"
-"maps/chillout.map"    = "sha256:placeholder_chillout_hash"
-"maps/damnation.map"   = "sha256:placeholder_damnation_hash"
-"maps/dangercanyon.map" = "sha256:placeholder_dangercanyon_hash"
-"maps/deathisland.map" = "sha256:placeholder_deathisland_hash"
-"maps/gephyrophobia.map" = "sha256:placeholder_gephyrophobia_hash"
-"maps/hangemhigh.map"  = "sha256:placeholder_hangemhigh_hash"
-"maps/icefields.map"   = "sha256:placeholder_icefields_hash"
-"maps/infinity.map"    = "sha256:placeholder_infinity_hash"
-"maps/longest.map"     = "sha256:placeholder_longest_hash"
-"maps/prisoner.map"    = "sha256:placeholder_prisoner_hash"
-"maps/putput.map"      = "sha256:placeholder_putput_hash"
-"maps/ratrace.map"     = "sha256:placeholder_ratrace_hash"
-"maps/sidewinder.map"  = "sha256:placeholder_sidewinder_hash"
-"maps/timberland.map"  = "sha256:placeholder_timberland_hash"
-"maps/wizard.map"      = "sha256:placeholder_wizard_hash"
-"maps/ui.map"          = "sha256:placeholder_ui_hash"
-
-[hashes.ce-retail-1.10]
-# Custom Edition has different map files; fill with real hashes later
-"maps/bitmaps.map"   = "sha256:placeholder_ce_bitmaps_hash"
-"maps/sounds.map"    = "sha256:placeholder_ce_sounds_hash"
-"maps/loc.map"       = "sha256:placeholder_ce_loc_hash"
-"maps/ui.map"        = "sha256:placeholder_ce_ui_hash"
-
-# output container settings
-[container]
-format      = "squashfs"       # read-only, compressed, mountable
-compression = "zstd"           # fast decompression on the Phenom II
-block_size  = 131072           # 128K blocks
-# the importer writes this to /data/game-data/opence.sqfs
-output_path = "opence.sqfs"
-# shared across all user accounts on this machine
-shared      = true
-
-# mod overlay support
-# Halo CE mods are self-contained .map files (SPV3, custom MP maps, UI mods).
-# Each mod imported through the importer becomes a secondary read-only sqfs
-# mounted as an overlay above the base data container.
-[mods]
-enabled     = true
-# where mod containers live (each is a separate sqfs)
-overlay_dir = "opence-mods"
-# file types the importer accepts for mod import
-accept      = ["*.map", "*.zip", "*.7z", "*.rar"]
-# mods mount over data/ — a mod's maps/foo.map shadows the base maps/foo.map
-mount_mode  = "overlay-ro"
-# max number of active mod overlays (overlayfs stacking limit)
-max_layers  = 8
-
-# community hash registry
-# the importer checks this repo-hosted registry for known-good file hashes
-# so we don't depend on Microsoft/Bungie for official verification
-[hashes.registry]
-# URL of the community-maintained hash list (updated via kpac)
-# falls back to the [hashes.*] tables above if offline
-source      = "local"          # "local" = use tables below; "registry" = fetch
-# when "registry": url = "https://raw.githubusercontent.com/.../halo-ce-hashes.toml"
-# registry covers: PC retail 1.0-1.10, Custom Edition 1.00-1.10, MCC legacy maps
-# unknown hashes get a warning, not a block — the user owns their files
-strict      = false
+# SHA-256 of the maps of a retail PC disc (files dated 2003-09-08)
+[hashes.pc-retail]
+"maps/a10.map" = "9ac6d8d23bea88f78ee35d22fd4fb6274579902e6c43123cf62984da205954cf"
+"maps/a30.map" = "cf226be528e560be9f33543d5fd6f8546dbe7d279dc0b679b34ada7c67e67fa4"
+"maps/a50.map" = "211155bbfa89caaa6cc8c7f39cd203502d1f97af7437f752ccc2b55ef6b7678a"
+"maps/b30.map" = "922c2c3dd828207d62e96a0daf35d8a5e49a146d5109b32d57b3322b627d321d"
+"maps/b40.map" = "c7b9eef0c6f120717101a54cbadf96664726f974ffc4ea8cf825321300b16350"
+"maps/beavercreek.map" = "a3ecdbb9d8e03cd292749895d4e8b49886674079567238d23145d1654e1e080b"
+"maps/bitmaps.map" = "f72065126830597e2a6d4e5cca88bcfc89e6e5564630f175b47ed885a597b6e2"
+"maps/bloodgulch.map" = "3e75dd4c505f509d794e7fc2f150bfc02fb0703c117001249f854355e3ab73aa"
+"maps/boardingaction.map" = "2caa6fcc0fdf895848aa0078b9d215d4524c888e6255696c9c89151596af60b2"
+"maps/c10.map" = "1eb2c106b8cb2e738ac0a82fa509ca369a4db1d8860dd3c11207f8f239830300"
+"maps/c20.map" = "05939736ff45574936014309c095f9b3d5d7966c88c03d6933e281b62b7cbc72"
+"maps/c40.map" = "59a768e67b878a1c72cc63820d22f1182ed2045ac48e6b86f7a4c56f6c6f48fe"
+"maps/carousel.map" = "14b239a86a3e723535f58bea8f653ad6e39e3f5493ade5c10c3b3dbd09782cae"
+"maps/chillout.map" = "55b63f4159f8d5468f72e22c05cb51e772d827f43836cfa5e8245591e9cabb77"
+"maps/d20.map" = "e57b2f6fbd6a71b598f41e447de2350ec332b0b8f493845078dc6f59861ed16b"
+"maps/d40.map" = "fdf5568c3cb74b935e8793cfe18b21d1addbdd5858c63bf98919d64733d99066"
+"maps/damnation.map" = "ddf9148ceae668d1aee793b0777bbdedf7f773336e160f8f6f9e3ed5572ea730"
+"maps/dangercanyon.map" = "e26f5bfa7500d81d3790320e1c91d5cb28abf4a9caf6e4578a7999f78101f5a9"
+"maps/deathisland.map" = "6b8effa483d43326215a763db077d3fa2cec4933738c7d49171a7dac0422881e"
+"maps/gephyrophobia.map" = "eb0979fe43b33ab9ad537acee52f4b0c1ca859dc315ff7ac4c6f9ac31b66770a"
+"maps/hangemhigh.map" = "ca4923c2944f479ef36e0d3a5addaa46044b158397c36e4f9d768cedc2a5701e"
+"maps/icefields.map" = "48cbbc35d3790ef842dea37d40870653f57b91f25583004e791a21bc60308e2c"
+"maps/infinity.map" = "6c5bd70048d8cf792541b06b0fab9e613b568af7e38d870ec502884b6a500972"
+"maps/longest.map" = "32a3510bbd63da8e3faec2ea9b13cadf9f379522b961c1be1136cea77c3d6c7c"
+"maps/prisoner.map" = "410e5bfce015a8a139363346ce49d512b45db2d07e99d89eea5762605ee8f2fd"
+"maps/putput.map" = "e2b9b9e76ed3f199a715d6214825c00c2a29d33550397b0305c379f0889a8791"
+"maps/ratrace.map" = "66a22576aa3b9628d07eea2d3d56373de96607bc920f538bdb09806fed6bb5e0"
+"maps/sidewinder.map" = "8241f2273b48c7b416a9dc9b6e1deaab9770c743f4b3e94e9b91bcbb3b2a97c1"
+"maps/sounds.map" = "363f6b0d7b49848cc7a86fbbc7ace3abbb66f80161e5d86e8704e9887cd71c37"
+"maps/timberland.map" = "de76291c3bb921dbffa8d1a7be49d6aad870b19ecbac2f4c465984db91e66daf"
+"maps/ui.map" = "d384f9f175f01e5861512bc395432958034ad4af7d0bf59e07bbd0e4eb13d61a"
+"maps/wizard.map" = "874e3b1fd2d927e230dd084894fbf07c8d97c0827e350c7b2ea581c6d714e45d"
