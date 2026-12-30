@@ -1,0 +1,25 @@
+date: 2026-12-30
+commit: edd5bfd
+version: 0.1.0
+machine: QEMU, the released Kanso OS V1 Beta R5 image, no graphics card
+result: OK
+screenshot: docs/screenshot.png
+
+The package was installed with kpac install on a new R5 system.
+
+First start   Started without maps, it opens Halo Disc Import, which found the
+              PC disc's files and the Custom Edition installer. All 32 maps of
+              the PC disc have the right SHA-256.
+Game          Play Halo starts the game. Level a30 loads and plays its opening
+              scene, with sound (measured in the machine's recording).
+Removal       kpac remove leaves only .opence in the player's home.
+
+With earlier builds of the same code, on R5: the disc in a USB drive, stopping
+an import halfway, a file that is no disc, a community map with the Custom
+Edition files, simulated controllers (R5 with a newer libkanso), the server
+browser. On a PC with a Radeon R9: 84 to 135 frames a second, sound, and an
+Xbox controller over Bluetooth is recognised.
+
+Not tested    Joining a server, saving and loading, a disc image of the Xbox
+              version, long play. The released R5 has no controller support in
+              libkanso; controllers need a newer system.
