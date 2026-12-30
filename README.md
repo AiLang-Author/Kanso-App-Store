@@ -32,7 +32,7 @@ Every app has one folder, `<Category>/<app>/`, with its source, recipe, patches,
 | `Desktop-Input` | Docks, launchers, Deskbar and desktop add-ons, keyboard and mouse tools |
 | `Development-Engineering` | Editors, GUI and resource tools, FreeCAD, Wine, the SDK |
 | `Files-Backup` | File managers, renaming, search, encryption, backup, Tracker add-ons |
-| `Games` | Games |
+| `Games` | Games (must meet [Games/README.md](Games/README.md)) |
 | `Graphics-Design` | Drawing, images, fonts |
 | `Internet-Networking` | Browser, mail, chat, transfers, remote control |
 | `Multimedia-Audio` | Audio, video, music, MIDI |

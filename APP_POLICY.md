@@ -7,6 +7,7 @@ layout we inherited was the opposite: managing the work took more effort than
 the work.
 
 A folder that does not meet this policy is not packed, signed or published.
+Games must also meet the controller support gate in [Games/README.md](Games/README.md).
 
 ## One folder per app
 
