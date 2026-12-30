@@ -1,0 +1,20 @@
+date: 2026-12-30
+commit: e7897ed
+version: 2020.12.29
+machine: QEMU, the released Kanso OS V1 Beta R5 image, no graphics card
+result: OK
+screenshot: docs/screenshot.png
+
+The package was installed with kpac install on a new R5 system.
+
+First start   The question, the progress notification, the check and the
+              unpacking work. The archive came from SourceForge, before it was
+              in this repository's releases.
+Game          The menu opens. The map academy loads and draws, 7 to 11 frames
+              a second without a graphics card.
+
+With a small test archive, on the development computer: cancel, a missing
+first address, going on with a partial download, a damaged download, two
+starts at once and no network.
+
+Not tested    Sound, aiming and playing over the network in this machine.
