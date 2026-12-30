@@ -1,320 +1,53 @@
+store_category=Games
 section=games
 menu=opence
 net=yes
 wave=wave1
+private_libs=usr/lib/kanso/opence
 
-# OpenCE: 64-bit brute-force port of the Halo CE decompilation.
-#
-# Upstream builds as 32-bit x86 with clang. This port compiles the entire
-# codebase as 64-bit x86-64 with GCC 13, requiring patches for:
-#   - __declspec, __inline, __forceinline semantics (GCC vs clang)
-#   - MSVC integer literal suffixes (ui64 → ULL)
-#   - static size/offset assertions disabled (struct sizes differ on LP64)
-#   - _GNU_SOURCE for POSIX APIs in platform layer
-#   - SDL3 headers bundled (not in sysroot)
+# The C library compiled into the game's half of the program.
+MUSL=musl-1.2.5
+MUSL_SHA256=a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4
+
+opence_musl() {
+	file=$OUT/cache/$MUSL.tar.gz
+	if ! printf '%s  %s\n' "$MUSL_SHA256" "$file" | sha256sum -c --status 2>/dev/null; then
+		curl -fsSL --retry 3 -o "$file.part" "https://musl.libc.org/releases/$MUSL.tar.gz" ||
+			curl -fsSL --retry 3 -o "$file.part" "https://sources.buildroot.net/musl/$MUSL.tar.gz"
+		mv "$file.part" "$file"
+	fi
+	printf '%s  %s\n' "$MUSL_SHA256" "$file" | sha256sum -c --quiet
+	tar -xzf "$file" -C "$work/build"
+}
 
 kanso_build() {
-	# --- Download and extract source ---
-	local OPENCE_VERSION="0.1.0"
-	local OPENCE_URL="https://github.com/OpenCommunityEdition/OpenCE/archive/refs/heads/main.tar.gz"
-	curl -sL -o "opence-${OPENCE_VERSION}.tar.gz" "$OPENCE_URL"
-	tar xzf "opence-${OPENCE_VERSION}.tar.gz"
-	cd OpenCE-main
-
-	# --- Apply 64-bit port patch ---
-	patch -p1 < "$KANSO_APP_STORE_DIR/Games/opence/patches/0001-gcc13-64bit-port.patch"
-
-	# --- Copy stubs ---
-	cp "$KANSO_APP_STORE_DIR/Games/opence/opence_stubs.c" .
-
-	local src
-	src=$(pwd)
-
-	# --- MSVC semantics headers ---
-	# Generate forward struct declarations for COMDAT inline handling.
-	# (The #pragma weak lines are stripped — GCC doesn't need them and
-	# they conflict with static inline declarations.)
-	python3 -I tools/linux_msvc_semantics.py \
-		--output "$src/build/halo_msvc_semantics.h" \
-		--all-inlines --tags source --inlines source --inlines port/include/xdk
-	python3 -I tools/linux_msvc_semantics.py \
-		--output "$src/build/platform_msvc_semantics.h" \
-		--inlines port/include/xdk
-	sed -i '/#pragma weak/d' "$src/build/halo_msvc_semantics.h"
-	sed -i '/#pragma weak/d' "$src/build/platform_msvc_semantics.h"
-
-	# --- Disable static size/offset assertions ---
-	# The game has 1,199+ compile-time assertions checking 32-bit struct
-	# layouts. All fail on 64-bit. Disable them (change -1 to 1).
-	find source port/linux -name '*.c' -o -name '*.h' | \
-		xargs sed -i 's/? 1 : -1/? 1 : 1/g; s/?1:-1/?1:1/g; s/: -1]/: 1]/g'
-
-	# --- Kanso SDL3 patches ---
-	# 1. Use the Haiku video driver (no X11/Wayland on Kanso)
-	sed -i '/SDL_SetHint(SDL_HINT_APP_NAME, "Halo");/a\
-#ifdef HALO_LINUX_PORT_64BIT\
-\tif (!getenv("SDL_VIDEO_DRIVER") \&\& !getenv("SDL_VIDEODRIVER"))\
-\t\tSDL_SetHint(SDL_HINT_VIDEO_DRIVER, "haiku");\
-#endif' port/linux/src/sdl_platform.c
-	# 2. Graceful fallback when SDL3 audio/joystick backends are absent
-	sed -i '/if (!SDL_Init(flags))/,/return FALSE;/{
-		/if (!SDL_Init(flags))/a\
-\t{\
-#ifdef HALO_LINUX_PORT_64BIT\
-\t\tSDL_InitFlags drop[] = { SDL_INIT_AUDIO, SDL_INIT_GAMEPAD, 0 };\
-\t\tint di;\
-\t\tfor (di = 0; drop[di]; di++) {\
-\t\t\tif (flags \& drop[di]) {\
-\t\t\t\tplatform_log("SDL_Init failed (%s); retrying without 0x%x", SDL_GetError(), (unsigned)drop[di]);\
-\t\t\t\tflags \&= ~drop[di];\
-\t\t\t\tif (SDL_Init(flags)) goto kanso_sdl_ok;\
-\t\t\t}\
-\t\t}\
-#endif
-	}' port/linux/src/sdl_platform.c
-	# 3. Add the goto label after the SDL_Init success block
-	sed -i '/platform_sdl_started = TRUE;/i\
-#ifdef HALO_LINUX_PORT_64BIT\
-kanso_sdl_ok:\
-#endif' port/linux/src/sdl_platform.c
-
-	# --- SDL3 headers ---
-	local sdl3_inc=""
-	if [ -d "$SYSROOT/usr/include/SDL3" ]; then
-		sdl3_inc="$SYSROOT/usr/include"
-	elif [ -f "$src/SDL3-headers.tar.gz" ]; then
-		mkdir -p "$src/build/sdl3"
-		tar xf "$src/SDL3-headers.tar.gz" -C "$src/build/sdl3" --strip-components=1
-		sdl3_inc="$src/build/sdl3/include"
-	else
-		echo "ERROR: SDL3 headers not found" >&2
-		return 1
-	fi
-
-	local objdir="$src/build/obj"
-	mkdir -p "$objdir"/{game,port_game,platform,third_party}
-
-	# --- Common flags ---
-	local COMMON="--sysroot=$SYSROOT -O2 -g \
-		-DHALO_LINUX_PORT_64BIT=1 \
-		-fshort-wchar -fcommon -fno-strict-aliasing -fwrapv \
-		-fno-delete-null-pointer-checks -fno-omit-frame-pointer -ffp-contract=off \
-		-include port/linux/include/halo_linux_prefix.h \
-		-Iport/include/xdk -Iport/linux/include -Iport/linux/game"
-
-	local GAME_INCS="-Isource -Isource/main -Isource/cseries -Isource/memory \
-		-Isource/sound -Isource/cache -Isource/tag_files \
-		-Isource/math -Isource/game -Isource/items \
-		-Isource/objects -Isource/objects/widgets -Isource/physics \
-		-Isource/text -Isource/interface -Isource/input -Isource/hs \
-		-Isource/effects -Isource/render -Isource/rasterizer \
-		-Isource/models -Isource/structures -Isource/shell \
-		-Isource/shaders -Isource/scenario -Isource/editor \
-		-Isource/dialogs -Isource/devices -Isource/cutscene \
-		-Isource/camera -Isource/bungie_net -Isource/bitmaps \
-		-Isource/ai -Isource/units -Isource/tool \
-		-Isource/networking -Isource/bink"
-
-	local TP_INCS="-Iport/third_party/tomlc17 -Iport/third_party/expat \
-		-Iport/third_party/kcp -Iport/third_party/monocypher \
-		-Iport/third_party/zlib"
-
-	# --- Game sources (C89, strict ANSI) ---
-	echo "=== Compiling game sources ==="
-	local f obj
-	while IFS= read -r -d '' f; do
-		obj="$objdir/game/$(echo "$f" | sed 's|/|_|g; s|\.c$|.o|')"
-		$CC $COMMON -std=gnu89 -D__STRICT_ANSI__ -DDEBUG -Dxbox \
-			-include "$src/build/halo_msvc_semantics.h" \
-			$GAME_INCS $TP_INCS \
-			"-Isource/saved films" "-Isource/saved games" \
-			-w -c "$f" -o "$obj"
-	done < <(find source -name '*.c' \
-		! -path 'source/bitmaps/bitmap_extract.c' \
-		! -path 'source/bitmaps/bitmaps_quantitize.c' \
-		! -path 'source/bitmaps/libtiff/*' \
-		! -path 'source/bitmaps/tiff_file.c' \
-		! -path 'source/memory/data_compress.c' \
-		! -path 'source/memory/texture_page.c' \
-		! -path 'source/memory/zlib/*' \
-		-print0 | sort -z)
-
-	# --- Port game sources (C89, except modern_shadows.c needs C11) ---
-	echo "=== Compiling port game sources ==="
-	while IFS= read -r -d '' f; do
-		obj="$objdir/port_game/$(basename "$f" .c).o"
-		local std=gnu89
-		[ "$(basename "$f")" = "modern_shadows.c" ] && std=gnu11
-		$CC $COMMON -std=$std -D__STRICT_ANSI__ -DDEBUG -Dxbox \
-			-include "$src/build/halo_msvc_semantics.h" \
-			$GAME_INCS $TP_INCS \
-			"-Isource/saved films" "-Isource/saved games" \
-			-w -c "$f" -o "$obj"
-	done < <(find port/linux/game -name '*.c' -print0 | sort -z)
-
-	# --- Platform layer (C11, _GNU_SOURCE, needs SDL3) ---
-	echo "=== Compiling platform layer ==="
-	local PLAT_COMMON="--sysroot=$SYSROOT -O2 -g -std=gnu11 -D_GNU_SOURCE \
-		-DHALO_LINUX_PLATFORM_LAYER -DHALO_LINUX_PORT_64BIT=1 \
-		-fshort-wchar -fcommon -fno-strict-aliasing -fwrapv \
-		-fno-delete-null-pointer-checks -fno-omit-frame-pointer -ffp-contract=off \
-		-include port/linux/include/halo_linux_prefix.h \
-		-include $src/build/platform_msvc_semantics.h \
-		-Iport/linux/src -Iport/linux/game \
-		-Iport/include/xdk \
-		$GAME_INCS $TP_INCS \
-		-Iport/third_party/mbedtls/include \
-		-Iport/third_party/miniupnpc/include -Iport/third_party/miniupnpc/src \
-		-I$sdl3_inc \
-		-w"
-
-	while IFS= read -r -d '' f; do
-		obj="$objdir/platform/$(basename "$f" .c).o"
-		local extra=""
-		case "$(basename "$f")" in
-			msvc_crt.c|msvc_wide.c)
-				# MSVC CRT implementations need the port's shim headers directly
-				extra="-Iport/linux/include"
-				;;
-			*)
-				# All other platform files: system headers first, shims as fallback
-				extra="-idirafter port/linux/include"
-				;;
-		esac
-		$CC $PLAT_COMMON $extra \
-			"-Isource/saved films" "-Isource/saved games" \
-			-c "$f" -o "$obj"
-	done < <(find port/linux/src -name '*.c' -print0 | sort -z)
-
-	# --- Third-party libraries ---
-	echo "=== Compiling third-party ==="
-	local tp_flags="--sysroot=$SYSROOT -O2 -g -std=gnu11 -w"
-
-	# tomlc17, kcp, monocypher
-	for f in port/third_party/tomlc17/tomlc17.c \
-	         port/third_party/kcp/ikcp.c \
-	         port/third_party/monocypher/monocypher.c \
-	         port/third_party/monocypher/monocypher-ed25519.c; do
-		$CC $tp_flags -I"$(dirname "$f")" -c "$f" -o "$objdir/third_party/$(basename "$f" .c).o"
-	done
-
-	# expat
-	for f in xmlparse.c xmlrole.c xmltok.c; do
-		$CC $tp_flags -Iport/third_party/expat -c "port/third_party/expat/$f" \
-			-o "$objdir/third_party/expat_${f%.c}.o"
-	done
-
-	# zlib (prefixed names)
-	for f in adler32 crc32 deflate inffast inflate inftrees trees uncompr zutil; do
-		$CC $tp_flags -DZ_PREFIX -Dz_errmsg=z_port_errmsg \
-			-c "port/third_party/zlib/$f.c" -o "$objdir/third_party/zlib_$f.o"
-	done
-
-	# opus
-	if [ -f port/third_party/opus/sources.txt ]; then
-		while IFS= read -r line; do
-			[ -z "$line" ] && continue
-			[ -f "port/third_party/opus/$line" ] || continue
-			local oname=$(echo "$line" | sed 's|/|_|g; s|\.c$|.o|')
-			$CC $tp_flags -DOPUS_BUILD -DVAR_ARRAYS -DHAVE_LRINTF -DHAVE_LRINT \
-				-Iport/third_party/opus/include -Iport/third_party/opus/celt \
-				-Iport/third_party/opus/silk -Iport/third_party/opus/silk/float \
-				-c "port/third_party/opus/$line" -o "$objdir/third_party/opus_$oname"
-		done < port/third_party/opus/sources.txt
-	fi
-
-	# musl-math
-	while IFS= read -r -d '' f; do
-		$CC $tp_flags -Iport/third_party/musl-math/include \
-			-include port/third_party/musl-math/include/libm.h \
-			-c "$f" -o "$objdir/third_party/musl_$(basename "$f" .c).o"
-	done < <(find port/third_party/musl-math/src -name '*.c' -print0 | sort -z)
-
-	# mbedtls
-	while IFS= read -r -d '' f; do
-		$CC $tp_flags -Iport/third_party/mbedtls/include \
-			-c "$f" -o "$objdir/third_party/mbedtls_$(basename "$f" .c).o"
-	done < <(find port/third_party/mbedtls/library -name '*.c' -print0 | sort -z)
-
-	# miniupnpc
-	while IFS= read -r -d '' f; do
-		$CC $tp_flags -DMINIUPNP_STATICLIB -DMINIUPNPC_SET_SOCKET_TIMEOUT \
-			-DMINIUPNPC_GET_SRC_ADDR -D_BSD_SOURCE -D_DEFAULT_SOURCE \
-			-Iport/third_party/miniupnpc/include -Iport/third_party/miniupnpc/src \
-			-c "$f" -o "$objdir/third_party/miniupnpc_$(basename "$f" .c).o"
-	done < <(find port/third_party/miniupnpc/src -name '*.c' -print0 | sort -z)
-
-	# --- Embedded assets (HUD textures, menus, icons, SMAA) ---
-	echo "=== Generating embedded assets ==="
-	python3 -I tools/embed_assets.py "$src/build/opence_embedded.c"
-	$CC --sysroot=$SYSROOT -O0 -std=gnu11 -w \
-		-DHALO_LINUX_PORT_64BIT=1 -DHALO_LINUX_PLATFORM_LAYER -D_GNU_SOURCE \
-		-fshort-wchar \
-		-Iport/linux/src -Iport/linux/include -Iport/linux/game \
-		-Iport/include/xdk \
-		-Isource -Isource/cseries -Isource/tag_files -Isource/cache \
-		-Isource/bitmaps -Isource/text -Isource/interface \
-		-include port/linux/include/halo_linux_prefix.h \
-		-c "$src/build/opence_embedded.c" -o "$objdir/third_party/opence_embedded.o"
-
-	# --- Server UI assets (dedicated server web interface) ---
-	echo "=== Generating server UI assets ==="
-	python3 -I tools/server_ui_embed.py "$src/build/opence_server_ui.c"
-	$CC --sysroot=$SYSROOT -O0 -std=gnu11 -w \
-		-DHALO_LINUX_PORT_64BIT=1 -DHALO_LINUX_PLATFORM_LAYER -D_GNU_SOURCE \
-		-fshort-wchar \
-		-Iport/linux/src -Iport/linux/include -Iport/linux/game \
-		-Iport/include/xdk \
-		-Isource -Isource/cseries -Isource/tag_files -Isource/cache \
-		-include port/linux/include/halo_linux_prefix.h \
-		-c "$src/build/opence_server_ui.c" -o "$objdir/third_party/opence_server_ui.o"
-
-	# --- Utility stubs (MSVC intrinsics) ---
-	echo "=== Building stubs ==="
-	$CC --sysroot=$SYSROOT -O2 -g -std=gnu11 -w \
-		-c "$src/opence_stubs.c" -o "$objdir/third_party/opence_stubs.o"
-
-	# --- Copy game-data manifest ---
-	cp "$KANSO_APP_STORE_DIR/Games/opence/game-data.toml" .
-
-	# --- Link ---
-	echo "=== Linking ==="
-	local rspfile="$src/build/link.rsp"
-	find "$objdir" -name '*.o' -print0 | sort -z | while IFS= read -r -d '' f; do
-		echo "\"$f\""
-	done > "$rspfile"
-
-	$CC --sysroot=$SYSROOT -no-pie -o "$src/build/opence" \
-		@"$rspfile" \
-		-lSDL3 -lGL -lm -lpthread -ldl -lstdc++ \
-		-Wl,--allow-multiple-definition \
-		-Wl,--allow-shlib-undefined
-
-	echo "=== Build complete ==="
-	ls -la "$src/build/opence"
+	OS_DIR=$OS_DIR "$TOOLS/kanso-sdl.sh" sdl3 "$work/build/sdl3" "$STAGE/$private_libs"
+	opence_musl
+	python3 tools/kanso_build.py --cc "$CC" --musl "$work/build/$MUSL" \
+		--sdl-include "$OS_DIR/src/kanso/kits/3d/sdl3/include" \
+		--sdl-lib "$STAGE/$private_libs" \
+		--kanso-include "$OS_DIR/src/kanso/libs/include" \
+		--gles-include "$SYSROOT/usr/include" --sysroot "$SYSROOT"
+	ninja -f build/kanso/build.ninja -j"$JOBS"
+	python3 tools/talking_timer_pack.py build/kanso/talking-timer.bin \
+		port/assets/sound/talking_timer/*.opus.bin
 }
 
 kanso_install() {
-	local src
-	src=$(pwd)
-
-	# Binary
-	install -D -m 0755 build/opence "$STAGE/usr/lib/opence/opence"
-
-	# Launcher script
-	mkdir -p "$STAGE/usr/bin"
-	cat > "$STAGE/usr/bin/opence" << 'LAUNCH'
-#!/bin/sh
-export XDG_RUNTIME_DIR=/run/user/$(id -u)
-exec /usr/lib/opence/opence "$@"
-LAUNCH
-	chmod 755 "$STAGE/usr/bin/opence"
-
-	# Networking files
-	for f in port/assets/network/brokers.txt port/assets/network/masters.txt; do
-		[ -f "$f" ] && install -D -m 0644 "$f" "$STAGE/usr/lib/opence/$(basename "$f")"
+	app=$STAGE/$private_libs
+	licenses=$STAGE/usr/share/kanso/opence/licenses
+	mkdir -p "$STAGE/usr/bin" "$licenses"
+	install -m 0755 build/kanso/opence "$app/opence"
+	# The game looks for these beside its program.
+	install -m 0644 port/assets/network/brokers.txt port/assets/network/masters.txt \
+		build/kanso/talking-timer.bin "$app/"
+	install -m 0755 "$portdir/opence.sh" "$STAGE/usr/bin/opence"
+	install -m 0644 "$portdir/game-data.toml" "$STAGE/usr/share/kanso/opence/"
+	cp LICENSE "$licenses/"
+	cp "$work/build/$MUSL/COPYRIGHT" "$licenses/musl.txt"
+	cp "$OS_DIR/src/kanso/kits/3d/sdl3/LICENSE.txt" "$licenses/SDL3.txt"
+	cp port/assets/sound/talking_timer/LICENSE "$licenses/talking-timer.txt"
+	for file in port/third_party/*/*LICEN[CS]E* port/third_party/*/COPY* port/assets/fonts/*.txt; do
+		[ ! -f "$file" ] || cp "$file" "$licenses/$(basename "$(dirname "$file")")-$(basename "$file")"
 	done
-
-	# Game data manifest for the Kanso Game Data Importer
-	install -D -m 0644 "$src/game-data.toml" "$STAGE/usr/lib/opence/game-data.toml"
 }

@@ -1,45 +1,20 @@
-SUMMARY="Halo: Combat Evolved decompilation port (OpenCE)"
-DESCRIPTION="OpenCE is a decompilation-based port of Halo: Combat Evolved \
-to Linux. It requires game data from an original Xbox disc image. \
-This is a 64-bit port for Kanso OS, adapted from the upstream 32-bit build."
+SUMMARY="Halo: Combat Evolved rebuilt from source (needs your game disc)"
+DESCRIPTION="OpenCE is a decompilation of Halo: Combat Evolved. It has the \
+campaign, split screen and network games. It needs the maps from your own \
+game disc, for the PC or the Xbox, which are not included: put a disc image \
+(.iso) in your Downloads folder, and the game copies its maps on the first \
+start."
 HOMEPAGE="https://github.com/OpenCommunityEdition/OpenCE"
 COPYRIGHT="2024-2026 OpenCommunityEdition contributors"
-LICENSE="AGPL-3.0-or-later"
+LICENSE="GNU AGPL v3"
 REVISION="1"
-SOURCE_URI="https://github.com/OpenCommunityEdition/OpenCE/archive/refs/heads/main.tar.gz#opence-0.1.0.tar.gz"
-CHECKSUM_SHA256="PLACEHOLDER"
+# Upstream has no release that builds this way: main of 2026-12-27.
+SOURCE_URI="https://github.com/OpenCommunityEdition/OpenCE/archive/4eab4cdd411aae520e902be1b13c9b914ef63069.tar.gz"
+CHECKSUM_SHA256="5953db24c16f1291909911ae213c1b5109f66c8e3bd3c2857c408c47220665c5"
 
 ARCHITECTURES="x86_64"
 
 PROVIDES="
 	opence = $portVersion
-	app:OpenCE = $portVersion
+	app:opence = $portVersion
 	"
-REQUIRES="
-	lib:libSDL3
-	lib:libGL
-	lib:libm
-	lib:libpthread
-	lib:libdl
-	"
-
-BUILD_REQUIRES="
-	devel:libSDL3
-	devel:libGL
-	"
-BUILD_PREREQUIRES="
-	cmd:gcc
-	cmd:python3
-	cmd:ninja
-	"
-
-BUILD()
-{
-	cd src
-}
-
-INSTALL()
-{
-	mkdir -p $appsDir/OpenCE
-	cp build/linux/opence $appsDir/OpenCE/opence
-}
