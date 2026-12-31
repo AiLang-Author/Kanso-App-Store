@@ -7,7 +7,17 @@ layout we inherited was the opposite: managing the work took more effort than
 the work.
 
 A folder that does not meet this policy is not packed, signed or published.
-Games must also meet the quality, asset setup, and controller support gates in [Games/README.md](Games/README.md).
+Quality, usability, and clean asset setup are publication gates across **every** category in the App Store—not just `Games`. Games must also meet the controller support gate in [Games/README.md](Games/README.md).
+
+## Quality, Usability & Asset Setup (All Categories)
+
+Every app entering the App Store—across `Multimedia-Audio`, `Games`, `Graphics-Design`, `Productivity-Office`, `Internet-Networking`, `Development-Engineering`, `Files-Backup`, `Desktop-Input`, `System-Utilities`, and `Command-Line-Tools`—must meet a minimum consumer usability and engineering standard:
+
+- **Actually works end-to-end:** Launches cleanly, runs reliably without crashes, and has working rendering, audio, and input (no half-working ports or broken core features).
+- **No mystery-meat UI:** GUI controls, menus, and settings must be clear, labeled, and discoverable without guessing hidden shortcuts or reading source code (see [AGENT/UI_STANDARDS.md](AGENT/UI_STANDARDS.md)).
+- **Code quality:** Follow [AGENT/ENGINEERING_STANDARD.md](AGENT/ENGINEERING_STANDARD.md) and [AGENT/CODE_HYGIENE.md](AGENT/CODE_HYGIENE.md). No hacky workarounds or silently disabled features.
+- **Easy-to-locate assets & point-and-click setup:** GUI apps that depend on external data—such as game data, discs/ISOs, soundfonts, sample libraries, plugins, firmware, or dictionaries—must keep packaged assets easy to locate and provide a graphical point-and-click setup/import flow (e.g. picking an ISO, archive, folder, or disc and extracting into the app's own packaged data folder). Never require users to open a terminal or manually copy files into hidden paths.
+- **Verified test record:** `docs/test-record.txt` must honestly record what was tested and what works on Kanso OS.
 
 ## One folder per app
 

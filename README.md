@@ -2,7 +2,7 @@
 
 The source of the apps in the Kanso store: native apps, and the ports we are making native. Kanso is based on Haiku, but it is not the official distribution from the Haiku Project. https://haiku-os.org
 
-**Read [APP_POLICY.md](APP_POLICY.md) before you add or change an app.** Every app folder holds its source, licence, build files, dependencies and an honest README; a folder that does not is not packed or signed.
+**Read [APP_POLICY.md](APP_POLICY.md) before you add or change an app.** Every app in every category must meet the store's quality, code, packaging, and point-and-click setup standards, and hold its source, licence, build files, dependencies and an honest README; a folder that does not is not packed or signed.
 
 ## Store tools: build, check, sign, publish
 
