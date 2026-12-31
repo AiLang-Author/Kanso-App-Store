@@ -2,7 +2,7 @@
 #
 # kanso-clang
 #
-# Clang, LLD and libclang for the machine Kanso runs on, compiled by the SDK's
+# Clang, clangd, LLD and libclang for the machine Kanso runs on, compiled by the SDK's
 # GCC. Buildroot 2024.02 has clang 15 and removes it from the target.
 #
 # LLVM is linked into each program. Mesa needs libLLVM-15.so on the same
@@ -23,14 +23,14 @@ KANSO_CLANG_CMAKE_BACKEND = ninja
 KANSO_CLANG_DEPENDENCIES = host-python3 zlib
 
 KANSO_CLANG_COMPONENTS = \
-	clang clang-resource-headers libclang libclang-headers lld \
+	clang clangd clang-resource-headers libclang libclang-headers lld \
 	llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-strip llvm-objdump \
 	llvm-readobj llvm-readelf llvm-symbolizer
 
 # LLVM first builds its table generators for the build machine, in NATIVE/.
 KANSO_CLANG_CONF_OPTS = \
 	-DCMAKE_BUILD_TYPE=Release \
-	-DLLVM_ENABLE_PROJECTS="clang;lld" \
+	-DLLVM_ENABLE_PROJECTS="clang;clang-tools-extra;lld" \
 	-DLLVM_TARGETS_TO_BUILD=X86 \
 	-DLLVM_HOST_TRIPLE=$(GNU_TARGET_NAME) \
 	-DLLVM_DEFAULT_TARGET_TRIPLE=$(GNU_TARGET_NAME) \
@@ -54,6 +54,9 @@ KANSO_CLANG_CONF_OPTS = \
 	-DCLANG_INCLUDE_TESTS=OFF \
 	-DCLANG_INCLUDE_DOCS=OFF \
 	-DCLANG_ENABLE_STATIC_ANALYZER=OFF \
+	-DCLANG_TIDY_ENABLE_STATIC_ANALYZER=OFF \
+	-DCLANGD_TIDY_CHECKS=OFF \
+	-DCLANGD_BUILD_DEXP=OFF \
 	-DCLANG_PLUGIN_SUPPORT=OFF
 
 define KANSO_CLANG_BUILD_CMDS
