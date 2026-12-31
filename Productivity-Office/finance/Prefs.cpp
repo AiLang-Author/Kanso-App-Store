@@ -50,8 +50,8 @@ string Prefs::currencyToString(int32 amount)
 	uint16 cents = amount % parts;
 	string amtS;
 
-	char buffer[10];
-	sprintf(buffer, "%li", amount / parts);
+	char buffer[24];
+	snprintf(buffer, sizeof(buffer), "%li", amount / parts);
 	amtS = buffer;
 	for (int8 i = amtS.size() - 3; i >= 1; i -= 3)
 	{
@@ -61,7 +61,7 @@ string Prefs::currencyToString(int32 amount)
 	if (curDecPlace > 0)
 	{
 		amtS += curDec;
-		sprintf(buffer, "%i", cents);
+		snprintf(buffer, sizeof(buffer), "%i", cents);
 		string centsS = buffer;
 		for (int8 i = 0; i < (int16)curDecPlace - (int16)centsS.size(); i++)
 		{
