@@ -4,7 +4,8 @@
 # Each unsigned package is unpacked and checked with kpac-self-contained.py
 # --check before anything is signed: every ELF is built by the Kanso GCC
 # major version (13, buildroot's and the SDK's), finds its own libraries, and needs
-# no symbol version the base system lacks. kpac-install-check.py then refuses
+# no symbol version the base system lacks. Only the package "chromium" may hold
+# files from Chromium's own clang (COMPILER_EXCEPTIONS there). kpac-install-check.py then refuses
 # what the installer would refuse: a file outside the folders a package may
 # write in, or a directory that two packages of the run both claim. One
 # failing package stops the run, and nothing is signed. The App Store folder
@@ -116,7 +117,8 @@ check_one() {
 	if ! "$kpac" extract "$1" --dest "$dir" >/dev/null; then
 		echo "kpac-sign: $1: cannot unpack for the check" >&2
 		status=1
-	elif ! python3 -I "$checker" "$dir" --check --requires "$("$kpac" info "$1" \
+	elif ! python3 -I "$checker" "$dir" --check --package "$("$kpac" info "$1" \
+		| awk -F '	' '$1 == "kpac" { print $3; exit }')" --requires "$("$kpac" info "$1" \
 		| awk -F '	' '$1 == "requires" { printf "%s ", $2 }')"; then
 		echo "kpac-sign: $1: fails the package check above" >&2
 		status=1

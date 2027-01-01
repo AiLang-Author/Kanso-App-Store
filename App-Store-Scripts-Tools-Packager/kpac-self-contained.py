@@ -2,7 +2,7 @@
 """Make a staged app package find its own libraries.
 
 usage: App-Store-Scripts-Tools-Packager/kpac-self-contained.py STAGE [--base ROOT] [--check]
-       [--requires "NAME ..."] [--json]
+       [--requires "NAME ..."] [--package NAME] [--json]
 
 For every ELF file under STAGE, each NEEDED library is looked up in the
 package first. RUNPATH becomes $ORIGIN plus the $ORIGIN-relative folders
@@ -27,6 +27,12 @@ than the Kanso GCC major version (13 for 2027: the toolchain, read from
 $KANSO_CC, default ~/kanso-br/host/bin/x86_64-buildroot-linux-gnu-gcc).
 Any GCC of that major version passes; clang and other GCC versions do not.
 A stripped file with no .comment is judged by its symbol versions alone.
+
+--package names the package, for the one exception to the compiler rule:
+Chromium builds only with the clang it brings. In the package "chromium",
+files below usr/lib/kanso/chromium/ may come from that clang, and may hold
+the GCC 12.3.0 start files its build links. Every other check still applies
+to them, and the exception helps no other package, folder or compiler.
 
 --json, with --check, prints one JSON object instead, described in README.md.
 
@@ -141,6 +147,24 @@ def gcc_major(line):
     return found.group(1) if found else None
 
 
+# Package -> the folder and the compiler lines it may have besides our GCC.
+COMPILER_EXCEPTIONS = {
+    "chromium": ("usr/lib/kanso/chromium/", (
+        r"(?:Chromium )?clang version \S+ \(https://chromium\.googlesource\.com/"
+        r"a/external/github\.com/llvm/llvm-project [0-9a-f]{40}\)",
+        r"GCC: \(Buildroot 2024\.02\) 12\.3\.0",
+    )),
+}
+
+
+def compiler_allowed(package, rel, line):
+    """True when this package may ship this file from this compiler."""
+    import re
+    folder, allowed = COMPILER_EXCEPTIONS.get(package, (None, ()))
+    return folder is not None and rel.startswith(folder) \
+        and any(re.fullmatch(each, line) for each in allowed)
+
+
 def toolchain_compiler(cc):
     """The .comment line the Kanso toolchain writes: compile an empty unit."""
     import tempfile
@@ -223,6 +247,7 @@ def main(argv):
         root = argv[argv.index("--base") + 1]
     patchelf = os.environ.get("PATCHELF",
                               os.path.expanduser("~/kanso-br/host/bin/patchelf"))
+    package = argv[argv.index("--package") + 1] if "--package" in argv else ""
     requires = set()
     if "--requires" in argv:
         requires = set(argv[argv.index("--requires") + 1].split())
@@ -253,7 +278,8 @@ def main(argv):
             if check:
                 major = gcc_major(toolchain)
                 for other in sorted(compilers(path)):
-                    if gcc_major(other) != major:
+                    if gcc_major(other) != major \
+                            and not compiler_allowed(package, rel, other):
                         found.append(("compiler", rel, "built by %s, not GCC %s"
                                       % (other, major)))
                 reach = set()
