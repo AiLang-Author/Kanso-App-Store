@@ -4854,7 +4854,7 @@ MainWindow::UpdateTitle()
 	if (engine_ok()) {
 		const char* backend = engine_backend();
 		title << " - MediaWerks";
-		if (backend == NULL || strcmp(backend, "ALSA") != 0)
+		if (backend == NULL || strcmp(backend, "PipeWire") != 0)
 			title << " [no sound card]";
 	}
 	else

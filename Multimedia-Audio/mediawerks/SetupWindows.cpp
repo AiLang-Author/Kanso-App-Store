@@ -2263,14 +2263,14 @@ public:
 			"Buffer size:", sizes, 7, number_index(sizes, 7, now.bufferSize),
 			110);
 		audio->AddChild(new BStringView(BRect(16, 120, 570, 140), "buffers",
-			"Smaller answers faster, larger does not crackle. Two different "
-			"cards use at least 1024."));
+			"Smaller answers faster, larger does not crackle. Kanso's clock is "
+			"256 frames."));
 		fHear = add_check(audio, BRect(16, 152, 570, 174), "hear",
 			"Play the input of an armed audio track (not with a microphone "
 			"near speakers)", now.hearArmed);
 		audio->AddChild(new BStringView(BRect(16, 190, 570, 210), "direct",
-			"A card that is chosen as output here is not free for other "
-			"programs."));
+			"Playback follows Kanso. Stereo fills a 5.1 output, and a 5.1 mix "
+			"folds down."));
 		audio->AddChild(new BStringView(BRect(16, 212, 570, 232), "where",
 			"The inputs, outputs and MIDI channels of each track are under "
 			"Send in the console."));

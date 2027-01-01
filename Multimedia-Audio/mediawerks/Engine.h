@@ -6,7 +6,7 @@
 #include <vector>
 #include <time.h>
 
-// libardour. Playback uses ALSA pcm "default" (PipeWire). Dummy is the fallback.
+// libardour. Playback is a PipeWire client. Dummy is the fallback.
 
 namespace ARDOUR { class Plugin; }
 
@@ -17,7 +17,7 @@ void engine_shutdown();
 bool engine_ok();
 const char* engine_status();
 const char* engine_detail();
-// "ALSA" when a sound card is running, "Dummy" otherwise.
+// "PipeWire" when the stream is running, "Dummy" otherwise.
 const char* engine_backend();
 
 void engine_roll();
@@ -120,14 +120,13 @@ float engine_set_gain(const char* name, float position);
 float engine_set_pan(const char* name, float pan);
 bool engine_set_mute(const char* name, int on);
 bool engine_set_solo(const char* name, int on);
-// on selects MonitorInput. Off selects MonitorDisk. This does not open
-// a capture device and does not change the ALSA input.
+// on selects MonitorInput. Off selects MonitorDisk. Capture stays the
+// PipeWire stream opened with the engine.
 bool engine_set_monitor(const char* name, int on);
 // Writes rec_enable_control. A bus or the master has none, and the
 // call returns false so the button can stay put. Arming a track with
 // no input connects system:capture when that port exists, otherwise
-// another route's output. The ALSA input device stays closed: the
-// default capture device does not finish configuring.
+// another route's output.
 bool engine_set_rec(const char* name, int on);
 // Session record plus roll. Stop ends the take and the next
 // engine_record_finished() reloads the new region.

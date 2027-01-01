@@ -27,7 +27,7 @@ cp -n "$HERE/../engine/libs/ardour/revision.cc" "$HERE/../engine/libs/ardour/con
 	"$OUT/engine/libs/ardour/" 2>/dev/null || true
 cd "$OUT/engine"
 [ -f build/c4che/_cache.py ] || python3 waf configure --prefix="$P" --libdir="$P/lib" \
-	--with-backends=alsa --cxx17 --no-phone-home --noconfirm --no-lrdf --optimize \
+	--with-backends=alsa,pipewire --cxx17 --no-phone-home --noconfirm --no-lrdf --optimize \
 	--boost-include="$P/include"
 [ "${1:-}" = configure ] && exit
 python3 waf build -j"${JOBS:-4}"

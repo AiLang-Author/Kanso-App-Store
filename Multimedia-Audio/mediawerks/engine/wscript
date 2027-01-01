@@ -1160,6 +1160,7 @@ def configure(conf):
 
     if re.search ("linux", sys.platform) is not None and Options.options.dist_target != 'mingw':
         autowaf.check_pkg(conf, 'libpulse', uselib_store='PULSEAUDIO', mandatory=False)
+        autowaf.check_pkg(conf, 'libpipewire-0.3', uselib_store='PIPEWIRE', mandatory=False)
 
     if re.search ("openbsd", sys.platform) is not None:
         conf.env.append_value('LDFLAGS', '-L/usr/X11R6/lib')
@@ -1398,6 +1399,8 @@ int main () { __int128 x = 0; return 0; }
             backends += ['jack']
         if conf.is_defined('HAVE_PULSEAUDIO'):
             backends += ['pulseaudio']
+        if conf.is_defined('HAVE_PIPEWIRE'):
+            backends += ['pipewire']
 
         if re.search ("linux", sys.platform) is not None and Options.options.dist_target != 'mingw':
             backends += ['alsa']
@@ -1416,6 +1419,7 @@ int main () { __int128 x = 0; return 0; }
     conf.env['BUILD_PABACKEND'] = any('portaudio' in b for b in backends)
     conf.env['BUILD_CORECRAPPITA'] = any('coreaudio' in b for b in backends)
     conf.env['BUILD_PULSEAUDIO'] = any('pulseaudio' in b for b in backends)
+    conf.env['BUILD_PIPEWIRE'] = any(b == 'pipewire' for b in backends)
 
     if backends == [''] or not (
                conf.env['BUILD_JACKBACKEND']
@@ -1451,6 +1455,9 @@ int main () { __int128 x = 0; return 0; }
 
     if conf.env['BUILD_PULSEAUDIO'] and not conf.is_defined('HAVE_PULSEAUDIO'):
         conf.fatal("PulseAudio Backend requires libpulse-dev")
+
+    if conf.env['BUILD_PIPEWIRE'] and not conf.is_defined('HAVE_PIPEWIRE'):
+        conf.fatal("PipeWire Backend requires libpipewire-0.3")
 
     set_compiler_flags (conf, Options.options)
 

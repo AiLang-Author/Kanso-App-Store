@@ -747,9 +747,8 @@ log_master(ARDOUR::Session* session)
 	}
 }
 
-// ALSA "default" is the PipeWire plugin. The socket belongs to the
-// signed-in user. ARDOUR_ALSA_DEVICE skips the hw card scan. Debug 512
-// forces two channels. Never hw:1,11.
+// Playback is a PipeWire stream. The socket belongs to the signed-in user.
+// A saved card id is logged and left unused: Kanso already chose the device.
 // Why the chosen devices are not the ones in use. Empty when they are.
 static std::string gAudioProblem;
 
@@ -772,90 +771,10 @@ physical_ports(ARDOUR::DataType type, bool capture)
 	return found;
 }
 
-// out is "default" for the output that Kanso plays through, or a card as
-// "hw:ID,0". in is empty for no input, or a card. The input is opened on the
-// card itself: Kanso links programs that play, not programs that record, and
-// a capture stream from "default" would wait for its link forever.
+// Opens the PipeWire stream Kanso is already driving. A saved card id is not
+// an ALSA device name here.
 static bool
-open_alsa(ARDOUR::AudioEngine* engine, float rate, const std::string& out,
-	const std::string& in, float inRate, int buffer)
-{
-	// The engine takes the device from here, by name.
-	setenv("ARDOUR_ALSA_DEVICE", out.c_str(), 1);
-	setenv("ARDOUR_ALSA_DEBUG", "512", 1);
-	bool one = in == out;
-	if (in.empty() || one)
-		unsetenv("ARDOUR_ALSA_EXT");
-	else {
-		// Two cards have two clocks. The engine keeps them together, and
-		// with a small buffer a hiccup of either costs a second of sound.
-		buffer = std::max(buffer, 1024);
-		char second[160];
-		snprintf(second, sizeof(second), "%s@%d/%d*3", in.c_str(),
-			(int)inRate, buffer);
-		setenv("ARDOUR_ALSA_EXT", second, 1);
-	}
-	// A new backend would pull the ports from under an open session.
-	std::shared_ptr<ARDOUR::AudioBackend> backend
-		= engine->current_backend_name() == "ALSA" ? engine->current_backend()
-			: engine->set_backend("ALSA", "ardour-ui", "");
-	if (!backend) {
-		fprintf(stderr, "engine: ALSA backend was not created\n");
-		return false;
-	}
-	const std::string none = ARDOUR::AudioBackend::get_standard_device_name(
-		ARDOUR::AudioBackend::DeviceNone);
-	if (backend->set_input_device_name(one ? out : none) != 0
-		|| backend->set_output_device_name(out) != 0) {
-		fprintf(stderr, "engine: ALSA device was rejected\n");
-		return false;
-	}
-	// The sequencer lets other programs use the keyboards too, and finds
-	// those that are plugged in later.
-	std::vector<std::string> options = backend->enumerate_midi_options();
-	std::string midi = none;
-	for (size_t i = 0; i < options.size(); i++) {
-		if (options[i].find("sequencer") != std::string::npos)
-			midi = options[i];
-	}
-	if (access("/dev/snd/seq", R_OK | W_OK) != 0)
-		midi = none;
-	if (backend->set_midi_option(midi) != 0) {
-		fprintf(stderr, "engine: ALSA MIDI option was rejected\n");
-		backend->set_midi_option(none);
-	}
-	if (engine->set_sample_rate(rate) != 0) {
-		fprintf(stderr, "engine: ALSA sample rate was rejected\n");
-		return false;
-	}
-	if (engine->set_buffer_size((uint32_t)buffer) != 0)
-		fprintf(stderr, "engine: ALSA kept its default buffer size\n");
-	if (engine->start() != 0) {
-		fprintf(stderr, "engine: ALSA did not start: %s\n",
-			engine->get_last_backend_error().c_str());
-		return false;
-	}
-	// The card may have run at another rate than asked. Everything would play
-	// at the wrong pitch.
-	if (fabs((double)engine->sample_rate() - (double)rate) > 1.0
-		|| physical_ports(ARDOUR::DataType::AUDIO, false).empty()) {
-		engine->stop();
-		fprintf(stderr, "engine: ALSA %s cannot play at %.0f\n", out.c_str(),
-			rate);
-		return false;
-	}
-	fprintf(stderr, "engine: ALSA out %s in %s buffer %d, %d inputs, midi %s\n",
-		out.c_str(), in.empty() ? "none" : in.c_str(),
-		(int)engine->samples_per_cycle(),
-		(int)physical_ports(ARDOUR::DataType::AUDIO, true).size(),
-		backend->midi_option().c_str());
-	return true;
-}
-
-// Opens the devices from the options, and says in gAudioProblem what had to
-// be left out.
-static bool
-start_alsa(ARDOUR::AudioEngine* engine, float rate)
+start_pipewire(ARDOUR::AudioEngine* engine, float rate)
 {
 	char runtime[64];
 	const char* env = getenv("XDG_RUNTIME_DIR");
@@ -866,50 +785,46 @@ start_alsa(ARDOUR::AudioEngine* engine, float rate)
 			(unsigned)geteuid());
 	setenv("XDG_RUNTIME_DIR", runtime, 0);
 	setenv("PIPEWIRE_RUNTIME_DIR", runtime, 1);
+	unsetenv("ARDOUR_ALSA_DEVICE");
+	unsetenv("ARDOUR_ALSA_DEBUG");
+	unsetenv("ARDOUR_ALSA_EXT");
 
 	Options chosen = options();
-	const std::string system = "default";
-	std::string out = chosen.audioOutput.empty() ? system : chosen.audioOutput;
-	std::string in = chosen.audioInput;
 	gAudioProblem.clear();
-	// A second card that does not know the song's rate is converted.
-	std::vector<float> rates(1, rate);
-	if (!in.empty() && in != out) {
-		if (rate != 48000)
-			rates.push_back(48000);
-		if (rate != 44100)
-			rates.push_back(44100);
+	if (!chosen.audioOutput.empty() || !chosen.audioInput.empty())
+		fprintf(stderr, "engine: saved card output '%s' input '%s' follows Kanso\n",
+			chosen.audioOutput.c_str(), chosen.audioInput.c_str());
+
+	std::shared_ptr<ARDOUR::AudioBackend> backend
+		= engine->current_backend_name() == "PipeWire" ? engine->current_backend()
+			: engine->set_backend("PipeWire", "MediaWerks", "");
+	if (!backend) {
+		fprintf(stderr, "engine: PipeWire backend was not created\n");
+		return false;
 	}
-	bool open = false;
-	for (size_t i = 0; i < rates.size(); i++) {
-		if (open)
-			engine->stop();
-		open = open_alsa(engine, rate, out, in, rates[i], chosen.bufferSize);
-		if (!open || in.empty()
-			|| !physical_ports(ARDOUR::DataType::AUDIO, true).empty())
-			break;
+	if (engine->set_sample_rate(rate) != 0) {
+		fprintf(stderr, "engine: PipeWire sample rate was rejected\n");
+		return false;
 	}
-	if (!open && out != system) {
-		gAudioProblem = "The chosen audio output could not be opened. It may "
-			"be unplugged, in use by Kanso or another program, or not made "
-			"for this song's sample rate. The system output is used.";
-		open = open_alsa(engine, rate, system, in, rate,
-			chosen.bufferSize);
+	uint32_t buffer = chosen.bufferSize > 0 ? (uint32_t)chosen.bufferSize : 256;
+	if (engine->set_buffer_size(buffer) != 0)
+		fprintf(stderr, "engine: PipeWire kept its default buffer size\n");
+	if (engine->start() != 0) {
+		fprintf(stderr, "engine: PipeWire did not start: %s\n",
+			engine->get_last_backend_error().c_str());
+		return false;
 	}
-	if (!open) {
-		// As plain as it gets.
-		open = open_alsa(engine, rate, system, "", rate, 256);
+	if (fabs((double)engine->sample_rate() - (double)rate) > 1.0
+		|| physical_ports(ARDOUR::DataType::AUDIO, false).empty()) {
+		engine->stop();
+		fprintf(stderr, "engine: PipeWire cannot play at %.0f\n", rate);
+		return false;
 	}
-	if (open && !in.empty()
-		&& physical_ports(ARDOUR::DataType::AUDIO, true).empty()) {
-		if (!gAudioProblem.empty())
-			gAudioProblem += "\n\n";
-		gAudioProblem += "The chosen audio input could not be opened. It may "
-			"be unplugged or in use by another program. There is no input.";
-	}
-	if (!gAudioProblem.empty())
-		fprintf(stderr, "engine: audio problem: %s\n", gAudioProblem.c_str());
-	return open;
+	fprintf(stderr, "engine: PipeWire buffer %d, %d playback, %d capture\n",
+		(int)engine->samples_per_cycle(),
+		(int)physical_ports(ARDOUR::DataType::AUDIO, false).size(),
+		(int)physical_ports(ARDOUR::DataType::AUDIO, true).size());
+	return true;
 }
 
 bool
@@ -1221,8 +1136,8 @@ engine_start(const char* session_dir, const char* snapshot)
 			return false;
 		}
 		gBackend = "Dummy";
-		if (start_alsa(engine, rate))
-			gBackend = "ALSA";
+		if (start_pipewire(engine, rate))
+			gBackend = "PipeWire";
 		else if (!start_dummy(engine, rate))
 			return false;
 
@@ -1262,15 +1177,15 @@ engine_start(const char* session_dir, const char* snapshot)
 		}
 
 		char line[640];
-		if (gBackend == "ALSA") {
+		if (gBackend == "PipeWire") {
 			snprintf(line, sizeof(line),
 				"Connected to libardour.\n"
-				"Backend: ALSA\n"
+				"Backend: PipeWire\n"
 				"Session: %s (%s)\n"
 				"Folder: %s\n"
 				"Sample rate: %.0f\n"
 				"Routes: %s\n"
-				"Tracks sum through Master to system playback.",
+				"Tracks sum through Master to Kanso. Stereo fills a 5.1 output.",
 				snapshot, session->writable() ? "writable" : "read-only",
 				session_dir, rate, routes.c_str());
 		} else {
@@ -3312,62 +3227,11 @@ engine_set_midi_channel(const char* name, bool out, int channel)
 	return true;
 }
 
-// The sound cards, from the kernel's own list. "hw:ID,0" stays the same when
-// cards are plugged in another order.
+// Playback follows the device Kanso already opened. Cards are not offered.
 std::vector<EngineDevice>
 engine_audio_devices()
 {
-	std::map<int, std::pair<std::string, std::string> > cards;
-	std::vector<EngineDevice> found;
-	char line[512];
-	FILE* file = fopen("/proc/asound/cards", "r");
-	if (file == NULL)
-		return found;
-	while (fgets(line, sizeof(line), file) != NULL) {
-		int number = 0;
-		char id[64];
-		// " 0 [Intel          ]: HDA-Intel - HDA Intel"
-		if (sscanf(line, " %d [%63[^] ]", &number, id) != 2)
-			continue;
-		line[strcspn(line, "\n")] = '\0';
-		const char* name = strstr(line, " - ");
-		cards[number] = std::make_pair(std::string(id),
-			std::string(name != NULL ? name + 3 : id));
-	}
-	fclose(file);
-	file = fopen("/proc/asound/pcm", "r");
-	if (file == NULL)
-		return found;
-	std::map<int, int> each;
-	std::vector<int> owner;
-	std::vector<std::string> part;
-	while (fgets(line, sizeof(line), file) != NULL) {
-		int card = 0;
-		int number = 0;
-		char id[128];
-		// "00-03: HDMI 0 : HDMI 0 : playback 1 : capture 1"
-		if (sscanf(line, "%d-%d: %127[^:]", &card, &number, id) != 3
-			|| cards.find(card) == cards.end())
-			continue;
-		EngineDevice device;
-		device.id = "hw:" + cards[card].first + "," + std::to_string(number);
-		device.name = cards[card].second;
-		device.output = strstr(line, ": playback ") != NULL;
-		device.input = strstr(line, ": capture ") != NULL;
-		found.push_back(device);
-		each[card]++;
-		owner.push_back(card);
-		part.push_back(id);
-	}
-	fclose(file);
-	for (size_t i = 0; i < found.size(); i++) {
-		if (each[owner[i]] < 2)
-			continue;
-		size_t end = part[i].find_last_not_of(' ');
-		found[i].name += ", " + part[i].substr(0, end + 1) + " ("
-			+ found[i].id.substr(found[i].id.rfind(',') + 1) + ")";
-	}
-	return found;
+	return std::vector<EngineDevice>();
 }
 
 bool
@@ -3387,7 +3251,11 @@ engine_audio_restart()
 	gAudioLost.store(false);
 	gAudioClosing = true;
 	engine->stop();
-	bool ok = start_alsa(engine, (float)session->nominal_sample_rate());
+	bool ok = start_pipewire(engine, (float)session->nominal_sample_rate());
+	if (ok)
+		gBackend = "PipeWire";
+	else if (start_dummy(engine, (float)session->nominal_sample_rate()))
+		ok = true;
 	gAudioClosing = false;
 	fprintf(stderr, "engine: audio restarted %d\n", ok ? 1 : 0);
 	return ok;
