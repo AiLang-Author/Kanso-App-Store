@@ -247,8 +247,8 @@ void SplitWindow::MessageReceived(BMessage* msg)
 				string cattext = (*iterc)->Text();
 				if (cattext.length() == 0 && amt != 0)
 				{
-					char buffer[30];
-					sprintf(buffer, "Amount but no Category given for Line %i", i);
+					char buffer[64];
+					snprintf(buffer, sizeof(buffer), "Amount but no Category given for Line %i", i);
 					BAlert* alert = new BAlert("Split Error", buffer, "OK");
 					alert->Go();
 					delete scatlist;
