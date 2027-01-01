@@ -22,10 +22,12 @@ Command-line packages are installed elsewhere: only rule 4 applies to them.
 The lists are the installer's. When it changes, change them here too;
 tests/test_install_check.py compares them with a Kanso OS checkout.
 
-usage: kpac-install-check.py <file.kpac> [...]
+usage: kpac-install-check.py [--json] <file.kpac> [...]
+--json prints one JSON object instead, described in README.md.
 KPAC names the kpac binary (default: kpac on PATH).
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -272,11 +274,25 @@ def clashes(packages):
     return found
 
 
+def print_json(packages, both):
+    rows = [{"package": package.name, "version": package.version,
+             "message": text}
+            for package in packages
+            for text in check(package) + both.get(package.path, [])]
+    print(json.dumps({"tool": "kpac-install-check", "format": 1,
+        "ok": not rows, "blocks_signing": True, "findings": rows}))
+    return 1 if rows else 0
+
+
 def main(argv):
+    as_json = "--json" in argv
+    argv = [arg for arg in argv if arg != "--json"]
     if not argv or any(arg.startswith("-") for arg in argv):
-        sys.exit("usage: kpac-install-check.py <file.kpac> [...]")
+        sys.exit("usage: kpac-install-check.py [--json] <file.kpac> [...]")
     packages = [Package(path) for path in argv]
     both = clashes(packages)
+    if as_json:
+        return print_json(packages, both)
     failed = False
     for package in packages:
         problems = check(package) + both.get(package.path, [])

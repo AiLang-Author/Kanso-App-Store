@@ -9,6 +9,7 @@ Kanso OS checkout; without one that test is skipped.
 """
 
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -111,6 +112,17 @@ class Install(unittest.TestCase):
     def test_shared_directory(self):
         members = ["usr/lib/kanso/add-ons/media/VST3/"]
         self.good(self.package("a", members), self.package("b", members))
+
+    def test_json(self):
+        path = self.package("a", ["usr/share/licenses/a/MIT"])
+        status, text = self.check("--json", path)
+        report = json.loads(text)
+        self.assertEqual(status, 1)
+        self.assertFalse(report["ok"])
+        self.assertTrue(report["blocks_signing"])
+        self.assertIn("is outside", report["findings"][0]["message"])
+        status, text = self.check("--json", self.package("b", ["usr/bin/B"]))
+        self.assertEqual((status, json.loads(text)["findings"]), (0, []))
 
     def test_lists_are_the_installers(self):
         source = os.path.join(

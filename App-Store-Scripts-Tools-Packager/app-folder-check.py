@@ -4,6 +4,9 @@
 usage: python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py <Category>/<app> [...]
        python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py --all [--report FILE]
 
+--json prints one JSON object instead, described in README.md. The exit code
+is the same.
+
 --before-test leaves out rule 18, the test record. A new version has to be
 built once before anyone can test it. kpac-sign.sh never passes it.
 
@@ -22,6 +25,7 @@ import collections
 import fnmatch
 import functools
 import importlib.util
+import json
 import multiprocessing
 import os
 import re
@@ -789,6 +793,32 @@ def write_report(path, results):
         handle.write("\n".join(lines) + "\n")
 
 
+def print_json(root, results):
+    """The findings as one JSON object. README.md describes the fields."""
+    folders = []
+    rows = []
+    for spec, findings in results:
+        folders.append({"folder": spec, "ok": not findings,
+            "version": package_version(Folder(root, spec))})
+        rows += [{"folder": spec, "rule": finding.rule,
+            "rule_name": RULE_NAMES[finding.rule], "file": finding.path,
+            "line": finding.line, "message": finding.reason,
+            "upstream": finding.origin} for finding in findings]
+    print(json.dumps({"tool": "app-folder-check", "format": 1,
+        "ok": not rows, "blocks_signing": False, "folders": folders,
+        "findings": rows}))
+
+
+def print_text(results):
+    for spec, findings in results:
+        for finding in findings:
+            print("FAIL %s %d %s:%d %s%s" % ((spec,) + finding[:4] + (
+                " [upstream: %s]" % finding.origin
+                if finding.origin else "",)))
+        print("FAIL %s (%d findings)" % (spec, len(findings)) if findings
+            else "PASS %s" % spec)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Check app source folders against APP_POLICY.md.")
@@ -797,6 +827,8 @@ def main():
     parser.add_argument("--report", metavar="FILE")
     parser.add_argument("--before-test", action="store_true",
         help="leave out rule 18, for the build that will be tested")
+    parser.add_argument("--json", action="store_true",
+        help="print one JSON object instead of lines")
     options = parser.parse_args()
     if options.all == bool(options.folders):
         parser.error("give either folders or --all")
@@ -809,16 +841,12 @@ def main():
         problem = bad_spec(root, spec)
         if problem:
             parser.error("%s: %s" % (spec, problem))
-    results = []
-    for spec, findings in check_all(
-            root, folders or all_folders(root), options.before_test):
-        results.append((spec, findings))
-        for finding in findings:
-            print("FAIL %s %d %s:%d %s%s" % ((spec,) + finding[:4] + (
-                " [upstream: %s]" % finding.origin
-                if finding.origin else "",)))
-        print("FAIL %s (%d findings)" % (spec, len(findings)) if findings
-            else "PASS %s" % spec)
+    results = check_all(
+        root, folders or all_folders(root), options.before_test)
+    if options.json:
+        print_json(root, results)
+    else:
+        print_text(results)
     if options.report:
         write_report(options.report, results)
     return 1 if any(findings for _, findings in results) else 0
