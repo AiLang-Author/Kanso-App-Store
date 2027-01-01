@@ -242,6 +242,9 @@ def check(package):
     problems = []
     if package.name in CORE_PACKAGES and package.name != STORE_PACKAGE:
         problems.append("the name %s is kept for the system" % package.name)
+    if package.name == SDK_PACKAGE and package.kind == "cli":
+        problems.append("the SDK is marked kind cli, which installs only its "
+                        "commands and leaves out the compiler behind them")
     for path in sorted(package.files):
         why = file_problem(package, "/" + path)
         if why:

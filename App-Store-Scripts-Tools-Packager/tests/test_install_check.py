@@ -92,6 +92,7 @@ class Install(unittest.TestCase):
         members = ["usr/include/stdio.h", "usr/lib/crt1.o", "usr/lib/libc.so"]
         self.good(self.package("kanso-sdk", members))
         self.bad("is outside", self.package("a", members))
+        self.bad("marked kind cli", self.package("kanso-sdk", members, "cli"))
 
     def test_core(self):
         self.bad("program of the system",
