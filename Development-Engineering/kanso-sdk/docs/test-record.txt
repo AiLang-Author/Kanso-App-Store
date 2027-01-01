@@ -17,3 +17,15 @@ Test 2: perl XS module build
   PASS
 
 Gate: grep -rlI '/home/bob' on the stage found nothing.
+
+kanso-sdk 2.0.2 test record
+2027-01-01
+
+Built with: the 2.0.1 build output, packed again without "kind cli"
+Tested on:  Kanso R5.1 (real PC), scratch root and scratch database
+Installed:  kpac_activate, the code the App Store helper uses
+
+2.0.1: gcc fails with "cannot execute 'cc1'". Only usr/bin was installed.
+2.0.2, new install and upgrade from 2.0.1: hello.c, hello.cpp and make
+build and run. hello-kanso compiles and links.
+Not tested: an install through the App Store window, a CMake project.

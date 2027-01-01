@@ -7,7 +7,7 @@
 # BR_OUT                buildroot output folder (readelf)
 # KANSO_BASE_PROVIDES   list of the libraries Kanso OS itself has
 # KPAC                  kpac program (default: kpac on PATH)
-# VERSION               package version (default 2.0.1)
+# VERSION               package version (default 2.0.2)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -16,7 +16,7 @@ OUT=${OUT:-$HOME/kanso-sdk-out}
 OS=${KANSO_OS_DIR:?set KANSO_OS_DIR to a Kanso OS checkout}
 READELF=${BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-readelf
 KPAC=${KPAC:-kpac}
-VERSION=${VERSION:-2.0.1}
+VERSION=${VERSION:-2.0.2}
 FILES=$HERE/buildroot/package/kanso-sdk
 T=x86_64-buildroot-linux-gnu
 S=$OUT/kpac/stage
@@ -61,13 +61,16 @@ for t in make cmake ninja; do
 	mv "$U/bin/$t" "$U/bin/$t.kanso"; install -m755 "$FILES/wrap-$t" "$U/bin/$t"
 done
 
+# Not "kind cli". For that kind kpac-activate installs only the commands in
+# usr/bin, so gcc cannot find cc1, the headers or the start files. Without a
+# kind, the files go to their real places, which the installer allows for
+# kanso-sdk.
 META=$OUT/kpac/kanso-sdk.meta
 cat > "$META" <<END
 name kanso-sdk
 version $VERSION
 architecture x86_64
 summary GCC 13.2 compiler and build tools for making programs on Kanso
-kind cli
 net no
 provides kanso-sdk = $VERSION
 requires kanso_base >= 2026.4
