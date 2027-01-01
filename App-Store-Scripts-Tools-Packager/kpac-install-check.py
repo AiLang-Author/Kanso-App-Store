@@ -9,9 +9,11 @@ every user's machine. This applies the same rules before it is signed:
 1. A file or link of an app may only be under PROGRAM_PREFIXES. Below
    /usr/lib/kanso/lib is for library packages only.
 2. A library package may only write in /usr/lib/kanso/lib/<package>/.
-3. kanso-sdk may write the compiler's files too.
+3. kanso-sdk may write the compiler's files too. kanso-system, which updates
+   the system itself, may write the system's folders, but not the kernel
+   modules, the database server or the signing key.
 4. No package may carry the programs or use the names of the system's core
-   apps, except the App Store's own package.
+   apps, except the App Store's own package and the system's.
 5. A directory outside SHARED_DIRS belongs to one package. Two packages of
    one run that have the same one cannot be installed together. Neither can
    two that carry the same file, unless one conflicts with the other by
@@ -47,7 +49,11 @@ LIB_PARENTS = {"usr", "usr/lib", "usr/lib/kanso", "usr/lib/kanso/lib"}
 
 CORE_PACKAGES = {
     "deskbar", "filemanager", "tracker", "depot", "drivesetup", "installer",
+    "kanso-system", "kanso-updater",
 }
+# The core names that are published as packages. kanso-updater is the one-time
+# step for systems older than 2026.4.1.
+CORE_PUBLISHED = {"depot", "kanso-system", "kanso-updater"}
 STORE_PACKAGE = "depot"
 CORE_PATHS = {
     "/usr/bin/Deskbar",
@@ -62,6 +68,17 @@ CORE_PATHS = {
     "/usr/lib/kanso/apps/Installer.so",
 }
 STORE_PATHS = {"/usr/bin/Depot", "/usr/lib/kanso/apps/Depot.so"}
+
+# vfs/system_update.cpp, path_ok
+SYSTEM_PACKAGE = "kanso-system"
+SYSTEM_PREFIXES = (
+    "/usr/bin/", "/usr/sbin/", "/usr/lib/", "/usr/libexec/", "/usr/share/",
+    "/sbin/",
+)
+SYSTEM_DENIED = (
+    "/usr/lib/modules/", "/usr/lib/postgresql/", "/usr/bin/postgres",
+    "/usr/share/kanso/keys/",
+)
 
 SDK_PACKAGE = "kanso-sdk"
 SDK_PREFIXES = (
@@ -205,6 +222,12 @@ def sdk_ok(path):
 
 def file_problem(package, path):
     """Why the installer refuses this file, or None."""
+    if package.name == SYSTEM_PACKAGE:
+        if (components_ok(path) and "\n" not in path
+                and under(path, SYSTEM_PREFIXES)
+                and not path.startswith(SYSTEM_DENIED)):
+            return None
+        return "is outside what a system update may replace"
     if path in CORE_PATHS and not (
             package.name == STORE_PACKAGE and path in STORE_PATHS):
         return "is a program of the system"
@@ -242,7 +265,7 @@ def dir_problem(package, path):
 
 def check(package):
     problems = []
-    if package.name in CORE_PACKAGES and package.name != STORE_PACKAGE:
+    if package.name in CORE_PACKAGES - CORE_PUBLISHED:
         problems.append("the name %s is kept for the system" % package.name)
     if package.name == SDK_PACKAGE and package.kind == "cli":
         problems.append("the SDK is marked kind cli, which installs only its "
@@ -263,7 +286,8 @@ def clashes(packages):
     found = {}
     owners = {}
     for package in packages:
-        if package.kind == "cli":
+        # A system update replaces the system's files and does not own them.
+        if package.kind == "cli" or package.name == SYSTEM_PACKAGE:
             continue
         for path in sorted((package.dirs - SHARED_DIRS) | package.files):
             other = owners.setdefault(path, package)
