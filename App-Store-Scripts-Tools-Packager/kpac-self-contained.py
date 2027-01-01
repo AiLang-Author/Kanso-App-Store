@@ -2,14 +2,14 @@
 """Make a staged app package find its own libraries.
 
 usage: App-Store-Scripts-Tools-Packager/kpac-self-contained.py STAGE [--base ROOT] [--check]
-       [--requires "NAME ..."]
+       [--requires "NAME ..."] [--json]
 
 For every ELF file under STAGE, each NEEDED library is looked up in the
 package first. RUNPATH becomes $ORIGIN plus the $ORIGIN-relative folders
 that hold those libraries, so the package loads with no LD_LIBRARY_PATH
 and no path from the build machine. A NEEDED name the package does not
-ship must be in the base system (ROOT, default ~/kanso-br/target: lib,
-lib64, usr/lib). Anything else is reported and the exit code is 1.
+ship must be in the base system (ROOT, default $KANSO_TARGET, then
+~/kanso-br/target: lib, lib64, usr/lib). Anything else is reported and the exit code is 1.
 
 --requires lists what the package's metadata requires. A NEEDED library
 that is neither in the package nor in the base system is accepted only
@@ -28,9 +28,12 @@ $KANSO_CC, default ~/kanso-br/host/bin/x86_64-buildroot-linux-gnu-gcc).
 Any GCC of that major version passes; clang and other GCC versions do not.
 A stripped file with no .comment is judged by its symbol versions alone.
 
+--json, with --check, prints one JSON object instead, described in README.md.
+
 Needs patchelf (default ~/kanso-br/host/bin/patchelf, or $PATCHELF) and
 readelf.
 """
+import json
 import os
 import subprocess
 import sys
@@ -189,6 +192,17 @@ def expand(entry, path, stage):
     return os.path.normpath(os.path.join(stage, entry.lstrip("/")))
 
 
+def print_findings(found, as_json):
+    if as_json:
+        rows = [{"kind": kind, "file": rel, "message": text}
+                for kind, rel, text in found]
+        print(json.dumps({"tool": "kpac-self-contained", "format": 1,
+            "ok": not rows, "blocks_signing": True, "findings": rows}))
+        return
+    for kind, rel, text in found:
+        print("%-8s %s %s" % (kind, rel, text))
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__, file=sys.stderr)
@@ -198,8 +212,13 @@ def main(argv):
         # A misplaced option here used to check nothing and report success.
         print("no such folder: %s" % argv[1], file=sys.stderr)
         return 2
-    root = os.path.expanduser("~/kanso-br/target")
+    root = os.environ.get(
+        "KANSO_TARGET", os.path.expanduser("~/kanso-br/target"))
     check = "--check" in argv
+    as_json = "--json" in argv
+    if as_json and not check:
+        print("--json needs --check", file=sys.stderr)
+        return 2
     if "--base" in argv:
         root = argv[argv.index("--base") + 1]
     patchelf = os.environ.get("PATCHELF",
@@ -218,7 +237,7 @@ def main(argv):
     if check and toolchain is None:
         print("cannot run the Kanso toolchain %s" % cc, file=sys.stderr)
         return 2
-    problems = 0
+    found = []
     changed = 0
     for top, _dirs, files in os.walk(stage):
         for name in files:
@@ -230,15 +249,13 @@ def main(argv):
             for lib in needed:
                 if lib not in names and lib not in base \
                         and "so:" + lib not in requires:
-                    print("missing  %s needs %s" % (rel, lib))
-                    problems += 1
+                    found.append(("missing", rel, "needs %s" % lib))
             if check:
                 major = gcc_major(toolchain)
                 for other in sorted(compilers(path)):
                     if gcc_major(other) != major:
-                        print("compiler %s built by %s, not GCC %s"
-                              % (rel, other, major))
-                        problems += 1
+                        found.append(("compiler", rel, "built by %s, not GCC %s"
+                                      % (other, major)))
                 reach = set()
                 has_shared = False
                 for entry in runpath:
@@ -249,8 +266,7 @@ def main(argv):
                         continue
                     target = expand(entry, path, stage)
                     if not target.startswith(stage) or not os.path.isdir(target):
-                        print("escapes  %s RUNPATH %s" % (rel, entry))
-                        problems += 1
+                        found.append(("escapes", rel, "RUNPATH %s" % entry))
                     else:
                         reach.add(target)
                 from_base = []
@@ -260,12 +276,10 @@ def main(argv):
                     if lib in base:
                         from_base.append(lib)
                     elif lib in names:
-                        print("unreached %s needs %s" % (rel, lib))
-                        problems += 1
+                        found.append(("unreached", rel, "needs %s" % lib))
                     elif "so:" + lib in requires and not has_shared:
-                        print("unreached %s needs %s, and its RUNPATH names no"
-                              " required package" % (rel, lib))
-                        problems += 1
+                        found.append(("unreached", rel, "needs %s, and its "
+                            "RUNPATH names no required package" % lib))
                 # A base library must define every version asked of it
                 # (GLIBCXX_3.4.33 from a GCC 13 libstdc++ fails at load).
                 if from_base:
@@ -276,9 +290,8 @@ def main(argv):
                             continue
                         lacking = needs.get(lib, set()) - version_defs(lib_path)
                         if lacking:
-                            print("version  %s needs %s from base %s"
-                                  % (rel, " ".join(sorted(lacking)), lib))
-                            problems += 1
+                            found.append(("version", rel, "needs %s from base %s"
+                                          % (" ".join(sorted(lacking)), lib)))
                 continue
             if not needed:
                 continue
@@ -287,9 +300,10 @@ def main(argv):
                 subprocess.run([patchelf, "--set-rpath", ":".join(want), path],
                                check=True)
                 changed += 1
+    print_findings(found, as_json)
     if not check:
         print("RUNPATH set on %d files" % changed)
-    return 1 if problems else 0
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

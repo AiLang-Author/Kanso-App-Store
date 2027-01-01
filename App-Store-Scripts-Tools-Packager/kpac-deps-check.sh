@@ -2,13 +2,19 @@
 # Check a directory of .kpac files against a base-provides list.
 #
 # The directory is the whole set: base, the library packages, and the
-# apps. usage: kpac-deps-check.sh <base-provides> <dir>
+# apps. usage: kpac-deps-check.sh [--json] <base-provides> <dir>
+# --json prints one JSON object instead, described in README.md.
 # Prints requires nobody provides, and exits 1 if any. Exits 1 when two
 # library packages provide the same so: name. Also lists other shared
 # so: names, and the size of each library file copied into more than one
 # package.
 set -eu
 
+JSON=0
+if [ "${1:-}" = --json ]; then
+	JSON=1
+	shift
+fi
 BASE=${1:?base-provides}
 DIR=${2:?directory of .kpac}
 KPAC=${KPAC:-kpac}
@@ -19,8 +25,8 @@ command -v "$KPAC" >/dev/null 2>&1 || KPAC=/usr/local/bin/kpac
 	exit 2
 }
 
-BASE="$BASE" DIR="$DIR" KPAC="$KPAC" python3 - << 'PY'
-import os, subprocess, sys
+BASE="$BASE" DIR="$DIR" KPAC="$KPAC" JSON="$JSON" python3 - << 'PY'
+import json, os, subprocess, sys
 from collections import defaultdict
 
 base_path = os.environ["BASE"]
@@ -95,6 +101,26 @@ for pkg, name in requires:
         continue
     missing.append((pkg, name))
 
+def clashing_libraries():
+    """so: names that two or more library packages provide."""
+    found = []
+    for name, pkgs in sorted(provides.items()):
+        libs = [pkg for pkg in sorted(set(pkgs)) if kinds.get(pkg) == "lib"]
+        if name.startswith("so:") and len(libs) >= 2:
+            found.append((name, libs))
+    return found
+
+if os.environ["JSON"] == "1":
+    rows = [{"kind": "unprovided", "package": pkg,
+             "message": "requires %s, which nothing provides" % name}
+            for pkg, name in missing]
+    rows += [{"kind": "clash", "package": libs[0],
+              "message": "%s is provided by %s" % (name, ", ".join(libs))}
+             for name, libs in clashing_libraries()]
+    print(json.dumps({"tool": "kpac-deps-check", "format": 1,
+        "ok": not rows, "blocks_signing": False, "findings": rows}))
+    sys.exit(1 if rows else 0)
+
 print("packages %d" % len(packages))
 if missing:
     print("unprovided:")
@@ -104,7 +130,7 @@ else:
     print("unprovided: none")
 
 shared = []
-lib_clash = []
+lib_clash = clashing_libraries()
 for name, pkgs in sorted(provides.items()):
     if not name.startswith("so:"):
         continue
@@ -112,9 +138,6 @@ for name, pkgs in sorted(provides.items()):
     if len(uniq) < 2:
         continue
     shared.append((name, uniq))
-    libs = [pkg for pkg in uniq if kinds.get(pkg) == "lib"]
-    if len(libs) >= 2:
-        lib_clash.append((name, libs))
 if shared:
     print("provided by more than one package:")
     for name, pkgs in shared:

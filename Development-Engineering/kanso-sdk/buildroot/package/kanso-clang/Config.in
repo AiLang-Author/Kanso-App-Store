@@ -4,7 +4,8 @@ config BR2_PACKAGE_KANSO_CLANG
 	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_8
 	select BR2_PACKAGE_ZLIB
 	help
-	  Clang 21, LLD and libclang that run on Kanso, built from source
+	  Clang 21, clangd, LLD and libclang that run on Kanso, built from source
 	  with the SDK's GCC. For projects that need clang: Chromium,
-	  Rust's bindgen, Iceweasel's build. GCC stays the default
+	  Rust's bindgen, Iceweasel's build. clangd is C++ IntelliSense in
+	  VS Code and other editors. GCC stays the default
 	  compiler. Mesa's libLLVM 15 is separate and not replaced.
