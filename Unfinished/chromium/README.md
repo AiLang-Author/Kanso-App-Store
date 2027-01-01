@@ -9,7 +9,7 @@ display module.
   The patches and `kanso-ozone/` are MIT, like the rest of this repository.
 - Store category: none until it is finished
 - Status: runs in a native window, started by hand with the flags under Test.
-  Not packaged.
+  `pack-kpac.sh` makes an unsigned package for VS Code's jailed window.
 
 ## What is here
 
@@ -106,6 +106,13 @@ itself comes from the `/users` file service and is still there.
 `--in-process-gpu` is required. The window belongs to the browser process, and
 a separate GPU process cannot draw in it.
 
+## Package
+
+`CHROMIUM_RUN=<runtime files> CHROMIUM_VERSION=162.0.8238.0 ./pack-kpac.sh`
+
+`CHROMIUM_RUN` is `out/Kanso` without the objects, with `libkanso_ozone.so`.
+Everything goes to `/usr/lib/kanso/chromium`. `chrome_sandbox` is left out.
+
 ## Search
 
 `searxng-policy.json` goes to `/etc/chromium/policies/managed/searxng.json`. It
@@ -114,8 +121,10 @@ turns search suggestions off. Chromium then says that it is managed.
 
 ## What does not work
 
-- **Compiled by Chromium's clang.** `kpac-sign.sh` refuses any ELF that the
-  Kanso GCC did not build, so this cannot be signed yet.
+- **Compiled by Chromium's clang.** The Kanso GCC cannot build Chromium.
+  `kpac-self-contained.py` has one exception for it: the package `chromium`,
+  files below `usr/lib/kanso/chromium/`, and only Chromium's clang and the
+  GCC 12.3.0 start files of this build.
 - **The sandbox needs a root helper.** The Kanso kernel has no user
   namespaces. Build `chrome_sandbox` and install it beside `chrome` as
   `chrome-sandbox`, owner root, mode 4755. Then leave out `--no-sandbox`. The
@@ -135,6 +144,9 @@ turns search suggestions off. Chromium then says that it is managed.
 - Some scripts have no font and show as boxes.
 - **No NSS, no D-Bus.** The link uses stubs; real NSS comes after chrome
   links.
-- No package, no launcher, no menu entry.
+- No launcher and no menu entry, on purpose. The package serves VS Code's
+  window (`kanso-vscode-window`), which starts Chromium with `--no-sandbox`
+  inside its App Jail, for the account's own VS Code server. Do not start it
+  by hand for the web.
 - `kanso-ozone/` refuses screen reading, input injection, clipboard writes
   and browser-started drags (`-EPERM`) on purpose.
