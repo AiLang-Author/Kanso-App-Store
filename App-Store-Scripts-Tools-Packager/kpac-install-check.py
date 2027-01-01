@@ -286,7 +286,8 @@ def clashes(packages):
     found = {}
     owners = {}
     for package in packages:
-        if package.kind == "cli":
+        # A system update replaces the system's files and does not own them.
+        if package.kind == "cli" or package.name == SYSTEM_PACKAGE:
             continue
         for path in sorted((package.dirs - SHARED_DIRS) | package.files):
             other = owners.setdefault(path, package)

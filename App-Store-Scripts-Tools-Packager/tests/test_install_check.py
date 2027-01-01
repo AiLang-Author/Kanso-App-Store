@@ -84,6 +84,8 @@ class Install(unittest.TestCase):
             self.bad("/%s is outside what a system update" % path,
                      self.package("kanso-system", [path]))
         self.good(self.package("kanso-updater", ["usr/bin/kpac-activate"]))
+        self.good(self.package("kanso-updater", ["usr/bin/kpac-activate"]),
+                  self.package("kanso-system", ["usr/bin/kpac-activate"]))
 
     def test_dots(self):
         self.bad("not a plain path",
