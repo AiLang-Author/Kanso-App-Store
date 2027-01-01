@@ -75,6 +75,16 @@ class Install(unittest.TestCase):
         self.bad("/usr/lib/liba.so is outside",
                  self.package("a", ["usr/lib/liba.so -> kanso/liba.so"]))
 
+    def test_system(self):
+        self.good(self.package("kanso-system", [
+            "usr/lib/libtracker.so", "usr/bin/FileManager",
+            "usr/share/kanso/base-provides"]))
+        for path in ("etc/shadow", "usr/lib/modules/6.6.18/a.ko",
+                "usr/bin/postgres", "usr/share/kanso/keys/k.pub"):
+            self.bad("/%s is outside what a system update" % path,
+                     self.package("kanso-system", [path]))
+        self.good(self.package("kanso-updater", ["usr/bin/kpac-activate"]))
+
     def test_dots(self):
         self.bad("not a plain path",
                  self.package("a", ["usr/bin/../../etc/passwd"]))
