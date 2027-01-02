@@ -12,5 +12,6 @@
 	"telemetry.telemetryLevel": "off",
 	"window.menuBarVisibility": "classic",
 	"workbench.enableExperiments": false,
+	"workbench.secondarySideBar.defaultVisibility": "hidden",
 	"workbench.settings.enableNaturalLanguageSearch": false
 }
