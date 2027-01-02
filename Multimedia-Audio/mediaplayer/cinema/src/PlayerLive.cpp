@@ -38,7 +38,6 @@ extern "C" {
 #include <Autolock.h>
 #include <Bitmap.h>
 #include <OS.h>
-#include <MediaRoster.h>
 #include <SoundPlayer.h>
 
 #include <algorithm>
@@ -2145,8 +2144,7 @@ Player::_LiveLoop()
 		// by the time instead, without the sound
 		if (audio >= 0 && soundDead && !soundRevive
 			&& system_time() - stillSince > 3000000
-			&& system_time() - lastRevive > 3000000
-			&& BMediaRoster::IsRunning()) {
+			&& system_time() - lastRevive > 3000000) {
 			lastRevive = system_time();
 			soundRevive = true;
 		}
