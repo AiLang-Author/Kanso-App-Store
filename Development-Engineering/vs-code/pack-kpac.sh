@@ -45,6 +45,8 @@ rm -rf "$V/extensions/copilot" "$V/node_modules/@microsoft/copilot-sdk-linux-x64
 	"$V/node_modules/@vscode/deviceid/build" \
 	"$V/node_modules/@vscode/sandbox-runtime/vendor"
 rm -f "$V/extensions/microsoft-authentication/dist/"{libmsalruntime.so,msal-node-runtime.node}
+# Files for Windows.
+find "$S" -type f \( -name '*win32*.node' -o -name '*.exe' -o -name '*.dll' \) -delete
 
 # module folder, file
 module() {
@@ -79,19 +81,6 @@ find "$STAGE" -type f ! -perm -100 -exec chmod 644 {} +
 find "$STAGE" -type f -perm -100 -exec chmod 755 {} +
 python3 -I "$TOOLS/kpac-self-contained.py" "$STAGE"
 
-# The icon and the program's identity, for the menu and the desktop.
-python3 -I "$ROOT/kanso/icon.py" "$W/vs-code.hvif"
-python3 -I - "$STAGE/usr/bin/VSCode" "$W/vs-code.hvif" << 'PY'
-import os, sys
-program, icon = sys.argv[1:]
-for name, value in (
-        ("ICON", b"NCIV" + open(icon, "rb").read()),
-        ("APP_SIG", b"SMIMapplication/x-vnd.Kanso-VSCodeLauncher\0"),
-        ("TYPE", b"SMIMapplication/x-vnd.be-elfexecutable\0"),
-        ("APP_FLAGS", b"FPPA\x0d\0\0\0")):
-    os.setxattr(program, "user.kanso.BEOS:" + name, value)
-PY
-
 cat > "$META" << END
 name vs-code
 version $VERSION
@@ -104,6 +93,17 @@ requires kanso_base >= 2026.4.2
 requires chromium >= 162
 applet	Development	VS Code	/usr/bin/VSCode
 END
+# The icon and the program's identity, for the menu and the desktop.
+python3 -I "$ROOT/kanso/icon.py" "$W/vs-code.hvif"
+python3 -I - "$W/vs-code.hvif" >> "$META" << 'PY'
+import sys
+for name, kind, value in (
+        ("ICON", b"VICN", open(sys.argv[1], "rb").read()),
+        ("APP_SIG", b"MIMS", b"application/x-vnd.Kanso-VSCodeLauncher\0"),
+        ("TYPE", b"MIMS", b"application/x-vnd.be-elfexecutable\0"),
+        ("APP_FLAGS", b"APPF", b"\x0d\0\0\0")):
+    print("attr\tusr/bin/VSCode\tBEOS:%s\t%s\t%s" % (name, kind.hex(), value.hex()))
+PY
 "$TOOLS/kpac-deps.sh" --stage "$STAGE" --append "$META" --origin "$ROOT" \
 	--private-dir usr/lib/kanso/vs-code
 rm -f "$OUT"
