@@ -1,6 +1,6 @@
 date: 2027-01-02
-commit: the one that adds 9.11.0.11 below
-version: 9.11.0.11
+commit: the one that adds 9.11.0.12 below
+version: 9.11.0.12
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -188,3 +188,12 @@ Not tested   A real sound card, real MIDI hardware, clips longer than 10
              PipeWire change, and the title said "no sound card" with sound
              running. The two are together now, and the title is right. The
              mixer checks of 9.11.0.10 were run again: fader, Remove, docking.
+
+9.11.0.12    A fader dragged in a tall mixer ran away from the mouse: 150 pixels
+             of mouse took it over 500 down. Fader and pan now go as far as the
+             mouse, measured with the mixer 230, 500 and 840 high.
+             With two monitors of different sizes: the mixer could open where no
+             monitor showed it, when it was taken out on one monitor and the
+             mouse was on the other by then. It opens beside the main window.
+             Moved by its bar on the other monitor, it could dock by accident;
+             it stays there now. Both were seen in 9.11.0.11 first.

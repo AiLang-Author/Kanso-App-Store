@@ -63,9 +63,12 @@ prepare_midi_track(Track& track)
 
 class MainWindow::MixerWindow : public BWindow {
 public:
+	// Each monitor is a workspace with coordinates of its own. Without the
+	// main window's, this one opens where the pointer is by then.
 	MixerWindow(BRect frame, MixerView* mixer, BWindow* main)
 		:
-		BWindow(frame, "Console", B_TITLED_WINDOW, B_ASYNCHRONOUS_CONTROLS),
+		BWindow(frame, "Console", B_TITLED_WINDOW, B_ASYNCHRONOUS_CONTROLS,
+			main->Workspaces()),
 		fMixer(mixer),
 		fMain(main),
 		fAllowQuit(false)
@@ -4723,7 +4726,7 @@ MainWindow::DetachMixer(BPoint origin)
 		fMixerItem->SetMarked(true);
 
 	BRect frame(origin.x, origin.y, origin.x + width, origin.y + height);
-	BScreen screen;
+	BScreen screen(this);
 	if (screen.IsValid()) {
 		BRect desk = screen.Frame();
 		if (frame.Width() > desk.Width() - 8)
@@ -4759,16 +4762,19 @@ MainWindow::DockContains(BPoint screen) const
 	BRect frame = Frame();
 	if (!frame.Contains(screen))
 		return false;
+	// The same place on another monitor is not over this window.
+	if (fMixerWindow == NULL || !fMixerWindow->Lock())
+		return false;
+	BRect mixer = fMixerWindow->Frame();
+	uint32 workspaces = fMixerWindow->Workspaces();
+	fMixerWindow->Unlock();
+	if ((workspaces & Workspaces()) == 0)
+		return false;
 	if (screen.y >= frame.bottom - 120)
 		return true;
 	// The mixer is held by the bar at its top. A tall one lies on the bottom
 	// of this window long before the pointer gets there.
-	bool low = false;
-	if (fMixerWindow != NULL && fMixerWindow->Lock()) {
-		low = fMixerWindow->Frame().bottom >= frame.bottom - 40;
-		fMixerWindow->Unlock();
-	}
-	return low;
+	return mixer.bottom >= frame.bottom - 40;
 }
 
 void

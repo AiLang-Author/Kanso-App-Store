@@ -61,13 +61,18 @@ format_db(float db, char* out, size_t n)
 		snprintf(out, n, "%+.1f", db);
 }
 
+// How far the cap goes. A drag uses it too, so the cap stays under the mouse
+// at any height of the mixer.
+static float
+fader_travel(BRect fader)
+{
+	return std::max(1.f, fader.Height() - 12.f);
+}
+
 static BRect
 cap_rect(BRect fader, float value)
 {
-	float travel = fader.Height() - 12.f;
-	if (travel < 1.f)
-		travel = 1.f;
-	float y = fader.bottom - 12.f - value * travel;
+	float y = fader.bottom - 12.f - value * fader_travel(fader);
 	return BRect(fader.left, y, fader.right, y + 12.f);
 }
 
@@ -1617,9 +1622,9 @@ MixerView::MouseMoved(BPoint where, uint32 transit, const BMessage* message)
 	BPoint screen = ConvertToScreen(where);
 	if (drag.kind == kDragFader) {
 		float dy = screen.y - drag.origin.y;
-		float next = engine_set_gain(track->name.String(),
-			ui_clampf(drag.grab - dy / 110.f, 0, 1));
 		BRect fader = FaderRect(drag.index);
+		float next = engine_set_gain(track->name.String(),
+			ui_clampf(drag.grab - dy / fader_travel(fader), 0, 1));
 		// Separate rects. A bounding union would cover the meter and flash it.
 		BRect oldCap = cap_rect(fader, track->fader);
 		BRect newCap = cap_rect(fader, next);
@@ -1633,9 +1638,10 @@ MixerView::MouseMoved(BPoint where, uint32 transit, const BMessage* message)
 		Invalidate(&dirty);
 	} else if (drag.kind == kDragPan) {
 		float dx = screen.x - drag.origin.x;
-		track->pan = engine_set_pan(track->name.String(),
-			ui_clampf(drag.grab + dx / 50.f, -1, 1));
 		BRect pan = PanRect(drag.index);
+		track->pan = engine_set_pan(track->name.String(),
+			ui_clampf(drag.grab + 2.f * dx / std::max(1.f, pan.Width()),
+				-1, 1));
 		// The thumb stands proud of the groove.
 		pan.InsetBy(-2, -5);
 		Invalidate(pan);
