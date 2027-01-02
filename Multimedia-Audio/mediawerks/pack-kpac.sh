@@ -25,7 +25,7 @@ OUTDIR=$ENGINE_OUT/kpac
 STAGE=$OUTDIR/stage
 ROOT=$STAGE/usr/lib/kanso/mediawerks
 NAME=mediawerks
-VERSION=9.11.0.14
+VERSION=9.11.0.15
 [ -z "${PACKAGE_REVISION:-}" ] || VERSION=9.11.0.$PACKAGE_REVISION
 
 for f in "$P/bin/ardour-ui" "$P/bin/ardour-preview" "$P/share/ardour9" "$P/etc/ardour9"; do
@@ -86,12 +86,24 @@ find "$ROOT" -type f | while read -r f; do
 	"$PATCHELF" --force-rpath --set-rpath "\$ORIGIN/$up/ardour9:\$ORIGIN/$up" "$f"
 done
 
-cat > "$STAGE/usr/bin/MediaWerks" <<'END'
-#!/bin/sh
-exec /usr/lib/kanso/mediawerks/bin/MediaWerks "$@"
-END
+"${CROSS}gcc" -O2 -s -Wall -march=x86-64 -mtune=generic \
+	-o "$STAGE/usr/bin/MediaWerks" "$HERE/launcher.c"
 chmod 755 "$STAGE/usr/bin/MediaWerks"
 
+# The identity and the icon go into the programs. Kanso writes the attributes
+# of /usr/bin anew from there, and drops what it does not find.
+python3 -I - "$HERE/MediaWerks.hvif" > "$OUTDIR/MediaWerks.rdef" <<'PY'
+import sys
+print('resource app_signature "application/x-vnd.kanso-mediawerks";')
+print('resource vector_icon $"%s";' % open(sys.argv[1], "rb").read().hex().upper())
+PY
+"$BR/host/bin/kanso-rc" -o "$OUTDIR/MediaWerks.rsrc" "$OUTDIR/MediaWerks.rdef"
+for each in "$STAGE/usr/bin/MediaWerks" "$ROOT/bin/MediaWerks"; do
+	"${CROSS}objcopy" --add-section ".kanso.rsrc=$OUTDIR/MediaWerks.rsrc" \
+		--set-section-flags .kanso.rsrc=readonly,noload "$each"
+done
+
+# The same as attributes.
 ICON=$(od -An -v -tx1 "$HERE/MediaWerks.hvif" | tr -d ' \n')
 SIG=$(printf %s application/x-vnd.kanso-mediawerks | od -An -tx1 | tr -d ' \n')
 META=$OUTDIR/$NAME-$VERSION.meta

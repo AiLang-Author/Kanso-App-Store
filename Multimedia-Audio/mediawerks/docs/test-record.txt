@@ -1,6 +1,6 @@
 date: 2027-01-02
-commit: the one that adds 9.11.0.14 below
-version: 9.11.0.14
+commit: the one that adds 9.11.0.15 below
+version: 9.11.0.15
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -208,3 +208,8 @@ Not tested   A real sound card, real MIDI hardware, clips longer than 10
 
 9.11.0.14    The Dock / Undock button lights up under the mouse and goes out when
              the mouse leaves it or the mixer changes its place.
+
+9.11.0.15    The icon was missing: it was only an attribute, and /usr/bin/MediaWerks
+             was a script, which has no room for an icon. Both programs have it
+             inside now. Seen on the taskbar at once and in the Start menu after a
+             restart (Kanso 2026.4.6).
