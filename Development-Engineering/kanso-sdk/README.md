@@ -16,8 +16,6 @@ The compiler and build tools that run on a Kanso machine and make programs for K
 
 In the package: gcc and g++ 13.2, binutils 2.40, make, cmake, ninja, bison, flex, m4, autoconf, automake, pkg-config, Perl, the C and C++ headers, and the Kanso headers.
 
-The VS Code plugin for this SDK is packed by [`../vs-code`](../vs-code/README.md).
-
 ## Build
 
 You need a finished Kanso buildroot output folder (`~/kanso-br`) and the buildroot folder with its downloads (`~/buildroot`).
