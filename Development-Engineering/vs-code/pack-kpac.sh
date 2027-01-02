@@ -12,11 +12,14 @@ STORE=$(CDPATH= cd -- "$ROOT/../.." && pwd)
 TOOLS=$STORE/App-Store-Scripts-Tools-Packager
 W=${VSCODE_WORK:?set VSCODE_WORK to the folder build.sh used}
 PLUGIN=$STORE/Development-Engineering/kanso-sdk/vscode-plugin
-T=${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu
+HOST=${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin
+T=$HOST/x86_64-buildroot-linux-gnu
 VERSION=4.151.0
+# VERSION is code-server's, the last number is ours.
+PACKAGE=$VERSION.1
 STAGE=$W/stage
 META=$W/vs-code.kpacmeta
-OUT=${VSCODE_KPAC_OUT:-$W/vs-code-$VERSION-x86_64.kpac}
+OUT=${VSCODE_KPAC_OUT:-$W/vs-code-$PACKAGE-x86_64.kpac}
 KPAC=${KPAC:-kpac}
 
 for each in node rg argon2.node vscode-sqlite3.node watchdog.node spdlog.node \
@@ -71,6 +74,18 @@ cp "$PLUGIN/LICENSE" "$LICENSES/LICENSE.kanso-sdk-plugin"
 
 "$T-gcc" -O2 -s -Wall -march=x86-64 -mtune=generic -o "$STAGE/usr/bin/VSCode" \
 	"$ROOT/kanso/VSCode.c"
+# Its identity and icon go into the program. At each start Kanso writes the
+# attributes of /usr/bin anew from there, and drops what it does not find.
+python3 -I "$ROOT/kanso/icon.py" "$W/vs-code.hvif"
+python3 -I - "$W/vs-code.hvif" > "$W/VSCode.rdef" << 'PY'
+import sys
+print('resource app_signature "application/x-vnd.Kanso-VSCodeLauncher";')
+print('resource app_flags B_MULTIPLE_LAUNCH | B_BACKGROUND_APP | B_ARGV_ONLY;')
+print('resource vector_icon $"%s";' % open(sys.argv[1], "rb").read().hex().upper())
+PY
+"$HOST/kanso-rc" -o "$W/VSCode.rsrc" "$W/VSCode.rdef"
+"$T-objcopy" --add-section ".kanso.rsrc=$W/VSCode.rsrc" \
+	--set-section-flags .kanso.rsrc=readonly,noload "$STAGE/usr/bin/VSCode"
 ln -s ../../../bin/VSCode "$STAGE/usr/share/kanso/apps/VSCode"
 
 find "$STAGE" -type d -exec chmod 755 {} +
@@ -80,18 +95,17 @@ python3 -I "$TOOLS/kpac-self-contained.py" "$STAGE"
 
 cat > "$META" << END
 name vs-code
-version $VERSION
+version $PACKAGE
 architecture x86_64
 summary Code editor with the Kanso SDK plugin, ready to use
 kind app
 net yes
-provides vs-code = $VERSION
+provides vs-code = $PACKAGE
 requires kanso_base >= 2026.4.2
 requires chromium >= 162
 applet	Development	VS Code	/usr/bin/VSCode
 END
-# The icon and the program's identity, for the menu and the desktop.
-python3 -I "$ROOT/kanso/icon.py" "$W/vs-code.hvif"
+# The same as attributes, for the time until the next start.
 python3 -I - "$W/vs-code.hvif" >> "$META" << 'PY'
 import sys
 for name, kind, value in (

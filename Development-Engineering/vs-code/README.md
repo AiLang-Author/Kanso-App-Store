@@ -60,6 +60,6 @@ search, a Terminal panel, and installing an extension.
   page (--disable-getting-started-override) are off. AI features are off on a
   new account, and can be switched on in the settings.
 - ripgrep is 14.1.1, because the buildroot Rust (1.74) cannot build 15.
-- The icon is our own drawing, `kanso/icon.py`. Microsoft's logo is a
+- The icon is our own drawing, `kanso/icon.py`, and is built into `VSCode`. Microsoft's logo is a
   trademark and does not belong in the store.
 - `patches/` lets the SQLite module unpack its source without an npm package.
