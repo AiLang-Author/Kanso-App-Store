@@ -3,8 +3,7 @@
 # compiled files replaced by what build.sh made, and the Kanso SDK plugin.
 # Signing is a separate kpac-sign.sh, and this script does not publish.
 #
-# usage: VSCODE_WORK=<the folder build.sh used>
-#        KANSO_SDK_PLUGIN=<Kanso-SDK-VSCode checkout> ./pack-kpac.sh
+# usage: VSCODE_WORK=<the folder build.sh used> ./pack-kpac.sh
 STORE_CATEGORY=Development-Engineering
 set -euo pipefail
 export LC_ALL=C
@@ -12,9 +11,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 STORE=$(CDPATH= cd -- "$ROOT/../.." && pwd)
 TOOLS=$STORE/App-Store-Scripts-Tools-Packager
 W=${VSCODE_WORK:?set VSCODE_WORK to the folder build.sh used}
-PLUGIN=${KANSO_SDK_PLUGIN:?set KANSO_SDK_PLUGIN to a Kanso-SDK-VSCode checkout}
-# Plugin 0.3.1.
-PLUGIN_COMMIT=${KANSO_SDK_PLUGIN_COMMIT:-1214b5e}
+PLUGIN=$STORE/Development-Engineering/kanso-sdk/vscode-plugin
 T=${KANSO_BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu
 VERSION=4.151.0
 STAGE=$W/stage
@@ -68,9 +65,9 @@ find "$STAGE" -type f \( -name '*.node' -o -name rg -o -path '*/lib/node' \) \
 
 install -m755 "$ROOT/kanso/vscode.sh" "$P/"
 install -m644 "$ROOT/kanso/settings.json" "$ROOT/kanso/login.json" "$P/"
-python3 -I "$ROOT/pack-vsix.py" "$PLUGIN" "$PLUGIN_COMMIT" "$P"
+python3 -I "$PLUGIN/pack-vsix.py" "$P"
 cp "$ROOT"/licenses/* "$LICENSES/"
-git -C "$PLUGIN" show "$PLUGIN_COMMIT:LICENSE" > "$LICENSES/LICENSE.kanso-sdk-plugin"
+cp "$PLUGIN/LICENSE" "$LICENSES/LICENSE.kanso-sdk-plugin"
 
 "$T-gcc" -O2 -s -Wall -march=x86-64 -mtune=generic -o "$STAGE/usr/bin/VSCode" \
 	"$ROOT/kanso/VSCode.c"

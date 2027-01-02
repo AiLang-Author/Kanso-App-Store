@@ -16,13 +16,13 @@ Electron app and would need its own Chromium build.
 ```sh
 export VSCODE_WORK=/path/to/work        # about 15 GB
 ./build.sh
-KANSO_SDK_PLUGIN=/path/to/Kanso-SDK-VSCode ./pack-kpac.sh
+./pack-kpac.sh
 ```
 
 `build.sh` downloads what `SOURCES` names, checks it, and builds Node, the
 native modules and ripgrep with the Kanso GCC 13.2. `pack-kpac.sh` puts them in
-place of the compiled files of the code-server release, packs the plugin with
-`pack-vsix.py`, and makes an unsigned package. Node takes some hours.
+place of the compiled files of the code-server release, packs the plugin from
+`../kanso-sdk/vscode-plugin`, and makes an unsigned package. Node takes some hours.
 
 ## Dependencies
 
@@ -55,8 +55,6 @@ search, a Terminal panel, and installing an extension.
   it is missing. Search, file watching and Git stay in the opened folder.
 - Each version of the plugin is installed once per user, at the first start.
   A plugin the user removed stays removed, and a newer one is not replaced.
-- The plugin's source is the repository AiLang-Author/Kanso-SDK-VSCode; the
-  commit is in `pack-kpac.sh`.
 - Telemetry (--disable-telemetry), code-server's update check
   (--disable-update-check, updates come from the App Store) and its own start
   page (--disable-getting-started-override) are off. AI features are off on a
