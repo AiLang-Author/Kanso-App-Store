@@ -84,18 +84,25 @@ public:
 	void MessageReceived(BMessage* message)
 	{
 		if (message->what == kMsgInvalidate) {
-			if (fMixer != NULL)
+			if (HasMixer())
 				fMixer->Invalidate();
 			return;
 		}
 		if (message->what == kMsgMeters) {
-			if (fMixer != NULL)
+			if (HasMixer())
 				fMixer->PumpMeters();
 			return;
 		}
 		if (message->what == kMsgAttachMixer) {
 			if (fMain != NULL)
 				fMain->PostMessage(kMsgAttachMixer);
+			return;
+		}
+		// The menu of an effect is aimed at the window the mixer is in.
+		if (message->what == kMsgRemoveInsert
+			|| message->what == kMsgSetSideInput) {
+			if (fMain != NULL)
+				fMain->PostMessage(message);
 			return;
 		}
 		BWindow::MessageReceived(message);
@@ -112,12 +119,19 @@ public:
 
 	void FrameResized(float newWidth, float newHeight)
 	{
-		if (fMixer != NULL)
+		if (HasMixer())
 			fMixer->ResizeTo(newWidth, newHeight);
 		BWindow::FrameResized(newWidth, newHeight);
 	}
 
 private:
+	// Messages can still wait here after the mixer went back to the main
+	// window. It belongs to that window's thread then.
+	bool HasMixer() const
+	{
+		return fMixer != NULL && fMixer->Window() == this;
+	}
+
 	MixerView*	fMixer;
 	BWindow*	fMain;
 	bool		fAllowQuit;
@@ -3194,6 +3208,13 @@ MainWindow::MessageReceived(BMessage* message)
 				EndConsoleDrag(where);
 			break;
 		}
+		case kMsgEndDrag:
+		{
+			BPoint where;
+			if (message->FindPoint("where", &where) == B_OK)
+				EndDrag(where);
+			break;
+		}
 		case kMsgPluginPump:
 			plugin_editors_pump();
 			plugin_sync_transport(fPlaying, fSong);
@@ -4494,6 +4515,21 @@ MainWindow::GetDrag()
 void
 MainWindow::EndDrag(BPoint screen)
 {
+	// The detached mixer calls this on its own window's thread. HitTest() reads
+	// this window's views, which only this window's thread may touch. A fader or
+	// pan drag has no drop target, so it ends here. Anything else is handed over.
+	if (find_thread(NULL) != Thread()) {
+		if (fDrag.kind == kDragFader || fDrag.kind == kDragPan) {
+			fDrag = Drag();
+			InvalidateSong();
+			return;
+		}
+		BMessage message(kMsgEndDrag);
+		message.AddPoint("where", screen);
+		PostMessage(&message);
+		return;
+	}
+
 	Drag drag = fDrag;
 	fDrag = Drag();
 	if (!drag.moved && ui_past_threshold(screen, drag.origin))
@@ -4721,8 +4757,18 @@ bool
 MainWindow::DockContains(BPoint screen) const
 {
 	BRect frame = Frame();
-	return BRect(frame.left, frame.bottom - 120, frame.right,
-		frame.bottom).Contains(screen);
+	if (!frame.Contains(screen))
+		return false;
+	if (screen.y >= frame.bottom - 120)
+		return true;
+	// The mixer is held by the bar at its top. A tall one lies on the bottom
+	// of this window long before the pointer gets there.
+	bool low = false;
+	if (fMixerWindow != NULL && fMixerWindow->Lock()) {
+		low = fMixerWindow->Frame().bottom >= frame.bottom - 40;
+		fMixerWindow->Unlock();
+	}
+	return low;
 }
 
 void

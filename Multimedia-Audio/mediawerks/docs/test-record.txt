@@ -1,6 +1,6 @@
-date: 2026-12-28
-commit: the one that adds 9.11.0.9 below
-version: 9.11.0.9
+date: 2027-01-02
+commit: the one that adds 9.11.0.10 below
+version: 9.11.0.10
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -174,3 +174,12 @@ Not tested   A real sound card, real MIDI hardware, clips longer than 10
              An instrument track that came back with undo went silent when its
              plug-ins were changed. It keeps its sound now (Dexed and Surge
              XT), and a track that goes to a bus stays on that bus.
+
+9.11.0.10    The mixer in its own window: letting go of a fader ended the program
+             ("Looper must be locked"). Fader and pan work there now, also after
+             the dock or the window was resized. Remove in the right-button menu
+             of an effect did nothing there, and removes it now. Side input goes
+             the same way and was not tried. A mixer docks when it is dropped
+             with its bottom edge on the bottom of the main window, whatever its
+             height: five of five after it was made taller. Dropped in the
+             middle it stays a window. Tested with one screen.

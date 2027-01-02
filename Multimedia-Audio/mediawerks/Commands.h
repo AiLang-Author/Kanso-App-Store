@@ -17,6 +17,7 @@ enum {
 	kMsgPaint			= 'pint',
 	kMsgAttachMixer		= 'dock',
 	kMsgConsoleDrop		= 'cdrp',
+	kMsgEndDrag			= 'edrg',
 	kMsgInvalidate		= 'invl',
 	kMsgEngine			= 'engn',
 	kMsgNewSession		= 'news',
