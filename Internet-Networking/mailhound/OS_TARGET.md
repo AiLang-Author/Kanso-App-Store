@@ -13,8 +13,8 @@ sandbox, networking, locales, gamepad, serial ports, and audio
 the gfx files that paint it with Skia and fontconfig.
 
 Audio is cubeb's ALSA backend, linked against the image's libasound.
-The fork's `cubeb_haiku.cpp` (BSoundPlayer) is in `patches/dropped`
-and is not built. Mailhound uses ALSA.
+The fork's `cubeb_haiku.cpp` needed BMediaRoster and was removed from
+the patches. Mailhound uses ALSA.
 
 Single-instance remoting in the fork uses Haiku ports. It is not
 applied. The Linux remoting code is the GTK one, and this build is
@@ -142,9 +142,6 @@ fork's BGL provider is in `patches/needs-api` and is not built.
 - `layout/base/nsLayoutUtils.cpp` — ui. Haiku widget or the gfx glue that paints it
 - `layout/style/nsMediaFeatures.cpp` — ui. Haiku widget or the gfx glue that paints it
 - `media/ffvpx/config_unix64.h` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
-- `media/libcubeb/src/cubeb.c` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
-- `media/libcubeb/src/cubeb_haiku.cpp` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
-- `media/libcubeb/src/moz.build` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
 - `mfbt/Assertions.h` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
 - `mfbt/RandomNum.cpp` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
 - `modules/libpref/init/StaticPrefList.yaml` — dropped. Linux code stays; Haiku POSIX / libroot / BSD workaround comes out
