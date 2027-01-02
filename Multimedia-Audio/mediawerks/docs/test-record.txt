@@ -1,6 +1,6 @@
 date: 2027-01-02
-commit: the one that adds 9.11.0.10 below
-version: 9.11.0.10
+commit: the one that adds 9.11.0.11 below
+version: 9.11.0.11
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -183,3 +183,8 @@ Not tested   A real sound card, real MIDI hardware, clips longer than 10
              with its bottom edge on the bottom of the main window, whatever its
              height: five of five after it was made taller. Dropped in the
              middle it stays a window. Tested with one screen.
+
+9.11.0.11    9.11.0.10 was not released: its windows were built without the
+             PipeWire change, and the title said "no sound card" with sound
+             running. The two are together now, and the title is right. The
+             mixer checks of 9.11.0.10 were run again: fader, Remove, docking.

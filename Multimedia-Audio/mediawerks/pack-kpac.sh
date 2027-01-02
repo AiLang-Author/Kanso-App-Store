@@ -25,7 +25,7 @@ OUTDIR=$ENGINE_OUT/kpac
 STAGE=$OUTDIR/stage
 ROOT=$STAGE/usr/lib/kanso/mediawerks
 NAME=mediawerks
-VERSION=9.11.0.10
+VERSION=9.11.0.11
 [ -z "${PACKAGE_REVISION:-}" ] || VERSION=9.11.0.$PACKAGE_REVISION
 
 for f in "$P/bin/ardour-ui" "$P/bin/ardour-preview" "$P/share/ardour9" "$P/etc/ardour9"; do
