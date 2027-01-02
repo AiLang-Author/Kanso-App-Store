@@ -92,7 +92,7 @@ public:
     void showMessage(const QString &title, const QString &msg,
                      const QIcon &icon, MessageIcon iconType, int msecs) override;
 
-    bool isSystemTrayAvailable() const override { return true; }
+    bool isSystemTrayAvailable() const override { return qystrayExist; }
     bool supportsMessages() const override { return true; }
 
     bool 	findTrayExecutable(void);
@@ -125,6 +125,7 @@ private:
 	int32	trayMenuClickCounter;
 
 	BMessageRunner *pulse;
+	BMessageRunner *mousePulse;
 };
 
 QT_END_NAMESPACE

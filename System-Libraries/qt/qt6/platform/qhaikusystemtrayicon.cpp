@@ -45,6 +45,8 @@
 #include "QDebug"
 #include <QSettings>
 #include <QRegularExpression>
+#include <QPainter>
+#include <QTimer>
 
 #include "qhaikusystemtrayicon.h"
 #include "qhaikusettings.h"
@@ -68,6 +70,8 @@
 #include <Notification.h>
 #include <BeBuild.h>
 
+#include <memory>
+
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -76,6 +80,9 @@ QT_BEGIN_NAMESPACE
 
 #define TRAY_MOUSEDOWN 	1
 #define TRAY_MOUSEUP	2
+
+// in milliseconds
+static const int kOwnMenuDelay = 150;
 
 #define DBAR_SIGNATURE 	"application/x-vnd.Be-TSKB"
 
@@ -117,9 +124,12 @@ QSystemTrayIconLooper::MessageReceived(BMessage* theMessage)
 QHaikuSystemTrayIcon::QHaikuSystemTrayIcon()
 	: looper(NULL)
 	, replicantId(-1)
+	, liveFactor(0)
+	, ignoreNextMouseRelease(false)
 	, qystrayExist(false)
 	, trayMenuClickCounter(0)
 	, pulse(NULL)
+	, mousePulse(NULL)
 {
 	qystrayExist = findTrayExecutable();
 }
@@ -134,7 +144,7 @@ QHaikuSystemTrayIcon::init()
 		this, SLOT(haikuEvents(BMessage *)), Qt::QueuedConnection);
 
 	pulse = new BMessageRunner(BMessenger(looper), new BMessage('PULS'), 1000000);
-	pulse = new BMessageRunner(BMessenger(looper), new BMessage('MOUS'), 50000);
+	mousePulse = new BMessageRunner(BMessenger(looper), new BMessage('MOUS'), 50000);
 }
 
 void
@@ -144,6 +154,9 @@ QHaikuSystemTrayIcon::cleanup()
 		delete pulse;
 		pulse = NULL;
 	}
+
+	delete mousePulse;
+	mousePulse = NULL;
 
 	if (looper != NULL) {
 		if (looper->Lock()) {
@@ -176,7 +189,14 @@ QHaikuSystemTrayIcon::updateIcon(const QIcon &qicon)
     QPixmap scaledPixmap = pixmap.scaled(trayIconSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     if (scaledPixmap.isNull())
         return;
-    QImage image = scaledPixmap.toImage();
+    // The Deskbar wants a whole square of plain ARGB.
+    QImage image(trayIconSize, QImage::Format_ARGB32);
+    image.fill(Qt::transparent);
+    {
+        QPainter painter(&image);
+        painter.drawPixmap((trayIconSize.width() - scaledPixmap.width()) / 2,
+            (trayIconSize.height() - scaledPixmap.height()) / 2, scaledPixmap);
+    }
 	if ( image.isNull() )
 		return;
     	
@@ -188,11 +208,9 @@ QHaikuSystemTrayIcon::updateIcon(const QIcon &qicon)
 
 		BMessage bits(B_ARCHIVED_OBJECT);
 		icon->Archive(&bits);
-		BMessage *message = new BMessage('BITS');
-		message->AddMessage("icon", &bits);
-		bits.MakeEmpty();
-
-		sendMessageToReplicant(message);
+		BMessage message('BITS');
+		message.AddMessage("icon", &bits);
+		sendMessageToReplicant(&message);
 
 		delete icon;
 	}
@@ -212,9 +230,9 @@ QHaikuSystemTrayIcon::updateToolTip(const QString &tip)
 		tipStr.SetTo(currentToolTip.toUtf8().constData(), currentToolTip.toUtf8().count());
     }
 
-	BMessage *message = new BMessage('TTIP');
-	message->AddString("tooltip",tipStr.String());
-	sendMessageToReplicant(message);
+	BMessage message('TTIP');
+	message.AddString("tooltip",tipStr.String());
+	sendMessageToReplicant(&message);
 }
 
 QPlatformMenu *
@@ -268,6 +286,7 @@ QHaikuSystemTrayIcon::showMessage(const QString &title, const QString &msg,
 void
 QHaikuSystemTrayIcon::haikuEvents(BMessage *message)
 {
+	std::unique_ptr<BMessage> owned(message);
 	if(message->what == 'PULS') {
 		liveFactor--;
 		if(liveFactor < -5) {		//Reinstallation time
@@ -287,7 +306,9 @@ QHaikuSystemTrayIcon::haikuEvents(BMessage *message)
 		trayMenuClickCounter--;
 	}
 	if(message->what == 'LIVE') {
-		liveFactor++;
+		// Counting up here would take as long to notice a restarted Deskbar as
+		// the program had run.
+		liveFactor = 0;
 		BRect rect;
 		if(message->FindRect("rect", &rect)==B_OK)
 			shelfRect.setRect(rect.left, rect.top, rect.Width(), rect.Height());
@@ -319,8 +340,13 @@ QHaikuSystemTrayIcon::haikuEvents(BMessage *message)
 					}
 					if (buttons == B_SECONDARY_MOUSE_BUTTON) {
 						const QPoint globalPos = QPoint(point.x, point.y);
-						emit contextMenuRequested(globalPos, nullptr);
-		                emit activated(QPlatformSystemTrayIcon::Context);
+						// Telegram opens a menu of its own here, a moment
+						// later. Then Qt's must not come up as well.
+						emit activated(QPlatformSystemTrayIcon::Context);
+						QTimer::singleShot(kOwnMenuDelay, this, [this, globalPos]() {
+							if (QApplication::activePopupWidget() == nullptr)
+								emit contextMenuRequested(globalPos, nullptr);
+						});
 		                trayMenuClickCounter = 2;
 						break;
 					}
@@ -344,7 +370,7 @@ QHaikuSystemTrayIcon::haikuEvents(BMessage *message)
 bool
 QHaikuSystemTrayIcon::findTrayExecutable(void)
 {
-	sysTrayExecutable.setFile("/bin/qsystray");
+	sysTrayExecutable.setFile("/usr/bin/qsystray");
 	if (sysTrayExecutable.exists() && sysTrayExecutable.isFile())
 		return true;
 	return false;

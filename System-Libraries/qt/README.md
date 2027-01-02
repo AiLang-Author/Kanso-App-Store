@@ -19,7 +19,7 @@ KPAC=/path/to/kpac ./build.sh qt6-base     # one of them
 
 | Package | Version | What it is |
 |---|---|---|
-| `qt6-base` | 6.10.3.4 | Qt 6 base libraries |
+| `qt6-base` | 6.10.3.5 | Qt 6 base libraries |
 | `qt6-svg` | 6.10.3 | Qt 6 SVG libraries |
 | `qt6-imageformats` | 6.10.3 | Qt 6 image format plug-ins |
 | `bglstub` | 1.0.0 | BGLView preload stub |
@@ -55,6 +55,8 @@ Switched off on purpose: `QT_FEATURE_xcb` and `QT_FEATURE_xkbcommon`, because Ka
 `qt6/` is Kanso's own part: the platform plug-in `libqhaiku.so`, the style, the icon loader and `build-qtbase.sh`, which builds stock Qt 6.10.3. The other libraries here are what Qt needs.
 
 `qt6-base` 6.10.3.4 is the published 6.10.3 with a rebuilt `libqhaiku.so`; `qt6/repack-plugin.sh` makes it from 6.10.3.3. The old plug-in answered a quit request itself when a program ran its own event loop, as LibreOffice does, and the program then never got another one (fixed in 6.10.3.1). It also filled the environment with pointers to freed memory, so `getenv()` and child processes got garbage (fixed in 6.10.3.2). It told programs that OpenGL works, and Telegram crashed in its first OpenGL call (fixed in 6.10.3.3).
+
+New in 6.10.3.5: programs such as Telegram get their icon in the Deskbar's tray. It needs the system's `/usr/bin/qsystray`, which comes after Kanso OS 2026.4.9. Without that, programs are told that there is no tray, so they do not hide where nobody finds them.
 
 New in 6.10.3.4:
 
