@@ -1,16 +1,17 @@
 #!/bin/bash
 # VS Code for the signed-in user: code-server on this machine only, behind
-# the user's own password, in its own Chromium window.
+# the user's own password, in a jailed Chromium window.
 # The first start asks for the password in a Terminal window.
 #
-#   vscode.sh [folder]
+#   vscode.sh [folder]          default: the Projects folder, made if missing
 #   vscode.sh --set-password     choose a new password (in a terminal)
 here=$(dirname "$(readlink -f "$0")")
-server=$(ls -d "$here"/code-server-*/ | head -1)
-chromium=${KANSO_CHROMIUM:-/var/tmp/chromium}
+server=$here/code-server
 home=${KANSO_VSCODE_HOME:-$HOME}
 config=$home/.config/code-server
-state=$home/.local/share/code-server
+# On /data: /users does not let programs run, and extensions such as Claude
+# and clangd bring their own.
+state=${KANSO_VSCODE_STATE:-/data/users/$(id -un)/.local/share/code-server}
 port=${KANSO_VSCODE_PORT:-$((8390 + $(id -u) % 1000))}
 export SHELL=/bin/bash
 # Terminal takes no command. It runs $SHELL -l, so the setup is this script.
@@ -43,6 +44,37 @@ set_password() {
 	mv "$config/config.yaml.new" "$config/config.yaml"
 }
 
+# The folder VS Code opens. Its search, file watching and Git stay in there.
+# A developer's Projects is on /data, where programs can run.
+projects() {
+	local data=/data/users/$(id -un)/Projects
+	if [ -d "$data" ]; then
+		echo "$data"
+	else
+		mkdir -p "$home/Projects" && echo "$home/Projects"
+	fi
+}
+
+# The Kanso SDK plugin comes in this package. Each version is installed once,
+# so a plugin the user removed stays removed until the package has a newer one.
+install_plugin() {
+	local file=$(ls "$here"/kanso-sdk-*.vsix 2>/dev/null | tail -1)
+	local done=$state/kanso-sdk-plugin version have
+	[ -n "$file" ] || return
+	version=${file##*/kanso-sdk-}; version=${version%.vsix}
+	[ "$(cat "$done" 2>/dev/null)" = "$version" ] && return
+	have=$(ls "$state/extensions" 2>/dev/null \
+		| sed -n 's/^2paws\.kanso-sdk-\([0-9.]*\).*/\1/p' | sort -V | tail -1)
+	# Never replace a newer one the user installed.
+	if [ "$(printf '%s\n' "$have" "$version" | sort -V | tail -1)" != "$have" ]; then
+		"$server/bin/code-server" --install-extension "$file" \
+			--user-data-dir "$state" --extensions-dir "$state/extensions" \
+			</dev/null >"$state/plugin.log" 2>&1 \
+			|| { alert "The Kanso SDK plugin could not be installed. See $state/plugin.log"; return; }
+	fi
+	echo "$version" >"$done"
+}
+
 running() { (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; }
 
 if [ "$1" = --set-password ]; then
@@ -68,11 +100,13 @@ if ! running; then
 	# First start: no telemetry, no Copilot.
 	[ -e "$state/User/settings.json" ] \
 		|| cat "$here/settings.json" >"$state/User/settings.json"
+	install_plugin
 	setsid "$server/bin/code-server" --bind-addr "127.0.0.1:$port" \
 		--disable-telemetry --disable-update-check \
 		--disable-getting-started-override \
 		--app-name "VS Code" --i18n "$here/login.json" \
 		--config "$config/config.yaml" --user-data-dir "$state" \
+		--extensions-dir "$state/extensions" \
 		</dev/null >"$state/server.log" 2>&1 &
 	echo $! >"$state/server.pid"
 	for i in $(seq 1 40); do running && break; sleep 0.5; done
@@ -80,10 +114,17 @@ if ! running; then
 fi
 
 mkdir -p "$state"
-url=http://localhost:$port/
-[ -d "$1" ] && url="$url?folder=$(readlink -f "$1")"
-# GOOGLE_API_KEY=no: builds before 2026-12-28 nag about Google keys.
-GOOGLE_API_KEY=no LD_LIBRARY_PATH=$chromium/out/Kanso:$chromium \
-	setsid "$chromium/out/Kanso/chrome" --in-process-gpu --disable-gpu \
-	--user-data-dir="$home/.config/kanso-chromium" --no-first-run \
-	--app="$url" </dev/null >"$state/window.log" 2>&1 &
+# The window runs in its own App Jail, which alone may reach the server.
+window=/usr/lib/kanso/vscode/kanso-vscode-window
+if ! grep -qs "^vscode	$window	" /run/kanso/sandboxes.tab \
+	|| [ ! -x "$window" ]; then
+	alert "VS Code's window needs Kanso OS 2026.4.2 or newer."
+	exit 1
+fi
+if [ ! -x /usr/lib/kanso/chromium/chrome ]; then
+	alert "VS Code's window needs the Chromium package from the App Store."
+	exit 1
+fi
+[ -d "$1" ] || set -- "$(projects)"
+[ -d "$1" ] && set -- "$(readlink -f "$1")" || set --
+setsid kanso-jailrun "$window" "$@" </dev/null >"$state/window.log" 2>&1 &

@@ -1,0 +1,20 @@
+Unpack the bundled SQLite source with the system's gzip and tar.
+The npm package 'tar' is only needed for this step, and build.sh installs
+no npm packages.
+
+--- a/deps/extract.js
++++ b/deps/extract.js
+@@ -1,10 +1,7 @@
+-const tar = require("tar");
++const { execFileSync } = require("child_process");
+ const path = require("path");
+ const tarball = path.resolve(process.argv[2]);
+ const dirname = path.resolve(process.argv[3]);
+ 
+-tar.extract({
+-    sync: true,
+-    file: tarball,
+-    cwd: dirname,
+-});
++execFileSync("sh", ["-c", 'gzip -dc "$1" | tar -xf - -C "$2"', "sh", tarball, dirname],
++    { stdio: "inherit" });
