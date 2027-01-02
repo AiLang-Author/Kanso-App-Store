@@ -26,7 +26,7 @@
 #include <Alert.h>
 //#include "ColourPrefs.h"
 
-const int UPDATE_TIME_AMOUNT = 1000;
+const int UPDATE_TIME_AMOUNT = 1000000;
 const uint32 UPDATER = 'Init';
 //const uint32 CP_CHANGE_BG = 'CPBG';
 //const uint32 CP_CHANGE_FG = 'CPFG';
