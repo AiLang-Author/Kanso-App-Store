@@ -4695,6 +4695,8 @@ MainWindow::SetMixerOpen(bool open)
 				fMixerWindow->Hide();
 			fMixerWindow->Unlock();
 		}
+		if (open)
+			KeepMixerInReach();
 		return;
 	}
 	Relayout();
@@ -4744,6 +4746,11 @@ MainWindow::DetachMixer(BPoint origin)
 	}
 
 	fMixerWindow = new MixerWindow(frame, fMixer, this);
+	// Pulled out with the button held: the hold on the mouse stayed behind in
+	// this window, and letting go over it would never reach the mixer.
+	// MouseUp gives the mouse back.
+	if (fDrag.kind == kDragConsole)
+		fMixer->SetEventMask(B_POINTER_EVENTS, B_NO_POINTER_HISTORY);
 	fMixerWindow->Show();
 	Relayout();
 	InvalidateSong();
@@ -4752,8 +4759,40 @@ MainWindow::DetachMixer(BPoint origin)
 void
 MainWindow::MoveDetachedMixer(BPoint origin)
 {
-	if (fMixerWindow != NULL)
+	if (fMixerWindow == NULL || !fMixerWindow->Lock())
+		return;
+	// The mouse can go to another monitor with the bar held, and its place
+	// counts from that monitor's corner then. The mixer has to go along.
+	uint32 workspace = 1UL << current_workspace();
+	if ((fMixerWindow->Workspaces() & workspace) == 0) {
+		fMixerWindow->SetWorkspaces(workspace);
 		fMixerWindow->MoveTo(origin);
+		fMixerWindow->Activate();
+	} else
+		fMixerWindow->MoveTo(origin);
+	fMixerWindow->Unlock();
+}
+
+// Some of the bar at the top of the mixer stays where the mouse can get it.
+void
+MainWindow::KeepMixerInReach()
+{
+	if (fMixerWindow == NULL || !fMixerWindow->Lock())
+		return;
+	BScreen screen(fMixerWindow);
+	if (screen.IsValid()) {
+		const float reach = 60;
+		BRect desk = screen.Frame();
+		BRect frame = fMixerWindow->Frame();
+		BPoint corner(frame.LeftTop());
+		corner.x = std::min(corner.x, desk.right - reach);
+		corner.x = std::max(corner.x, desk.left + reach - frame.Width());
+		corner.y = std::min(corner.y, desk.bottom - reach);
+		corner.y = std::max(corner.y, desk.top);
+		if (corner != frame.LeftTop())
+			fMixerWindow->MoveTo(corner);
+	}
+	fMixerWindow->Unlock();
 }
 
 bool
@@ -4790,6 +4829,8 @@ MainWindow::EndConsoleDrag(BPoint screen)
 	fDrag = Drag();
 	if (fMixerDetached && DockContains(screen))
 		AttachMixer();
+	else
+		KeepMixerInReach();
 }
 
 void

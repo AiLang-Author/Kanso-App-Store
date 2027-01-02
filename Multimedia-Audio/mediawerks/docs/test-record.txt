@@ -1,6 +1,6 @@
 date: 2027-01-02
-commit: the one that adds 9.11.0.12 below
-version: 9.11.0.12
+commit: the one that adds 9.11.0.13 below
+version: 9.11.0.13
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -197,3 +197,11 @@ Not tested   A real sound card, real MIDI hardware, clips longer than 10
              mouse was on the other by then. It opens beside the main window.
              Moved by its bar on the other monitor, it could dock by accident;
              it stays there now. Both were seen in 9.11.0.11 first.
+
+9.11.0.13    The mixer dragged by its bar from one monitor to the other, in one go:
+             9.11.0.12 left it on the first monitor at the other one's place,
+             out of sight. It goes along now, there and back. Let go over the
+             main window, it went on following the mouse with no button held;
+             that is over. A Dock / Undock button on the bar, and the same with
+             the right button, also from the other monitor. A mixer out of sight
+             comes back when it is hidden and shown. Fader checked again.

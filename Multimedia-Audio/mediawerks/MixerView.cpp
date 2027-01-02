@@ -374,6 +374,27 @@ MixerView::BarRect() const
 	return BRect(0, 0, Bounds().Width(), kBar - 1);
 }
 
+// The button that docks the mixer or takes it out.
+BRect
+MixerView::DockRect() const
+{
+	BRect bar = BarRect();
+	return BRect(bar.right - 66, bar.top + 3, bar.right - 6, bar.bottom - 3);
+}
+
+void
+MixerView::ToggleDock()
+{
+	if (fStudio->MixerDetached()) {
+		Window()->PostMessage(kMsgAttachMixer);
+		return;
+	}
+	BPoint origin = ConvertToScreen(BPoint(0, 0));
+	origin.x += 28;
+	origin.y -= 36;
+	fStudio->DetachMixer(origin);
+}
+
 BRect
 MixerView::PanRect(int index) const
 {
@@ -917,12 +938,16 @@ MixerView::PaintMixer()
 		snprintf(path, sizeof(path), "Tracks sum to Master | %s", out);
 		ui_text(fDraw, BPoint(92, 15), path, ui_dim(), 11);
 	}
-	const char* hint = fStudio->MixerDetached() ? "drop on the bottom to dock"
-		: "drag out";
-	fDraw->SetFontSize(10);
-	float hintW = fDraw->StringWidth(hint);
-	if (bar.Width() > hintW + 120)
-		ui_text(fDraw, BPoint(bar.right - hintW - 8, 15), hint, ui_dim(), 10);
+	// Lighter than the bar: ui_button has the bar's own color.
+	BRect dock = DockRect();
+	const char* label = fStudio->MixerDetached() ? "Dock" : "Undock";
+	ui_fill(fDraw, dock, ui_rgb(78, 78, 92));
+	fDraw->SetHighColor(ui_rgb(120, 120, 136));
+	fDraw->StrokeRect(dock);
+	fDraw->SetFontSize(11);
+	ui_text(fDraw, BPoint(floorf(dock.left
+		+ (dock.Width() - fDraw->StringWidth(label)) / 2), 15), label,
+		ui_text(), 11);
 
 	for (int i = 0; i < channel_count(song); i++) {
 		BRect channel = ChannelRect(i);
@@ -1274,17 +1299,27 @@ MixerView::MouseDown(BPoint where)
 	MakeFocus(true);
 	if (BarRect().Contains(where)) {
 		int32 clicks = 1;
-		if (Window() != NULL && Window()->CurrentMessage() != NULL)
+		int32 buttons = B_PRIMARY_MOUSE_BUTTON;
+		if (Window() != NULL && Window()->CurrentMessage() != NULL) {
 			Window()->CurrentMessage()->FindInt32("clicks", &clicks);
+			Window()->CurrentMessage()->FindInt32("buttons", &buttons);
+		}
+		if ((buttons & B_SECONDARY_MOUSE_BUTTON) != 0) {
+			BPopUpMenu menu("dock", false, false);
+			menu.AddItem(new BMenuItem(fStudio->MixerDetached()
+				? "Dock" : "Undock", NULL));
+			if (menu.Go(ConvertToScreen(where)) != NULL)
+				ToggleDock();
+			return;
+		}
+		if (DockRect().Contains(where)) {
+			// The second click of a double one would undo the first.
+			if (clicks < 2)
+				ToggleDock();
+			return;
+		}
 		if (clicks >= 2) {
-			if (fStudio->MixerDetached())
-				Window()->PostMessage(kMsgAttachMixer);
-			else {
-				BPoint origin = ConvertToScreen(BPoint(0, 0));
-				origin.x += 28;
-				origin.y -= 36;
-				fStudio->DetachMixer(origin);
-			}
+			ToggleDock();
 			return;
 		}
 		SetMouseEventMask(B_POINTER_EVENTS);
@@ -1568,6 +1603,14 @@ MixerView::MouseMoved(BPoint where, uint32 transit, const BMessage* message)
 	}
 	Drag& drag = fStudio->GetDrag();
 	if (drag.kind == kDragConsole) {
+		int32 buttons = 1;
+		if (Window() != NULL && Window()->CurrentMessage() != NULL)
+			Window()->CurrentMessage()->FindInt32("buttons", &buttons);
+		if (buttons == 0) {
+			// It was let go where the mixer did not see it.
+			MouseUp(where);
+			return;
+		}
 		BPoint screen = ConvertToScreen(where);
 		if (!fStudio->MixerDetached()) {
 			if (!ui_past_threshold(screen, drag.origin))
@@ -1657,6 +1700,7 @@ MixerView::MouseUp(BPoint where)
 	}
 	Drag& drag = fStudio->GetDrag();
 	if (drag.kind == kDragConsole) {
+		SetEventMask(0);
 		fStudio->EndConsoleDrag(ConvertToScreen(where));
 		drag = Drag();
 		return;

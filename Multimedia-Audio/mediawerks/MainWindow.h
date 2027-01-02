@@ -122,6 +122,7 @@ private:
 			void				SyncPaint();
 			void				AttachMixer();
 			bool				DockContains(BPoint screen) const;
+			void				KeepMixerInReach();
 			void				Nudge(float direction);
 			void				SetPlayhead(float beat, bool locate = true);
 			void				ApplyEdit(const Song& before);

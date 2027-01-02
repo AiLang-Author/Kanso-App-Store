@@ -64,6 +64,8 @@ private:
 			void				PaintStrip(int index);
 			bool				PrepareBuffer(BRect bounds);
 			BRect				BarRect() const;
+			BRect				DockRect() const;
+			void				ToggleDock();
 			void				ReorderChain(int track, int fromSlot, int toSlot);
 			void				ResetKnobs(Track& track, int slot);
 
