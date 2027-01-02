@@ -1,0 +1,29 @@
+date: 2027-01-01
+commit: 70e03443ff3d514b7a011f1158b5f01449c8575e
+version: 4.151.0
+machine: QEMU x86_64, Kanso OS 2026.4.2, no graphics card
+result: OK
+screenshot: docs/screenshot.png
+
+The package was installed with kpac install, signed with a test key, next to
+the signed chromium 162.0.8238.0 package. The account had no VS Code settings.
+
+Compiled parts  Node 24.22.3 (crypto, zlib, ICU, HTTPS, workers, WebAssembly),
+                argon2, SQLite with FTS5, spdlog, watchdog, node-pty, watcher
+                and ripgrep with PCRE2 were each called from the packed files.
+First start     From the Development section of the Deskbar menu. Asks for a
+                password, shows the sign-in page, opens the Projects folder.
+Plugin          Kanso SDK 0.3.1 is installed without asking. Its side bar
+                opens once the folder is trusted.
+Editor          Edit and save, search, a Terminal panel, installing the clangd
+                extension from Open VSX.
+Restart         After closing the window and restarting the system, VS Code
+                opens with the same file and both extensions.
+No crash in the system log.
+
+Seen            The window shows Chromium's notice about --no-sandbox, and
+                offers to save the VS Code password.
+
+Not tested      The package on a real PC, a second user account, an update
+                from one version to another, debugging, and building an
+                application with the plugin.
