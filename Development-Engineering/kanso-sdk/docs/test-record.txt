@@ -1,7 +1,13 @@
+date: 2027-01-01
+commit: 349a988bfe69b344464ec41450bff7e060f836b2
+version: 2.0.2
+machine: Kanso R5.1, real PC, scratch root and scratch database
+result: --version gcc (Kanso GCC 13.2.0) 13.2.0
+
 kanso-sdk 2.0.1 test record
 2026-12-27
 
-Built with: OUT=/dev/shm/kanso-sdk-out build-sdk.sh
+Built with: OUT=/dev/shm/kanso-sdk-out build.sh
 Tested on:  Kanso R4.1 VM (QEMU, port 2225)
 Installed:  tar from pack stage into VM root
 

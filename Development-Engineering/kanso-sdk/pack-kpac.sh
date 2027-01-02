@@ -1,13 +1,14 @@
 #!/bin/bash
-# Pack the result of build-sdk.sh as an unsigned kanso-sdk .kpac.
+# Pack the result of build.sh as an unsigned kanso-sdk .kpac.
 # Does not sign or publish.
 #
-# OUT                   work folder of build-sdk.sh (default ~/kanso-sdk-out)
+# OUT                   work folder of build.sh (default ~/kanso-sdk-out)
 # KANSO_OS_DIR          Kanso OS checkout, for the Kanso headers and examples
 # BR_OUT                buildroot output folder (readelf)
 # KANSO_BASE_PROVIDES   list of the libraries Kanso OS itself has
 # KPAC                  kpac program (default: kpac on PATH)
-# VERSION               package version (default 2.0.2)
+# VERSION               package version (default 2.0.3)
+STORE_CATEGORY=Development-Engineering
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -16,13 +17,13 @@ OUT=${OUT:-$HOME/kanso-sdk-out}
 OS=${KANSO_OS_DIR:?set KANSO_OS_DIR to a Kanso OS checkout}
 READELF=${BR_OUT:-$HOME/kanso-br}/host/bin/x86_64-buildroot-linux-gnu-readelf
 KPAC=${KPAC:-kpac}
-VERSION=${VERSION:-2.0.2}
+VERSION=${VERSION:-2.0.3}
 FILES=$HERE/buildroot/package/kanso-sdk
 T=x86_64-buildroot-linux-gnu
 S=$OUT/kpac/stage
 
 for s in gcc runtime binutils make cmake ninja perl; do
-	[ -e "$OUT/done/$s" ] || { echo "pack-kpac: $s is not built, run build-sdk.sh" >&2; exit 1; }
+	[ -e "$OUT/done/$s" ] || { echo "pack-kpac: $s is not built, run build.sh" >&2; exit 1; }
 done
 rm -rf "$OUT/kpac"; mkdir -p "$S"
 cp -a "$OUT/stage/usr" "$S/usr"
@@ -60,6 +61,9 @@ cp -a "$OS"/tests/selfhost/{hello.c,hello.cpp,autotools,hello-kanso} "$U/share/k
 for t in make cmake ninja; do
 	mv "$U/bin/$t" "$U/bin/$t.kanso"; install -m755 "$FILES/wrap-$t" "$U/bin/$t"
 done
+
+mkdir -p "$U/share/kanso/kanso-sdk/licenses"
+install -m644 "$HERE"/licenses/* "$U/share/kanso/kanso-sdk/licenses/"
 
 # Not "kind cli". For that kind kpac-activate installs only the commands in
 # usr/bin, so gcc cannot find cc1, the headers or the start files. Without a

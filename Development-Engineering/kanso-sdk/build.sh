@@ -24,7 +24,7 @@ GV=13.2.0
 SRC=$OUT/src B=$OUT/build D=$OUT/deps STAGE=$OUT/stage
 BUILD=$(gcc -dumpmachine)
 
-case $("${X}gcc" -dumpfullversion) in $GV) ;; *) echo "build-sdk: ${X}gcc is not GCC $GV" >&2; exit 1;; esac
+case $("${X}gcc" -dumpfullversion) in $GV) ;; *) echo "build: ${X}gcc is not GCC $GV" >&2; exit 1;; esac
 mkdir -p "$SRC" "$B" "$D" "$STAGE" "$OUT/done" "$OUT/log"
 
 # unpack <package> <archive> [patch folder]
@@ -33,11 +33,11 @@ unpack() {
 	[ -d "$SRC/$n" ] && return
 	# Every listed sha256 or sha512 for this archive must match, and there must be one.
 	while read -r kind want; do
-		[ "$("${kind}sum" "$BS/dl/$n/$a" | cut -d' ' -f1)" = "$want" ] || { echo "build-sdk: $a: wrong $kind" >&2; exit 1; }
+		[ "$("${kind}sum" "$BS/dl/$n/$a" | cut -d' ' -f1)" = "$want" ] || { echo "build: $a: wrong $kind" >&2; exit 1; }
 		ok=1
 	done < <({ cat "$BS"/package/"$n"/*.hash "$BS"/package/"$n"/*/*.hash "$HERE"/buildroot/package/kanso-"$n"/*.hash 2>/dev/null || true; } \
 		| awk -v a="$a" '($1 == "sha256" || $1 == "sha512") && $3 == a { print $1, $2 }' | sort -u)
-	[ -n "$ok" ] || { echo "build-sdk: $a: no known checksum" >&2; exit 1; }
+	[ -n "$ok" ] || { echo "build: $a: no known checksum" >&2; exit 1; }
 	rm -rf "$SRC/$n.new"; mkdir "$SRC/$n.new"
 	case $a in
 	*.lz) "$BR/host/bin/lzip" -dc "$BS/dl/$n/$a" 2>/dev/null | tar x -C "$SRC/$n.new" --strip-components=1 ;;
@@ -56,7 +56,7 @@ step() {
 	local rc=0
 	set +e; ( set -e; cd "$B/$1"; "build_$1" ) > "$OUT/log/$1.log" 2>&1; rc=$?; set -e
 	if [ $rc -ne 0 ]; then
-		echo "build-sdk: $1 failed, see $OUT/log/$1.log" >&2; exit 1
+		echo "build: $1 failed, see $OUT/log/$1.log" >&2; exit 1
 	fi
 	touch "$OUT/done/$1"; rm -rf "${B:?}/$1"
 }
@@ -189,7 +189,7 @@ find "$STAGE/usr/bin" "$STAGE/usr/libexec" -type f | while read -r f; do
 done
 bad=$(find "$STAGE" -type f \( -name '*.o' -o -name '*.a' -o -perm -u+x \) | while read -r f; do
 	"${X}readelf" -p .comment "$f" 2>/dev/null | grep -oE 'GCC: \([^)]*\) [0-9.]+' | grep -v " $GV\$" | sort -u | sed "s|^|$f: |"; done || true)
-[ -z "$bad" ] || { echo "build-sdk: made by another compiler:" >&2; echo "$bad" | head >&2; exit 1; }
+[ -z "$bad" ] || { echo "build: made by another compiler:" >&2; echo "$bad" | head >&2; exit 1; }
 
 # A glibc header copied by GCC's fixincludes; the real one is in /usr/include.
 rm -f "$STAGE/usr/lib/gcc/$T/$GV/include-fixed/pthread.h"
@@ -197,7 +197,7 @@ rm -f "$STAGE/usr/lib/gcc/$T/$GV/include-fixed/pthread.h"
 # No file in the stage may reference the build machine's home directory.
 leaked=$(grep -rlI '/home/bob' "$STAGE" 2>/dev/null || true)
 if [ -n "$leaked" ]; then
-	echo "build-sdk: stage leaks build-machine paths:" >&2
+	echo "build: stage leaks build-machine paths:" >&2
 	echo "$leaked" | while read -r f; do grep -nI '/home/bob' "$f"; done | head -20 >&2
 	exit 1
 fi
