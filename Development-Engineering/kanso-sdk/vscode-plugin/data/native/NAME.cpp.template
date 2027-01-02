@@ -1,0 +1,27 @@
+#include <Application.h>
+
+#include "MainWindow.h"
+
+class @NAME@App : public BApplication {
+public:
+	@NAME@App()
+		:
+		BApplication("application/x-vnd.@LOWER@")
+	{
+	}
+
+	void ReadyToRun() override
+	{
+		MainWindow* window = new MainWindow();
+		window->Show();
+	}
+};
+
+
+int
+main()
+{
+	@NAME@App application;
+	application.Run();
+	return 0;
+}

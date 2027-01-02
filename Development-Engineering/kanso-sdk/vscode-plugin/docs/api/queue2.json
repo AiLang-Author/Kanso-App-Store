@@ -1,0 +1,290 @@
+{
+ "D10": {
+  "BAlignment": [
+   "Constructor",
+   "SetHorizontal",
+   "SetVertical"
+  ],
+  "BLayoutItem": [
+   "Constructor"
+  ],
+  "BAffineTransform": [
+   "Constructor",
+   "Apply",
+   "ApplyInverse",
+   "GetTranslation",
+   "GetScale",
+   "GetScaleAbs"
+  ],
+  "BFont": [
+   "SetFamilyAndStyle",
+   "GetTruncatedStrings",
+   "GetEscapements",
+   "GetHasGlyphs"
+  ],
+  "BGradient": [
+   "SetColorStops",
+   "SortColorStopsByOffset",
+   "MakeEmpty"
+  ],
+  "BAbstractLayoutItem": [
+   "SetExplicitMinSize",
+   "SetExplicitMaxSize",
+   "SetExplicitPreferredSize",
+   "SetExplicitAlignment",
+   "LayoutInvalidated",
+   "AttachedToLayout",
+   "DetachedFromLayout",
+   "AncestorVisibilityChanged"
+  ],
+  "BBitmap": [
+   "ImportBits"
+  ],
+  "BChannelControl": [
+   "Constructor",
+   "Draw",
+   "MouseDown",
+   "KeyDown",
+   "FrameResized",
+   "SetFont",
+   "AttachedToWindow",
+   "DetachedFromWindow",
+   "ResizeToPreferred",
+   "GetPreferredSize",
+   "MessageReceived",
+   "SetModificationMessage",
+   "SetValue"
+  ],
+  "BChannelSlider": [
+   "Constructor",
+   "AttachedToWindow",
+   "AllAttached",
+   "DetachedFromWindow",
+   "AllDetached",
+   "MessageReceived",
+   "Draw",
+   "MouseDown",
+   "MouseUp",
+   "MouseMoved",
+   "WindowActivated",
+   "KeyDown",
+   "KeyUp",
+   "FrameResized",
+   "SetFont",
+   "MakeFocus",
+   "GetPreferredSize",
+   "SetEnabled",
+   "SetOrientation",
+   "DrawChannel",
+   "DrawGroove",
+   "DrawThumb"
+  ],
+  "BListView": [
+   "ScrollTo",
+   "AddItem",
+   "SetInvocationMessage",
+   "DoForEach"
+  ],
+  "BDeskbar": [
+   "Constructor"
+  ],
+  "BDragger": [
+   "Constructor"
+  ],
+  "BGradientConic": [
+   "SetCenter",
+   "SetAngle"
+  ],
+  "BGradientDiamond": [
+   "SetCenter"
+  ],
+  "BGradientLinear": [
+   "SetStart",
+   "SetEnd"
+  ],
+  "BGradientRadial": [
+   "SetCenter",
+   "SetRadius"
+  ],
+  "BGradientRadialFocus": [
+   "SetCenter",
+   "SetFocal",
+   "SetRadius"
+  ],
+  "BIconUtils": [
+   "GetSystemIcon"
+  ]
+ },
+ "D11": {
+  "BRect": [
+   "Constructor"
+  ],
+  "BMessage": [
+   "Unflatten",
+   "AddSpecifier",
+   "SetCurrentSpecifier",
+   "GetCurrentSpecifier",
+   "HasSpecifiers",
+   "PopSpecifier"
+  ],
+  "BList": [
+   "DoForEach"
+  ],
+  "BView": [
+   "StrokeLine",
+   "StrokePolygon",
+   "StrokeTriangle",
+   "StrokeRect",
+   "StrokeRoundRect",
+   "StrokeEllipse",
+   "StrokeArc",
+   "StrokeBezier",
+   "StrokeShape"
+  ],
+  "BAbstractSocket": [
+   "Bind",
+   "Connect"
+  ],
+  "BPropertyInfo": [
+   "FindMatch",
+   "Flatten",
+   "Unflatten"
+  ],
+  "BRoster": [
+   "GetRecentDocuments"
+  ],
+  "BStringList": [
+   "Constructor",
+   "MakeEmpty",
+   "Sort",
+   "DoForEach"
+  ],
+  "BBufferedDataIO": [
+   "Constructor",
+   "SetOwnsStream"
+  ],
+  "BCatalog": [
+   "Constructor"
+  ],
+  "BMenuItem": [
+   "Constructor"
+  ],
+  "BStringItem": [
+   "Update"
+  ],
+  "BDateFormat": [
+   "Format"
+  ],
+  "BNumberFormat": [
+   "Constructor"
+  ],
+  "BRegion": [
+   "Constructor"
+  ],
+  "BGameSound": [
+   "Constructor"
+  ],
+  "BGLView": [
+   "Constructor",
+   "LockGL",
+   "UnlockGL",
+   "SwapBuffers",
+   "EmbeddedView",
+   "GetGLProcAddress",
+   "CopyPixelsOut",
+   "CopyPixelsIn",
+   "ErrorCallback",
+   "Draw",
+   "AttachedToWindow",
+   "AllAttached",
+   "DetachedFromWindow",
+   "AllDetached",
+   "FrameResized",
+   "Perform",
+   "Archive",
+   "MessageReceived",
+   "SetResizingMode",
+   "Show",
+   "Hide",
+   "ResolveSpecifier",
+   "GetSupportedSuites",
+   "DirectConnected",
+   "EnableDirectMode",
+   "getGC",
+   "GetPreferredSize"
+  ],
+  "BMenuField": [
+   "Constructor"
+  ],
+  "BOptionControl": [
+   "Constructor",
+   "MessageReceived",
+   "RemoveOptionAt"
+  ],
+  "BOutlineListView": [
+   "FullListDoForEach"
+  ],
+  "BPictureButton": [
+   "FrameMoved",
+   "FrameResized",
+   "SetIcon"
+  ],
+  "BSeparatorView": [
+   "Constructor",
+   "Draw",
+   "GetPreferredSize",
+   "SetOrientation",
+   "SetAlignment",
+   "SetBorderStyle",
+   "SetLabel",
+   "DoLayout"
+  ],
+  "BShape": [
+   "Constructor",
+   "BezierTo"
+  ],
+  "BStatusBar": [
+   "Constructor",
+   "AttachedToWindow",
+   "DetachedFromWindow",
+   "AllAttached",
+   "AllDetached",
+   "WindowActivated",
+   "MakeFocus",
+   "GetPreferredSize",
+   "ResizeToPreferred",
+   "FrameMoved",
+   "FrameResized",
+   "Draw",
+   "MessageReceived",
+   "MouseDown",
+   "MouseUp",
+   "MouseMoved",
+   "SetBarColor",
+   "SetBarHeight",
+   "SetText",
+   "SetTrailingText",
+   "SetMaxValue",
+   "Update",
+   "Reset",
+   "SetTo"
+  ],
+  "BStringView": [
+   "ResolveSpecifier",
+   "GetSupportedSuites"
+  ],
+  "BToolTip": [
+   "AttachedToWindow",
+   "DetachedFromWindow"
+  ],
+  "BTextToolTip": [
+   "SetText"
+  ],
+  "BTranslatorRoster": [
+   "Translate"
+  ],
+  "BUnicodeChar": [
+   "FromUTF8"
+  ]
+ }
+}

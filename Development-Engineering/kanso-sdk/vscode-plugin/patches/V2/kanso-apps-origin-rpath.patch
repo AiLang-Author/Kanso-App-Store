@@ -1,0 +1,39 @@
+The layout check is right, and the packager should follow it.
+
+kpac-layout-check.py rule 1 allows $ORIGIN/... and
+/usr/lib/kanso/lib/<package>/lib. cmake/KansoApps.cmake set
+INSTALL_RPATH to /usr/lib/kanso/apps. /usr/bin/<Name> finds the module
+at $ORIGIN/../lib/kanso/apps/<Name>.so, which the check allows.
+
+Rule 3 reads strings in /usr/bin. The stub is generated in the build
+directory, and -g records that /home path. -ffile-prefix-map drops it
+when Ninja compiles from that directory. A rebuilt v1probe package
+then printed "layout ok". This does not change what the check requires
+of a port.
+
+diff --git a/cmake/KansoApps.cmake b/cmake/KansoApps.cmake
+--- a/cmake/KansoApps.cmake
++++ b/cmake/KansoApps.cmake
+@@ -347,11 +347,18 @@
+ 			# it at the kit libraries the module was linked against.
+ 			"-Wl,-rpath-link,${KANSO_LIB_DIR}"
+ 			"-Wl,-rpath-link,${CMAKE_BINARY_DIR}/src/kanso/libs/libkanso")
++		# The stub is written into the build directory. Without this map
++		# the program records that directory, and the layout check treats
++		# a /home path in /usr/bin as a launcher path. Ninja compiles from
++		# the build directory, so the mapped directory is ".".
++		target_compile_options(${exe} PRIVATE
++			"-ffile-prefix-map=${CMAKE_BINARY_DIR}=.")
+ 		# /usr/bin/<Name> and build/kanso-bin/<Name> both find the module
+-		# at ../lib/kanso/apps/<Name>.so. The absolute entry is the build
+-		# tree; the guest skips it when that directory is absent.
++		# at $ORIGIN/../lib/kanso/apps/<Name>.so. The layout check allows
++		# $ORIGIN. It does not allow /usr/lib/kanso/apps.
+ 		set_property(TARGET ${exe} PROPERTY BUILD_RPATH
+-			"${CMAKE_BINARY_DIR}/lib/kanso/apps;\$ORIGIN/../lib/kanso/apps")
+-		set_property(TARGET ${exe} PROPERTY INSTALL_RPATH "/usr/lib/kanso/apps")
++			"\$ORIGIN/../lib/kanso/apps")
++		set_property(TARGET ${exe} PROPERTY INSTALL_RPATH
++			"\$ORIGIN/../lib/kanso/apps")
+ 	endforeach()
+ endfunction()

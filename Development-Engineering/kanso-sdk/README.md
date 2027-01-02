@@ -13,6 +13,7 @@ The compiler and build tools that run on a Kanso machine and make programs for K
 | `pack-kpac.sh` | Packs the result as an unsigned `kanso-sdk` package |
 | `buildroot/` | The recipes for building the SDK inside an image, also for clang 21 with clangd and Rust 1.90, and the headers, CMake files and wrappers the package uses |
 | `licenses/` | The licence texts |
+| `vscode-plugin/` | The Kanso SDK plugin for VS Code, version 0.3.1, MIT. `pack-vsix.py` there makes its `.vsix` with Python and git only |
 
 In the package: gcc and g++ 13.2, binutils 2.40, make, cmake, ninja, bison, flex, m4, autoconf, automake, pkg-config, Perl, the C and C++ headers, and the Kanso headers.
 
@@ -26,6 +27,12 @@ KANSO_OS_DIR=/path/to/kanso-os KPAC=/path/to/kpac ./pack-kpac.sh
 ```
 
 A finished step is skipped when the script runs again.
+
+The VS Code plugin, which needs neither of the two scripts above:
+
+```sh
+vscode-plugin/pack-vsix.py /path/to/output
+```
 
 ## Dependencies
 
@@ -43,6 +50,7 @@ On Kanso, compile and run the examples in `/usr/share/kanso/examples/selfhost`. 
 
 ## Notes
 
+- `vscode-plugin/` is the source of 0.3.1 from the repository Kanso-SDK-VSCode, commit 1214b5e. Its working notes (`AGENTS.md`, and the audits, findings, lanes, reports and reviews in `docs/`) stay there, so a few links in the plugin's pages lead nowhere.
 - GCC is the default compiler. clang is for projects that cannot be built without it, such as Chromium.
 - No second `libstdc++` or `libgcc_s`. The base system has them.
 - BusyBox, Bash and the other everyday commands come with the system, not with the SDK.

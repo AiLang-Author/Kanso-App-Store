@@ -1,0 +1,24 @@
+# Two ways to build this folder. Inside the Kanso OS build, which makes the
+# package, kanso_port_program exists. On a Kanso machine with the kanso-sdk
+# package this file is a project of its own.
+if(COMMAND kanso_port_program)
+	kanso_port_program(@NAME@
+		PACKAGE_SECTION @SECTION@
+		PACKAGE_CATEGORY @CATEGORY@
+		PACKAGE_VERSION 1.0.0
+		PACKAGE_SUMMARY "@SUMMARY@"
+		OUTPUT_NAME @NAME@
+	)
+	return()
+endif()
+
+cmake_minimum_required(VERSION 3.16)
+project(@NAME@ LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Kanso REQUIRED)
+file(GLOB sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+# Message codes such as 'pres' are four characters. That is the BeAPI's way.
+add_compile_options(-Wall -Wno-multichar)
+add_executable(@NAME@ ${sources})
+target_link_libraries(@NAME@ PRIVATE Kanso::be)

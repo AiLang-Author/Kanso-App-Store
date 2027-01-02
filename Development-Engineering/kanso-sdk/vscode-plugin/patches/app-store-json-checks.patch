@@ -1,0 +1,705 @@
+From 9d5f47df930f4cebc307928e17894123dd9e5836 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 15:43:58 -0500
+Subject: [PATCH 1/2] Package checks: --json for editors and agents
+
+Every check prints one object with --json. The text output and the exit
+codes are unchanged, except that kpac-layout-check.py writes its rare
+'layout fallback' note to standard error.
+---
+ App-Store-Scripts-Tools-Packager/README.md    | 17 +++++++
+ .../app-folder-check.py                       | 48 ++++++++++++++----
+ .../kpac-deps-check.sh                        | 37 +++++++++++---
+ .../kpac-install-check.py                     | 20 +++++++-
+ .../kpac-layout-check.py                      | 48 +++++++++++++-----
+ .../kpac-needed-check.sh                      | 33 +++++++++++--
+ .../kpac-self-contained.py                    | 49 ++++++++++++-------
+ .../tests/test_app_folder_check.py            | 22 +++++++++
+ .../tests/test_install_check.py               | 12 +++++
+ 9 files changed, 231 insertions(+), 55 deletions(-)
+
+diff --git a/App-Store-Scripts-Tools-Packager/README.md b/App-Store-Scripts-Tools-Packager/README.md
+index ebde35b..1b744d1 100644
+--- a/App-Store-Scripts-Tools-Packager/README.md
++++ b/App-Store-Scripts-Tools-Packager/README.md
+@@ -56,6 +56,23 @@ A package may use a library from a library package such as `qt6-base` instead of
+ 
+ `STAGE` is the staged package tree and `DIR` a folder of `.kpac` files. `BASE_PROVIDES` is `images/base-provides-2026.4.txt` in the Buildroot output. Every check must exit 0. `kpac-needed-check.sh` also runs `kpac-layout-check.py`.
+ 
++Each check takes `--json`, for editors and agents. The exit code is the same, and standard output is one object:
++
++```json
++{"tool": "app-folder-check", "format": 1, "ok": false, "blocks_signing": false,
++ "findings": [{"folder": "Games/luanti", "rule": 18, "rule_name": "test record",
++   "file": "docs/test-record.txt", "line": 1, "message": "there is no test record", "upstream": ""}]}
++```
++
++| Field | Meaning |
++|---|---|
++| `format` | Raised when a field is removed or changes meaning. A new field does not raise it |
++| `ok` | True when there are no findings, the same as exit code 0 |
++| `blocks_signing` | True when `kpac-sign.sh` refuses a package with these findings. False when it prints a warning, or does not run this check |
++| `findings` | Each has a `message`. The rest depends on the tool: `package`, `version`, `file`, `line`, `rule`, `kind` |
++
++A tool that cannot run prints no object, only its message on standard error.
++
+ ## 3. Sign and publish
+ 
+ Only the owner signs and publishes, after reading the check results. `kpac-sign.sh` runs the self-contained check again and `kpac-install-check.py`, and refuses the whole batch if one package fails. It also checks the app folder each package was built from, at the commit recorded in the package, and prints any findings as a warning. A program of the Kanso OS repository, such as the App Store itself, records its folder there instead; the script checks that `KANSO_OS_DIR` has that commit and skips the app folder check. A package that records no folder, or was packed with uncommitted changes, is refused.
+diff --git a/App-Store-Scripts-Tools-Packager/app-folder-check.py b/App-Store-Scripts-Tools-Packager/app-folder-check.py
+index a04a58e..0be9047 100755
+--- a/App-Store-Scripts-Tools-Packager/app-folder-check.py
++++ b/App-Store-Scripts-Tools-Packager/app-folder-check.py
+@@ -4,6 +4,9 @@
+ usage: python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py <Category>/<app> [...]
+        python3 -I App-Store-Scripts-Tools-Packager/app-folder-check.py --all [--report FILE]
+ 
++--json prints one JSON object instead, described in README.md. The exit code
++is the same.
++
+ --before-test leaves out rule 18, the test record. A new version has to be
+ built once before anyone can test it. kpac-sign.sh never passes it.
+ 
+@@ -22,6 +25,7 @@ import collections
+ import fnmatch
+ import functools
+ import importlib.util
++import json
+ import multiprocessing
+ import os
+ import re
+@@ -789,6 +793,32 @@ def write_report(path, results):
+         handle.write("\n".join(lines) + "\n")
+ 
+ 
++def print_json(root, results):
++    """The findings as one JSON object. README.md describes the fields."""
++    folders = []
++    rows = []
++    for spec, findings in results:
++        folders.append({"folder": spec, "ok": not findings,
++            "version": package_version(Folder(root, spec))})
++        rows += [{"folder": spec, "rule": finding.rule,
++            "rule_name": RULE_NAMES[finding.rule], "file": finding.path,
++            "line": finding.line, "message": finding.reason,
++            "upstream": finding.origin} for finding in findings]
++    print(json.dumps({"tool": "app-folder-check", "format": 1,
++        "ok": not rows, "blocks_signing": False, "folders": folders,
++        "findings": rows}))
++
++
++def print_text(results):
++    for spec, findings in results:
++        for finding in findings:
++            print("FAIL %s %d %s:%d %s%s" % ((spec,) + finding[:4] + (
++                " [upstream: %s]" % finding.origin
++                if finding.origin else "",)))
++        print("FAIL %s (%d findings)" % (spec, len(findings)) if findings
++            else "PASS %s" % spec)
++
++
+ def main():
+     parser = argparse.ArgumentParser(
+         description="Check app source folders against APP_POLICY.md.")
+@@ -797,6 +827,8 @@ def main():
+     parser.add_argument("--report", metavar="FILE")
+     parser.add_argument("--before-test", action="store_true",
+         help="leave out rule 18, for the build that will be tested")
++    parser.add_argument("--json", action="store_true",
++        help="print one JSON object instead of lines")
+     options = parser.parse_args()
+     if options.all == bool(options.folders):
+         parser.error("give either folders or --all")
+@@ -809,16 +841,12 @@ def main():
+         problem = bad_spec(root, spec)
+         if problem:
+             parser.error("%s: %s" % (spec, problem))
+-    results = []
+-    for spec, findings in check_all(
+-            root, folders or all_folders(root), options.before_test):
+-        results.append((spec, findings))
+-        for finding in findings:
+-            print("FAIL %s %d %s:%d %s%s" % ((spec,) + finding[:4] + (
+-                " [upstream: %s]" % finding.origin
+-                if finding.origin else "",)))
+-        print("FAIL %s (%d findings)" % (spec, len(findings)) if findings
+-            else "PASS %s" % spec)
++    results = check_all(
++        root, folders or all_folders(root), options.before_test)
++    if options.json:
++        print_json(root, results)
++    else:
++        print_text(results)
+     if options.report:
+         write_report(options.report, results)
+     return 1 if any(findings for _, findings in results) else 0
+diff --git a/App-Store-Scripts-Tools-Packager/kpac-deps-check.sh b/App-Store-Scripts-Tools-Packager/kpac-deps-check.sh
+index cc9fc38..cf6be17 100755
+--- a/App-Store-Scripts-Tools-Packager/kpac-deps-check.sh
++++ b/App-Store-Scripts-Tools-Packager/kpac-deps-check.sh
+@@ -2,13 +2,19 @@
+ # Check a directory of .kpac files against a base-provides list.
+ #
+ # The directory is the whole set: base, the library packages, and the
+-# apps. usage: kpac-deps-check.sh <base-provides> <dir>
++# apps. usage: kpac-deps-check.sh [--json] <base-provides> <dir>
++# --json prints one JSON object instead, described in README.md.
+ # Prints requires nobody provides, and exits 1 if any. Exits 1 when two
+ # library packages provide the same so: name. Also lists other shared
+ # so: names, and the size of each library file copied into more than one
+ # package.
+ set -eu
+ 
++JSON=0
++if [ "${1:-}" = --json ]; then
++	JSON=1
++	shift
++fi
+ BASE=${1:?base-provides}
+ DIR=${2:?directory of .kpac}
+ KPAC=${KPAC:-kpac}
+@@ -19,8 +25,8 @@ command -v "$KPAC" >/dev/null 2>&1 || KPAC=/usr/local/bin/kpac
+ 	exit 2
+ }
+ 
+-BASE="$BASE" DIR="$DIR" KPAC="$KPAC" python3 - << 'PY'
+-import os, subprocess, sys
++BASE="$BASE" DIR="$DIR" KPAC="$KPAC" JSON="$JSON" python3 - << 'PY'
++import json, os, subprocess, sys
+ from collections import defaultdict
+ 
+ base_path = os.environ["BASE"]
+@@ -95,6 +101,26 @@ for pkg, name in requires:
+         continue
+     missing.append((pkg, name))
+ 
++def clashing_libraries():
++    """so: names that two or more library packages provide."""
++    found = []
++    for name, pkgs in sorted(provides.items()):
++        libs = [pkg for pkg in sorted(set(pkgs)) if kinds.get(pkg) == "lib"]
++        if name.startswith("so:") and len(libs) >= 2:
++            found.append((name, libs))
++    return found
++
++if os.environ["JSON"] == "1":
++    rows = [{"kind": "unprovided", "package": pkg,
++             "message": "requires %s, which nothing provides" % name}
++            for pkg, name in missing]
++    rows += [{"kind": "clash", "package": libs[0],
++              "message": "%s is provided by %s" % (name, ", ".join(libs))}
++             for name, libs in clashing_libraries()]
++    print(json.dumps({"tool": "kpac-deps-check", "format": 1,
++        "ok": not rows, "blocks_signing": False, "findings": rows}))
++    sys.exit(1 if rows else 0)
++
+ print("packages %d" % len(packages))
+ if missing:
+     print("unprovided:")
+@@ -104,7 +130,7 @@ else:
+     print("unprovided: none")
+ 
+ shared = []
+-lib_clash = []
++lib_clash = clashing_libraries()
+ for name, pkgs in sorted(provides.items()):
+     if not name.startswith("so:"):
+         continue
+@@ -112,9 +138,6 @@ for name, pkgs in sorted(provides.items()):
+     if len(uniq) < 2:
+         continue
+     shared.append((name, uniq))
+-    libs = [pkg for pkg in uniq if kinds.get(pkg) == "lib"]
+-    if len(libs) >= 2:
+-        lib_clash.append((name, libs))
+ if shared:
+     print("provided by more than one package:")
+     for name, pkgs in shared:
+diff --git a/App-Store-Scripts-Tools-Packager/kpac-install-check.py b/App-Store-Scripts-Tools-Packager/kpac-install-check.py
+index 142f920..05d384a 100755
+--- a/App-Store-Scripts-Tools-Packager/kpac-install-check.py
++++ b/App-Store-Scripts-Tools-Packager/kpac-install-check.py
+@@ -22,10 +22,12 @@ Command-line packages are installed elsewhere: only rule 4 applies to them.
+ The lists are the installer's. When it changes, change them here too;
+ tests/test_install_check.py compares them with a Kanso OS checkout.
+ 
+-usage: kpac-install-check.py <file.kpac> [...]
++usage: kpac-install-check.py [--json] <file.kpac> [...]
++--json prints one JSON object instead, described in README.md.
+ KPAC names the kpac binary (default: kpac on PATH).
+ """
+ 
++import json
+ import os
+ import subprocess
+ import sys
+@@ -272,11 +274,25 @@ def clashes(packages):
+     return found
+ 
+ 
++def print_json(packages, both):
++    rows = [{"package": package.name, "version": package.version,
++             "message": text}
++            for package in packages
++            for text in check(package) + both.get(package.path, [])]
++    print(json.dumps({"tool": "kpac-install-check", "format": 1,
++        "ok": not rows, "blocks_signing": True, "findings": rows}))
++    return 1 if rows else 0
++
++
+ def main(argv):
++    as_json = "--json" in argv
++    argv = [arg for arg in argv if arg != "--json"]
+     if not argv or any(arg.startswith("-") for arg in argv):
+-        sys.exit("usage: kpac-install-check.py <file.kpac> [...]")
++        sys.exit("usage: kpac-install-check.py [--json] <file.kpac> [...]")
+     packages = [Package(path) for path in argv]
+     both = clashes(packages)
++    if as_json:
++        return print_json(packages, both)
+     failed = False
+     for package in packages:
+         problems = check(package) + both.get(package.path, [])
+diff --git a/App-Store-Scripts-Tools-Packager/kpac-layout-check.py b/App-Store-Scripts-Tools-Packager/kpac-layout-check.py
+index 1f61bdd..2f5f27e 100755
+--- a/App-Store-Scripts-Tools-Packager/kpac-layout-check.py
++++ b/App-Store-Scripts-Tools-Packager/kpac-layout-check.py
+@@ -11,9 +11,11 @@
+ #    and any other /usr or /lib path it names) must be a member of this
+ #    package, of a package it requires, or of the base system.
+ #
+-# usage: kpac-layout-check.py [--base-root DIR] <file.kpac | directory> [...]
++# usage: kpac-layout-check.py [--json] [--base-root DIR] <file.kpac | directory> [...]
++# --json prints one JSON object instead, described in README.md.
+ # KANSO_TARGET is the base root when --base-root is omitted.
+ 
++import json
+ import os
+ import shutil
+ import re
+@@ -283,7 +285,7 @@ def launcher_paths(blob_path, script):
+     return found
+ 
+ 
+-def check_package(archive, others):
++def package_problems(archive, others):
+     name, version, requires = parse_header(info_lines(archive))
+     files, links, dirs = parse_members(list_lines(archive))
+     label = "%s %s" % (name, version)
+@@ -309,7 +311,7 @@ def check_package(archive, others):
+         if not extract_tree(archive, tree):
+             shutil.rmtree(tree, ignore_errors=True)
+             os.makedirs(tree)
+-            print("layout fallback: %s" % label, flush=True)
++            print("layout fallback: %s" % label, file=sys.stderr, flush=True)
+             for rel in sorted(files):
+                 if not maybe_elf(rel):
+                     continue
+@@ -375,12 +377,27 @@ def check_package(archive, others):
+     finally:
+         shutil.rmtree(work, ignore_errors=True)
+ 
+-    if problems:
++    return name, version, problems
++
++
++def print_text(name, version, problems):
++    label = "%s %s" % (name, version)
++    for item in problems:
++        print("layout fail: %s %s" % (label, item))
++    if not problems:
++        print("layout ok: %s" % label)
++
++
++def print_json(results):
++    rows = []
++    for name, version, problems in results:
+         for item in problems:
+-            print("layout fail: %s %s" % (label, item))
+-        return False
+-    print("layout ok: %s" % label)
+-    return True
++            # Every problem starts with "rule N: ".
++            rule, text = item.split(": ", 1)
++            rows.append({"package": name, "version": version,
++                "rule": int(rule.split()[1]), "message": text})
++    print(json.dumps({"tool": "kpac-layout-check", "format": 1,
++        "ok": not rows, "blocks_signing": False, "findings": rows}))
+ 
+ 
+ def archives_of(arg):
+@@ -394,6 +411,8 @@ def archives_of(arg):
+ 
+ def main(argv):
+     global BASE_ROOT
++    as_json = "--json" in argv
++    argv = [arg for arg in argv if arg != "--json"]
+     args = []
+     i = 0
+     while i < len(argv):
+@@ -406,7 +425,7 @@ def main(argv):
+             args.append(argv[i])
+         i += 1
+     if not args:
+-        sys.exit("usage: kpac-layout-check.py [--base-root DIR] <file.kpac | directory> [...]")
++        sys.exit("usage: kpac-layout-check.py [--json] [--base-root DIR] <file.kpac | directory> [...]")
+     paths = []
+     for arg in args:
+         paths.extend(archives_of(arg))
+@@ -417,14 +436,17 @@ def main(argv):
+     for path in paths:
+         name, _version, _requires = parse_header(info_lines(path))
+         index[name] = parse_members(list_lines(path))
+-    ok = True
++    results = []
+     for path in paths:
+         # A package does not satisfy its own require of a different name,
+         # and it already sees its own members.
+         others = {key: value for key, value in index.items() if key != parse_header(info_lines(path))[0]}
+-        if not check_package(path, others):
+-            ok = False
+-    if not ok:
++        results.append(package_problems(path, others))
++        if not as_json:
++            print_text(*results[-1])
++    if as_json:
++        print_json(results)
++    if any(problems for _name, _version, problems in results):
+         sys.exit(1)
+ 
+ 
+diff --git a/App-Store-Scripts-Tools-Packager/kpac-needed-check.sh b/App-Store-Scripts-Tools-Packager/kpac-needed-check.sh
+index 5cb14d1..06e94e9 100755
+--- a/App-Store-Scripts-Tools-Packager/kpac-needed-check.sh
++++ b/App-Store-Scripts-Tools-Packager/kpac-needed-check.sh
+@@ -4,9 +4,16 @@
+ # (RPATH, when RUNPATH is absent) to a file in the same archive, a file
+ # in a library package this package requires, or a SONAME in base-provides.
+ #
+-# usage: kpac-needed-check.sh <base-provides> <dir>
++# usage: kpac-needed-check.sh [--json] <base-provides> <dir>
++# --json prints one JSON object instead, described in README.md. It covers the
++# checks of this script only: run kpac-layout-check.py --json for the other.
+ set -eu
+ 
++JSON=0
++if [ "${1:-}" = --json ]; then
++	JSON=1
++	shift
++fi
+ BASE=${1:?base-provides}
+ DIR=${2:?directory of .kpac}
+ KPAC=${KPAC:-kpac}
+@@ -29,13 +36,16 @@ fi
+ 
+ # A NEEDED miss must not skip the layout check below.
+ set +e
+-BASE="$BASE" DIR="$DIR" KPAC="$KPAC" READELF="$READELF" python3 - << 'PY'
+-import atexit, os, re, shutil, subprocess, sys, tempfile
++BASE="$BASE" DIR="$DIR" KPAC="$KPAC" READELF="$READELF" JSON="$JSON" python3 - << 'PY'
++import atexit, json, os, re, shutil, subprocess, sys, tempfile
+ 
+ base_path = os.environ["BASE"]
+ directory = os.environ["DIR"]
+ kpac = os.environ["KPAC"]
+ readelf = os.environ["READELF"]
++as_json = os.environ["JSON"] == "1"
++# In JSON mode the only thing on standard output is the object.
++progress = sys.stderr if as_json else sys.stdout
+ 
+ base = set()
+ with open(base_path) as fh:
+@@ -369,7 +379,7 @@ shown = []
+ elfs = 0
+ for filename, (name, kind, requires, provides, members, files) in parsed.items():
+     archive = os.path.join(directory, filename)
+-    print("check %s" % name, flush=True)
++    print("check %s" % name, file=progress, flush=True)
+     if not free_ok():
+         print("kpac-needed-check: less than 2G free", file=sys.stderr)
+         sys.exit(1)
+@@ -381,7 +391,7 @@ for filename, (name, kind, requires, provides, members, files) in parsed.items()
+         if proc.returncode != 0:
+             shutil.rmtree(stage, ignore_errors=True)
+             os.makedirs(stage)
+-            print("fallback %s" % name, flush=True)
++            print("fallback %s" % name, file=progress, flush=True)
+             if not extract_members(archive, stage, files):
+                 sys.exit(1)
+         for dirpath, _dirnames, filenames in os.walk(stage):
+@@ -443,6 +453,16 @@ if runpath_out:
+         for name, rel, search in shown:
+             fh.write("%s\t%s\t%s\n" % (name, rel, search))
+ 
++if as_json:
++    rows = [{"kind": "unresolved", "package": name, "file": rel,
++             "message": "needs %s" % soname} for name, rel, soname in missing]
++    rows += [{"kind": "symbol version", "package": name, "file": rel,
++              "message": "%s lacks %s" % (lib, ver)}
++             for name, rel, lib, ver in versions]
++    print(json.dumps({"tool": "kpac-needed-check", "format": 1,
++        "ok": not rows, "blocks_signing": False, "findings": rows}))
++    sys.exit(1 if rows else 0)
++
+ print("packages %d" % len(packages))
+ print("elfs %d" % elfs)
+ if missing:
+@@ -460,6 +480,9 @@ if missing or versions:
+     sys.exit(1)
+ PY
+ need_status=$?
++if [ "$JSON" -eq 1 ]; then
++	exit "$need_status"
++fi
+ 
+ # RUNPATH, SONAME symlinks, and launcher paths. The same directory of
+ # packages is the set, so one package's requires can see the others.
+diff --git a/App-Store-Scripts-Tools-Packager/kpac-self-contained.py b/App-Store-Scripts-Tools-Packager/kpac-self-contained.py
+index 0c4866e..d8722cb 100755
+--- a/App-Store-Scripts-Tools-Packager/kpac-self-contained.py
++++ b/App-Store-Scripts-Tools-Packager/kpac-self-contained.py
+@@ -2,7 +2,7 @@
+ """Make a staged app package find its own libraries.
+ 
+ usage: App-Store-Scripts-Tools-Packager/kpac-self-contained.py STAGE [--base ROOT] [--check]
+-       [--requires "NAME ..."]
++       [--requires "NAME ..."] [--json]
+ 
+ For every ELF file under STAGE, each NEEDED library is looked up in the
+ package first. RUNPATH becomes $ORIGIN plus the $ORIGIN-relative folders
+@@ -28,9 +28,12 @@ $KANSO_CC, default ~/kanso-br/host/bin/x86_64-buildroot-linux-gnu-gcc).
+ Any GCC of that major version passes; clang and other GCC versions do not.
+ A stripped file with no .comment is judged by its symbol versions alone.
+ 
++--json, with --check, prints one JSON object instead, described in README.md.
++
+ Needs patchelf (default ~/kanso-br/host/bin/patchelf, or $PATCHELF) and
+ readelf.
+ """
++import json
+ import os
+ import subprocess
+ import sys
+@@ -189,6 +192,17 @@ def expand(entry, path, stage):
+     return os.path.normpath(os.path.join(stage, entry.lstrip("/")))
+ 
+ 
++def print_findings(found, as_json):
++    if as_json:
++        rows = [{"kind": kind, "file": rel, "message": text}
++                for kind, rel, text in found]
++        print(json.dumps({"tool": "kpac-self-contained", "format": 1,
++            "ok": not rows, "blocks_signing": True, "findings": rows}))
++        return
++    for kind, rel, text in found:
++        print("%-8s %s %s" % (kind, rel, text))
++
++
+ def main(argv):
+     if len(argv) < 2:
+         print(__doc__, file=sys.stderr)
+@@ -200,6 +214,10 @@ def main(argv):
+         return 2
+     root = os.path.expanduser("~/kanso-br/target")
+     check = "--check" in argv
++    as_json = "--json" in argv
++    if as_json and not check:
++        print("--json needs --check", file=sys.stderr)
++        return 2
+     if "--base" in argv:
+         root = argv[argv.index("--base") + 1]
+     patchelf = os.environ.get("PATCHELF",
+@@ -218,7 +236,7 @@ def main(argv):
+     if check and toolchain is None:
+         print("cannot run the Kanso toolchain %s" % cc, file=sys.stderr)
+         return 2
+-    problems = 0
++    found = []
+     changed = 0
+     for top, _dirs, files in os.walk(stage):
+         for name in files:
+@@ -230,15 +248,13 @@ def main(argv):
+             for lib in needed:
+                 if lib not in names and lib not in base \
+                         and "so:" + lib not in requires:
+-                    print("missing  %s needs %s" % (rel, lib))
+-                    problems += 1
++                    found.append(("missing", rel, "needs %s" % lib))
+             if check:
+                 major = gcc_major(toolchain)
+                 for other in sorted(compilers(path)):
+                     if gcc_major(other) != major:
+-                        print("compiler %s built by %s, not GCC %s"
+-                              % (rel, other, major))
+-                        problems += 1
++                        found.append(("compiler", rel, "built by %s, not GCC %s"
++                                      % (other, major)))
+                 reach = set()
+                 has_shared = False
+                 for entry in runpath:
+@@ -249,8 +265,7 @@ def main(argv):
+                         continue
+                     target = expand(entry, path, stage)
+                     if not target.startswith(stage) or not os.path.isdir(target):
+-                        print("escapes  %s RUNPATH %s" % (rel, entry))
+-                        problems += 1
++                        found.append(("escapes", rel, "RUNPATH %s" % entry))
+                     else:
+                         reach.add(target)
+                 from_base = []
+@@ -260,12 +275,10 @@ def main(argv):
+                     if lib in base:
+                         from_base.append(lib)
+                     elif lib in names:
+-                        print("unreached %s needs %s" % (rel, lib))
+-                        problems += 1
++                        found.append(("unreached", rel, "needs %s" % lib))
+                     elif "so:" + lib in requires and not has_shared:
+-                        print("unreached %s needs %s, and its RUNPATH names no"
+-                              " required package" % (rel, lib))
+-                        problems += 1
++                        found.append(("unreached", rel, "needs %s, and its "
++                            "RUNPATH names no required package" % lib))
+                 # A base library must define every version asked of it
+                 # (GLIBCXX_3.4.33 from a GCC 13 libstdc++ fails at load).
+                 if from_base:
+@@ -276,9 +289,8 @@ def main(argv):
+                             continue
+                         lacking = needs.get(lib, set()) - version_defs(lib_path)
+                         if lacking:
+-                            print("version  %s needs %s from base %s"
+-                                  % (rel, " ".join(sorted(lacking)), lib))
+-                            problems += 1
++                            found.append(("version", rel, "needs %s from base %s"
++                                          % (" ".join(sorted(lacking)), lib)))
+                 continue
+             if not needed:
+                 continue
+@@ -287,9 +299,10 @@ def main(argv):
+                 subprocess.run([patchelf, "--set-rpath", ":".join(want), path],
+                                check=True)
+                 changed += 1
++    print_findings(found, as_json)
+     if not check:
+         print("RUNPATH set on %d files" % changed)
+-    return 1 if problems else 0
++    return 1 if found else 0
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/App-Store-Scripts-Tools-Packager/tests/test_app_folder_check.py b/App-Store-Scripts-Tools-Packager/tests/test_app_folder_check.py
+index d0c7b1a..3ae0e7c 100644
+--- a/App-Store-Scripts-Tools-Packager/tests/test_app_folder_check.py
++++ b/App-Store-Scripts-Tools-Packager/tests/test_app_folder_check.py
+@@ -8,6 +8,7 @@ a single thing broken, made in a temporary directory: a repository must not
+ carry a fake key, package or build output of its own.
+ """
+ 
++import json
+ import os
+ import shutil
+ import subprocess
+@@ -70,6 +71,27 @@ class Store(unittest.TestCase):
+             for line in findings), done.stdout)
+ 
+ 
++class Json(Store):
++    def test_same_findings_as_text(self):
++        os.remove(self.path("docs/test-record.txt"))
++        done = self.check("--json", APP)
++        report = json.loads(done.stdout)
++        self.assertEqual(done.returncode, 1)
++        self.assertEqual(report["ok"], False)
++        self.assertEqual(report["blocks_signing"], False)
++        self.assertEqual(report["folders"],
++            [{"folder": APP, "ok": False, "version": "1.2.0"}])
++        self.assertEqual(report["findings"], [{
++            "folder": APP, "rule": 18, "rule_name": "test record",
++            "file": "docs/test-record.txt", "line": 1,
++            "message": "there is no test record", "upstream": ""}])
++
++    def test_good_folder(self):
++        done = self.check("--json", APP)
++        self.assertEqual(done.returncode, 0)
++        self.assertEqual(json.loads(done.stdout)["findings"], [])
++
++
+ class FolderIsComplete(Store):
+     def test_good_folder_passes(self):
+         self.assert_passes()
+diff --git a/App-Store-Scripts-Tools-Packager/tests/test_install_check.py b/App-Store-Scripts-Tools-Packager/tests/test_install_check.py
+index f76edb9..2a42aab 100644
+--- a/App-Store-Scripts-Tools-Packager/tests/test_install_check.py
++++ b/App-Store-Scripts-Tools-Packager/tests/test_install_check.py
+@@ -9,6 +9,7 @@ Kanso OS checkout; without one that test is skipped.
+ """
+ 
+ import importlib.util
++import json
+ import os
+ import re
+ import shutil
+@@ -112,6 +113,17 @@ class Install(unittest.TestCase):
+         members = ["usr/lib/kanso/add-ons/media/VST3/"]
+         self.good(self.package("a", members), self.package("b", members))
+ 
++    def test_json(self):
++        path = self.package("a", ["usr/share/licenses/a/MIT"])
++        status, text = self.check("--json", path)
++        report = json.loads(text)
++        self.assertEqual(status, 1)
++        self.assertFalse(report["ok"])
++        self.assertTrue(report["blocks_signing"])
++        self.assertIn("is outside", report["findings"][0]["message"])
++        status, text = self.check("--json", self.package("b", ["usr/bin/B"]))
++        self.assertEqual((status, json.loads(text)["findings"]), (0, []))
++
+     def test_lists_are_the_installers(self):
+         source = os.path.join(
+             os.environ.get("KANSO_OS_DIR", ""),
+-- 
+2.43.0
+
+
+From c5702a33ef0b7b2c9c09eab995d6d4f684d2b9cf Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 15:59:44 -0500
+Subject: [PATCH 2/2] kpac-self-contained.py: take the base system from
+ KANSO_TARGET
+
+kpac-sign.sh runs this check without --base, so with a Buildroot output that
+is not ~/kanso-br it compared a package with a base system that was not there
+and refused it: every library was missing. kpac-layout-check.py and
+kpac-needed-check.sh read the same variable already.
+---
+ App-Store-Scripts-Tools-Packager/kpac-self-contained.py | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/App-Store-Scripts-Tools-Packager/kpac-self-contained.py b/App-Store-Scripts-Tools-Packager/kpac-self-contained.py
+index d8722cb..05d529b 100755
+--- a/App-Store-Scripts-Tools-Packager/kpac-self-contained.py
++++ b/App-Store-Scripts-Tools-Packager/kpac-self-contained.py
+@@ -8,8 +8,8 @@ For every ELF file under STAGE, each NEEDED library is looked up in the
+ package first. RUNPATH becomes $ORIGIN plus the $ORIGIN-relative folders
+ that hold those libraries, so the package loads with no LD_LIBRARY_PATH
+ and no path from the build machine. A NEEDED name the package does not
+-ship must be in the base system (ROOT, default ~/kanso-br/target: lib,
+-lib64, usr/lib). Anything else is reported and the exit code is 1.
++ship must be in the base system (ROOT, default $KANSO_TARGET, then
++~/kanso-br/target: lib, lib64, usr/lib). Anything else is reported and the exit code is 1.
+ 
+ --requires lists what the package's metadata requires. A NEEDED library
+ that is neither in the package nor in the base system is accepted only
+@@ -212,7 +212,8 @@ def main(argv):
+         # A misplaced option here used to check nothing and report success.
+         print("no such folder: %s" % argv[1], file=sys.stderr)
+         return 2
+-    root = os.path.expanduser("~/kanso-br/target")
++    root = os.environ.get(
++        "KANSO_TARGET", os.path.expanduser("~/kanso-br/target"))
+     check = "--check" in argv
+     as_json = "--json" in argv
+     if as_json and not check:
+-- 
+2.43.0
+

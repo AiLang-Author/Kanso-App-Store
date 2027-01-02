@@ -1,0 +1,19 @@
+#ifndef MAIN_WINDOW_H
+#define MAIN_WINDOW_H
+
+#include <Window.h>
+
+class BStringView;
+
+class MainWindow : public BWindow {
+public:
+								MainWindow();
+
+			void				MessageReceived(BMessage* message) override;
+
+private:
+			BStringView*		fText;
+			int32				fPresses;
+};
+
+#endif	// MAIN_WINDOW_H

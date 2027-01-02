@@ -1,0 +1,41 @@
+# @NAME@
+
+@SUMMARY@
+
+- Upstream: native Kanso app
+- Licence: MIT, file `LICENSE`
+- Store category: @CATEGORY@; Deskbar section: @SECTION_NAME@
+- Status: works with gaps
+
+## Build
+
+On a Kanso machine with the kanso-sdk package:
+
+```sh
+cmake -S . -B ../@LOWER@-build -G Ninja
+cmake --build ../@LOWER@-build
+```
+
+The package, from a Kanso OS checkout with `KANSO_APP_STORE_DIR` set to this
+repository:
+
+```sh
+cmake -B build -DKANSO_BUILD_PORTS=ON
+cmake --build build --target kpac-@LOWER@
+```
+
+## Dependencies
+
+`kanso_base >= @BASE@`.
+
+## Test
+
+Start @NAME@ and press the button. The text counts the presses.
+
+## What does not work
+
+Nobody has tested it on a Kanso machine yet.
+
+## Notes
+
+Made from the Kanso SDK's template.

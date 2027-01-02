@@ -1,0 +1,606 @@
+{
+ "D1-interface": {
+  "BAboutWindow": "all",
+  "BAbstractSpinner": "all",
+  "BBitmapColumn": "all",
+  "BBitmapField": "all",
+  "BColorMenuItem": "all",
+  "BColumn": "all",
+  "BColumnListView": "all",
+  "BDateColumn": "all",
+  "BDateField": "all",
+  "BDecimalSpinner": "all",
+  "BField": "all",
+  "BIntegerColumn": "all",
+  "BIntegerField": "all",
+  "BLayoutContext": "all",
+  "BLayoutContextListener": "all",
+  "BLayoutUtils": "all",
+  "BPrintJob": "all",
+  "BRow": "all",
+  "BSizeColumn": "all",
+  "BSizeField": "all",
+  "BSlider": "all",
+  "BSpinner": "all",
+  "BStringColumn": "all",
+  "BStringField": "all",
+  "BTitledColumn": "all",
+  "BToolTipManager": "all",
+  "BWindowStack": "all"
+ },
+ "D2-media-nodes": {
+  "BBufferConsumer": "all",
+  "BBufferGroup": "all",
+  "BBufferProducer": "all",
+  "BContinuousParameter": "all",
+  "BControllable": "all",
+  "BDiscreteParameter": "all",
+  "BMediaAddOn": "all",
+  "BMediaBufferDecoder": "all",
+  "BMediaBufferEncoder": "all",
+  "BMediaEventLooper": "all",
+  "BMediaNode": "all",
+  "BMediaRoster": "all",
+  "BMediaTheme": "all",
+  "BNullParameter": "all",
+  "BParameter": "all",
+  "BParameterGroup": "all",
+  "BParameterWeb": "all",
+  "BSmallBuffer": "all",
+  "BTextParameter": "all",
+  "BTimeSource": "all",
+  "BTimedEventQueue": "all"
+ },
+ "D3-media-files": {
+  "BAdapterIO": "all",
+  "BInputAdapter": "all",
+  "BMediaDecoder": "all",
+  "BMediaEncoder": "all",
+  "BMediaFile": "all",
+  "BMediaFiles": "all",
+  "BMediaFormats": "all",
+  "BMediaIO": "all",
+  "BMediaRecorder": "all",
+  "BMediaTrack": "all",
+  "BSound": "all",
+  "BSoundPlayer": "all",
+  "BTimeCode": "all",
+  "BVideoCapture": "all"
+ },
+ "D4-net": {
+  "BNetAddress": "all",
+  "BNetBuffer": "all",
+  "BNetEndpoint": "all",
+  "BNetworkAddressResolver": "all",
+  "BNetworkInterface": "all",
+  "BNetworkInterfaceAddress": "all",
+  "BNetworkInterfaceAddressSettings": "all",
+  "BNetworkInterfaceSettings": "all",
+  "BNetworkServiceAddressSettings": "all",
+  "BNetworkServiceSettings": "all",
+  "BNetworkSettings": "all",
+  "BSocketMessenger": "all"
+ },
+ "D5-storage": {
+  "BDiskDevice": "all",
+  "BDiskDeviceRoster": "all",
+  "BDiskDeviceVisitor": "all",
+  "BDiskSystem": "all",
+  "BFdIO": "all",
+  "BFileDescriptorIO": "all",
+  "BFileIO": "all",
+  "BMergedDirectory": "all",
+  "BPartition": "all",
+  "BPartitionParameterEditor": "all",
+  "BPartitioningInfo": "all",
+  "BResourceStrings": "all"
+ },
+ "D6-support": {
+  "BAbstractInputStream": "all",
+  "BAbstractOutputStream": "all",
+  "BAbstractStream": "all",
+  "BCompressionAlgorithm": "all",
+  "BCompressionParameters": "all",
+  "BDataPositionIOWrapper": "all",
+  "BDecompressionParameters": "all",
+  "BJob": "all",
+  "BJobStateListener": "all",
+  "BServer": "all",
+  "BTranslatorReleaseDelegate": "all",
+  "BZlibCompressionAlgorithm": "all",
+  "BZlibCompressionParameters": "all",
+  "BZlibDecompressionParameters": "all",
+  "BZstdCompressionAlgorithm": "all",
+  "BZstdCompressionParameters": "all",
+  "BZstdDecompressionParameters": "all"
+ },
+ "D7-locale-game-midi": {
+  "BCatalogData": "all",
+  "BFormat": "all",
+  "BFormattingConventions": "all",
+  "BLanguage": "all",
+  "BMidiConsumer": "all",
+  "BMidiEndpoint": "all",
+  "BMidiLocalConsumer": "all",
+  "BMidiLocalProducer": "all",
+  "BMidiProducer": "all",
+  "BMidiRoster": "all",
+  "BPushGameSound": "all",
+  "BRelativeDateTimeFormat": "all",
+  "BStreamingGameSound": "all",
+  "BStringFormat": "all",
+  "BTimeUnitFormat": "all"
+ },
+ "D8-partial": {
+  "BAbstractLayout": [
+   "SetExplicitMinSize",
+   "SetExplicitMaxSize",
+   "SetExplicitPreferredSize",
+   "SetExplicitAlignment",
+   "Frame",
+   "SetFrame",
+   "IsVisible",
+   "SetVisible",
+   "Archive",
+   "Perform",
+   "AllArchived",
+   "AllUnarchived",
+   "ItemArchived",
+   "ItemUnarchived",
+   "ItemAdded",
+   "ItemRemoved",
+   "LayoutInvalidated",
+   "OwnerChanged",
+   "AttachedToLayout",
+   "DetachedFromLayout",
+   "AncestorVisibilityChanged"
+  ],
+  "BAbstractSocket": [
+   "IsListening",
+   "Listen",
+   "Accept",
+   "AcceptNext"
+  ],
+  "BApplication": [
+   "Perform"
+  ],
+  "BBitmap": [
+   "SetDrawingFlags"
+  ],
+  "BBox": [
+   "DetachedFromWindow",
+   "AllAttached",
+   "AllDetached",
+   "MessageReceived",
+   "MouseDown",
+   "MouseUp",
+   "WindowActivated",
+   "MouseMoved",
+   "FrameMoved",
+   "ResolveSpecifier",
+   "MakeFocus",
+   "GetSupportedSuites",
+   "Perform",
+   "LayoutAlignment",
+   "LayoutInvalidated"
+  ],
+  "BChannelSlider": [
+   "UpdateToolTip"
+  ],
+  "BCheckBox": [
+   "ResizeToPreferred",
+   "MinSize",
+   "MaxSize",
+   "PreferredSize",
+   "LayoutAlignment",
+   "MakeFocus",
+   "Invoke",
+   "Perform",
+   "SetIcon",
+   "IsPartialStateToOff",
+   "SetPartialStateToOff",
+   "LayoutInvalidated"
+  ],
+  "BColorControl": [
+   "Instantiate",
+   "Archive",
+   "MessageReceived",
+   "MouseDown",
+   "KeyDown",
+   "WindowActivated",
+   "MouseUp",
+   "MouseMoved",
+   "GetSupportedSuites",
+   "AllAttached",
+   "AllDetached",
+   "SetIcon"
+  ],
+  "BCountry": [
+   "GetNativeName",
+   "GetAvailableTimeZones"
+  ],
+  "BDatagramSocket": [
+   "Bind",
+   "Connect",
+   "Accept"
+  ],
+  "BDateFormat": [
+   "GetDateFormat",
+   "SetDateFormat",
+   "GetMonthName",
+   "GetDayName",
+   "Parse"
+  ],
+  "BDateTimeFormat": [
+   "SetDateTimeFormat"
+  ],
+  "BDirectWindow": [
+   "Quit",
+   "DispatchMessage",
+   "MessageReceived",
+   "FrameMoved",
+   "FrameResized",
+   "WorkspacesChanged",
+   "WorkspaceActivated",
+   "Minimize",
+   "Zoom",
+   "ScreenChanged",
+   "MenusBeginning",
+   "MenusEnded",
+   "WindowActivated",
+   "Show",
+   "Hide",
+   "ResolveSpecifier",
+   "GetSupportedSuites",
+   "Perform"
+  ],
+  "BDragger": [
+   "MouseUp",
+   "MouseMoved",
+   "FrameMoved",
+   "FrameResized",
+   "ResolveSpecifier",
+   "GetSupportedSuites",
+   "Perform",
+   "ResizeToPreferred",
+   "GetPreferredSize",
+   "MakeFocus",
+   "AllAttached",
+   "AllDetached",
+   "SetPopUp",
+   "PopUp",
+   "InShelf",
+   "Target",
+   "DragBitmap",
+   "IsVisibilityChanging"
+  ],
+  "BEntry": [
+   "Name"
+  ],
+  "BFileGameSound": [
+   "Perform"
+  ],
+  "BFilePanel": [
+   "SetNodeFlavors"
+  ],
+  "BFont": [
+   "LoadFont",
+   "UnloadFont"
+  ],
+  "BGameSound": [
+   "SetMemoryPoolSize",
+   "LockMemoryPool",
+   "SetMaxSoundCount",
+   "Perform",
+   "SetInitError",
+   "Init"
+  ],
+  "BGridLayout": [
+   "Archive",
+   "Perform",
+   "AllArchived",
+   "AllUnarchived",
+   "ItemArchived",
+   "ItemUnarchived",
+   "ItemAdded",
+   "ItemRemoved",
+   "HasMultiColumnItems",
+   "HasMultiRowItems",
+   "InternalCountColumns",
+   "InternalCountRows",
+   "GetColumnRowConstraints",
+   "GetItemDimensions"
+  ],
+  "BGroupLayout": [
+   "Archive",
+   "Perform",
+   "AllArchived",
+   "AllUnarchived",
+   "ItemArchived",
+   "ItemUnarchived",
+   "ItemAdded",
+   "ItemRemoved",
+   "PrepareItems",
+   "InternalCountColumns",
+   "InternalCountRows",
+   "GetColumnRowConstraints",
+   "GetItemDimensions"
+  ],
+  "BHandler": [
+   "Perform"
+  ],
+  "BJoystick": [
+   "Constructor",
+   "Close",
+   "Update",
+   "GetDeviceName",
+   "RescanDevices",
+   "CountSticks",
+   "CountAxes",
+   "GetAxisValues",
+   "CountHats",
+   "GetHatValues",
+   "CountButtons",
+   "ButtonValues",
+   "GetControllerName",
+   "GetControllerID",
+   "ButtonCode",
+   "AxisCode"
+  ],
+  "BLayout": [
+   "Perform",
+   "AllArchived"
+  ],
+  "BLayoutItem": [
+   "Archive",
+   "Perform",
+   "AllArchived",
+   "AllUnarchived"
+  ],
+  "BLocale": [
+   "Default",
+   "StringCompare",
+   "GetSortKey"
+  ],
+  "BLocaleRoster": [
+   "GetAvailableTimeZonesWithRegionInfo",
+   "GetCatalog",
+   "GetDefaultLocale"
+  ],
+  "BMenu": [
+   "DetachedFromWindow",
+   "AllAttached",
+   "AllDetached",
+   "SetFont",
+   "MinSize",
+   "MaxSize",
+   "PreferredSize",
+   "GetPreferredSize",
+   "ResizeToPreferred",
+   "DoLayout",
+   "FrameMoved",
+   "FrameResized",
+   "InvalidateLayout",
+   "MakeFocus",
+   "ResolveSpecifier",
+   "GetSupportedSuites",
+   "Perform",
+   "LayoutInvalidated",
+   "ScreenLocation",
+   "Show",
+   "Hide",
+   "DrawItems"
+  ],
+  "BMenuBar": [
+   "DetachedFromWindow",
+   "AllAttached",
+   "AllDetached",
+   "WindowActivated",
+   "MakeFocus",
+   "ResizeToPreferred",
+   "GetPreferredSize",
+   "MinSize",
+   "MaxSize",
+   "PreferredSize",
+   "FrameMoved",
+   "Show",
+   "Hide",
+   "MessageReceived",
+   "MouseUp",
+   "ResolveSpecifier",
+   "GetSupportedSuites",
+   "SetBorders",
+   "Borders",
+   "Perform",
+   "StartMenuBar"
+  ],
+  "BMenuField": [
+   "MessageReceived",
+   "MouseUp",
+   "MouseMoved",
+   "DetachedFromWindow",
+   "AllDetached",
+   "FrameMoved",
+   "ResolveSpecifier",
+   "GetSupportedSuites",
+   "ResizeToPreferred",
+   "GetPreferredSize",
+   "MinSize",
+   "MaxSize",
+   "PreferredSize",
+   "Perform",
+   "LayoutInvalidated",
+   "DoLayout"
+  ],
+  "BNetworkDevice": [
+   "LinkSpeed",
+   "IsFullDuplex",
+   "AutoNegotiation",
+   "SetLinkSettings"
+  ],
+  "BNetworkRoster": [
+   "SetInterfaceSettings"
+  ],
+  "BNumberFormat": [
+   "SetPrecision",
+   "FormatPercent",
+   "Parse",
+   "GetSeparator"
+  ],
+  "BOptionPopUp": [
+   "Constructor",
+   "MenuField",
+   "AllAttached",
+   "AttachedToWindow",
+   "MessageReceived",
+   "SetLabel",
+   "SetValue",
+   "SetEnabled",
+   "GetPreferredSize",
+   "ResizeToPreferred"
+  ],
+  "BOutlineListView": [
+   "ResolveSpecifier",
+   "GetSupportedSuites",
+   "Perform",
+   "ResizeToPreferred",
+   "GetPreferredSize",
+   "MakeFocus"
+  ],
+  "BPopUpMenu": [
+   "MessageReceived",
+   "MouseDown",
+   "MouseUp",
+   "MouseMoved",
+   "AttachedToWindow",
+   "DetachedFromWindow",
+   "FrameMoved",
+   "FrameResized",
+   "ResolveSpecifier",
+   "GetSupportedSuites",
+   "Perform",
+   "ResizeToPreferred",
+   "GetPreferredSize",
+   "MakeFocus",
+   "AllAttached",
+   "AllDetached"
+  ],
+  "BRegion": [
+   "MoveFrom"
+  ],
+  "BRoster": [
+   "OpenURL"
+  ],
+  "BScreen": [
+   "GetBrightness",
+   "SetBrightness"
+  ],
+  "BScrollView": [
+   "AllUnarchived",
+   "SetBorders",
+   "Borders"
+  ],
+  "BSecureSocket": [
+   "Accept",
+   "WaitForReadable",
+   "Read",
+   "Write"
+  ],
+  "BShape": [
+   "MoveFrom"
+  ],
+  "BShelf": [
+   "ResolveSpecifier",
+   "Perform"
+  ],
+  "BSimpleGameSound": [
+   "Perform"
+  ],
+  "BSpaceLayoutItem": [
+   "Archive"
+  ],
+  "BStringItem": [
+   "Perform"
+  ],
+  "BStringView": [
+   "SetTruncation",
+   "Truncation"
+  ],
+  "BTabView": [
+   "SetTabSide",
+   "TabSide"
+  ],
+  "BTextControl": [
+   "TextLength",
+   "SetIcon"
+  ],
+  "BTextToolTip": [
+   "Archive"
+  ],
+  "BTextView": [
+   "GetSupportedSuites",
+   "Perform",
+   "SetRunArray",
+   "GetTextRegion",
+   "ResizeToPreferred",
+   "GetPreferredSize",
+   "AllocRunArray",
+   "CopyRunArray",
+   "FreeRunArray",
+   "FlattenRunArray",
+   "UnflattenRunArray",
+   "InsertText",
+   "DeleteText",
+   "Undo",
+   "UndoState",
+   "GetDragParameters",
+   "LayoutInvalidated",
+   "DoLayout",
+   "MinSize",
+   "MaxSize",
+   "PreferredSize",
+   "HasHeightForWidth",
+   "GetHeightForWidth"
+  ],
+  "BTimeFormat": [
+   "SetTimeFormat",
+   "Parse"
+  ],
+  "BTimeZone": [
+   "SetLanguage"
+  ],
+  "BTranslationUtils": [
+   "SetBitmapColorSpace",
+   "BitmapColorSpace"
+  ],
+  "BTranslatorRoster": [
+   "AcquireTranslator"
+  ],
+  "BTwoDimensionalLayout": [
+   "BaseMinSize",
+   "BaseMaxSize",
+   "BasePreferredSize",
+   "BaseAlignment",
+   "HasHeightForWidth",
+   "GetHeightForWidth",
+   "SetFrame",
+   "Archive",
+   "Perform",
+   "AllArchived",
+   "AllUnarchived",
+   "ItemArchived",
+   "ItemUnarchived",
+   "LayoutInvalidated",
+   "DoLayout"
+  ],
+  "BUnicodeChar": [
+   "EastAsianWidth"
+  ],
+  "BUrl": [
+   "Archive"
+  ],
+  "BWindow": [
+   "Perform"
+  ]
+ }
+}

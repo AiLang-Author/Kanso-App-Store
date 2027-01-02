@@ -1,0 +1,113 @@
+{
+	"scopeName": "source.rdef",
+	"name": "RDef",
+	"patterns": [
+		{ "include": "#comment" },
+		{ "include": "#raw" },
+		{ "include": "#string" },
+		{ "include": "#typecode" },
+		{ "include": "#preprocessor" },
+		{ "include": "#keyword" },
+		{ "include": "#builtin" },
+		{ "include": "#constant" },
+		{ "include": "#number" },
+		{ "include": "#fourcc" }
+	],
+	"repository": {
+		"comment": {
+			"patterns": [
+				{
+					"name": "comment.line.double-slash.rdef",
+					"match": "//.*$"
+				},
+				{
+					"name": "comment.block.rdef",
+					"begin": "/\\*",
+					"end": "\\*/"
+				}
+			]
+		},
+		"raw": {
+			"name": "string.unquoted.raw.rdef",
+			"begin": "\\$\"",
+			"end": "\"",
+			"patterns": [
+				{
+					"name": "constant.numeric.hex.rdef",
+					"match": "[0-9A-Fa-f]{2}"
+				}
+			]
+		},
+		"string": {
+			"name": "string.quoted.double.rdef",
+			"begin": "\"",
+			"end": "\"",
+			"patterns": [
+				{
+					"name": "constant.character.escape.rdef",
+					"match": "\\\\(?:[0-7]{3}|0[xX][0-9A-Fa-f]{2}|[xX][0-9A-Fa-f]{2}|.)"
+				}
+			]
+		},
+		"typecode": {
+			"patterns": [
+				{
+					"name": "constant.other.typecode.rdef",
+					"match": "#'[^']{4}'"
+				},
+				{
+					"name": "constant.other.typecode.rdef",
+					"match": "#0[xX][0-9A-Fa-f]{1,8}\\b"
+				},
+				{
+					"name": "constant.other.typecode.rdef",
+					"match": "#[0-9]+\\b"
+				}
+			]
+		},
+		"preprocessor": {
+			"name": "meta.preprocessor.rdef",
+			"match": "^\\s*#\\s*(include|if|ifdef|ifndef|else|elif|endif|define|undef)\\b.*$"
+		},
+		"keyword": {
+			"name": "keyword.control.rdef",
+			"match": "\\b(enum|resource|array|message|archive|type|import|true|false)\\b"
+		},
+		"builtin": {
+			"name": "storage.type.rdef",
+			"match": "\\b(bool|int8|uint8|int16|uint16|int32|uint32|size_t|ssize_t|time_t|int64|uint64|off_t|float|double|string|raw|buffer|point|rect|rgb_color|app_signature|app_name_catalog_entry|app_flags|app_version|large_icon|mini_icon|vector_icon|png_icon|file_types)\\b"
+		},
+		"constant": {
+			"name": "constant.language.rdef",
+			"match": "\\b(B_SINGLE_LAUNCH|B_MULTIPLE_LAUNCH|B_EXCLUSIVE_LAUNCH|B_BACKGROUND_APP|B_ARGV_ONLY|B_APPV_DEVELOPMENT|B_APPV_ALPHA|B_APPV_BETA|B_APPV_GAMMA|B_APPV_GOLDEN_MASTER|B_APPV_FINAL)\\b"
+		},
+		"number": {
+			"patterns": [
+				{
+					"name": "constant.numeric.hex.rdef",
+					"match": "\\b0[xX][0-9A-Fa-f]+\\b"
+				},
+				{
+					"name": "constant.numeric.binary.rdef",
+					"match": "\\b0[bB][01]+\\b"
+				},
+				{
+					"name": "constant.numeric.octal.rdef",
+					"match": "\\b0[0-7]+\\b"
+				},
+				{
+					"name": "constant.numeric.float.rdef",
+					"match": "\\b[0-9]+\\.[0-9]*([eE][+-]?[0-9]+)?\\b|\\b[0-9]*\\.[0-9]+([eE][+-]?[0-9]+)?\\b|\\b[0-9]+[eE][+-]?[0-9]+\\b"
+				},
+				{
+					"name": "constant.numeric.decimal.rdef",
+					"match": "\\b[0-9]+\\b"
+				}
+			]
+		},
+		"fourcc": {
+			"name": "constant.numeric.fourcc.rdef",
+			"match": "'[^']{4}'"
+		}
+	}
+}

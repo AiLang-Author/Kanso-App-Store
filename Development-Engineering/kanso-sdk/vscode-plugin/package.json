@@ -1,0 +1,562 @@
+{
+	"name": "kanso-sdk",
+	"displayName": "Kanso SDK",
+	"description": "Create, build, run, debug, check and package applications for Kanso OS.",
+	"version": "0.3.1",
+	"publisher": "2Paws",
+	"license": "MIT",
+	"icon": "media/icon.png",
+	"homepage": "https://kansoos.com",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/AiLang-Author/Kanso-SDK-VSCode"
+	},
+	"bugs": {
+		"url": "https://github.com/AiLang-Author/Kanso-SDK-VSCode/issues"
+	},
+	"engines": {
+		"vscode": "^1.101.0"
+	},
+	"categories": [
+		"Programming Languages",
+		"Debuggers",
+		"Testing",
+		"Other"
+	],
+	"keywords": [
+		"kanso",
+		"kanso os",
+		"beapi",
+		"kpac",
+		"haiku"
+	],
+	"galleryBanner": {
+		"color": "#1b1b1b",
+		"theme": "dark"
+	},
+	"main": "./src/extension.js",
+	"bin": {
+		"kanso": "./bin/kanso.js"
+	},
+	"extensionKind": [
+		"workspace"
+	],
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": false,
+			"description": "It runs the build files of the open folder."
+		},
+		"virtualWorkspaces": false
+	},
+	"activationEvents": [
+		"workspaceContains:**/kanso.build",
+		"workspaceContains:App-Store-Scripts-Tools-Packager/README.md",
+		"workspaceContains:cmake/KansoApps.cmake",
+		"onDebugResolve:kanso",
+		"onLanguage:cpp",
+		"onLanguage:c",
+		"onLanguage:rdef"
+	],
+	"contributes": {
+		"commands": [
+			{
+				"command": "kanso.newApplication",
+				"title": "New Application...",
+				"category": "Kanso",
+				"icon": "$(new-file)"
+			},
+			{
+				"command": "kanso.selectApplication",
+				"title": "Choose Application...",
+				"category": "Kanso",
+				"icon": "$(folder-opened)"
+			},
+			{
+				"command": "kanso.setup",
+				"title": "Configure SDK",
+				"category": "Kanso",
+				"icon": "$(gear)"
+			},
+			{
+				"command": "kanso.build",
+				"title": "Build Application",
+				"category": "Kanso",
+				"icon": "$(tools)"
+			},
+			{
+				"command": "kanso.run",
+				"title": "Run in Kanso",
+				"category": "Kanso",
+				"icon": "$(play-circle)"
+			},
+			{
+				"command": "kanso.debug",
+				"title": "Debug Application",
+				"category": "Kanso",
+				"icon": "$(debug-alt)"
+			},
+			{
+				"command": "kanso.smokeTest",
+				"title": "Smoke Test",
+				"category": "Kanso",
+				"icon": "$(beaker)"
+			},
+			{
+				"command": "kanso.checkFolder",
+				"title": "Check Application Folder",
+				"category": "Kanso",
+				"icon": "$(checklist)"
+			},
+			{
+				"command": "kanso.package",
+				"title": "Build KPAC",
+				"category": "Kanso",
+				"icon": "$(package)"
+			},
+			{
+				"command": "kanso.validate",
+				"title": "Validate Package",
+				"category": "Kanso",
+				"icon": "$(pass)"
+			},
+			{
+				"command": "kanso.recordTest",
+				"title": "Record Test Results",
+				"category": "Kanso",
+				"icon": "$(note)"
+			},
+			{
+				"command": "kanso.sign",
+				"title": "Sign Package...",
+				"category": "Kanso",
+				"icon": "$(shield)"
+			},
+			{
+				"command": "kanso.publish",
+				"title": "Publish Application...",
+				"category": "Kanso",
+				"icon": "$(cloud-upload)"
+			},
+			{
+				"command": "kanso.writeRecord",
+				"title": "Write Test Record by Hand",
+				"category": "Kanso",
+				"icon": "$(edit)"
+			},
+			{
+				"command": "kanso.copyAgentConfig",
+				"title": "Copy Agent Server Configuration",
+				"category": "Kanso",
+				"icon": "$(copy)"
+			},
+			{
+				"command": "kanso.openPolicy",
+				"title": "Open App Policy",
+				"category": "Kanso",
+				"icon": "$(book)"
+			},
+			{
+				"command": "kanso.refresh",
+				"title": "Refresh",
+				"category": "Kanso",
+				"icon": "$(refresh)"
+			},
+			{
+				"command": "kanso.cancel",
+				"title": "Stop Check",
+				"category": "Kanso",
+				"icon": "$(debug-stop)"
+			},
+			{
+				"command": "kanso.configureClangd",
+				"title": "Set up clangd",
+				"category": "Kanso",
+				"icon": "$(lightbulb)"
+			},
+			{
+				"command": "kanso.apiReference",
+				"title": "API Reference",
+				"category": "Kanso",
+				"icon": "$(book)"
+			},
+			{
+				"command": "kanso.inspect",
+				"title": "Inspect Application",
+				"category": "Kanso",
+				"icon": "$(eye)"
+			}
+		],
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "kanso",
+					"title": "Kanso SDK",
+					"icon": "media/kanso.svg"
+				}
+			]
+		},
+		"views": {
+			"kanso": [
+				{
+					"id": "kanso.application",
+					"name": "Application"
+				},
+				{
+					"id": "kanso.development",
+					"name": "Development"
+				},
+				{
+					"id": "kanso.packaging",
+					"name": "Packaging"
+				}
+			]
+		},
+		"viewsWelcome": [
+			{
+				"view": "kanso.application",
+				"contents": "No application is chosen.\n[New Application](command:kanso.newApplication)\n[Choose Application](command:kanso.selectApplication)\nNew to Kanso? [Open the guide](command:workbench.action.openWalkthrough?%222Paws.kanso-sdk%23start%22)",
+				"when": "!kanso.hasApplication"
+			}
+		],
+		"menus": {
+			"view/title": [
+				{
+					"command": "kanso.selectApplication",
+					"when": "view == kanso.application",
+					"group": "navigation"
+				},
+				{
+					"command": "kanso.refresh",
+					"when": "view == kanso.application",
+					"group": "navigation"
+				}
+			],
+			"commandPalette": [
+				{
+					"command": "kanso.refresh",
+					"when": "false"
+				},
+				{
+					"command": "kanso.cancel",
+					"when": "kanso.checking"
+				}
+			]
+		},
+		"configuration": {
+			"title": "Kanso SDK",
+			"properties": {
+				"kanso.storeDir": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"markdownDescription": "Checkout of the Kanso App Store. Its package tools do the checks, and its folders are the applications."
+				},
+				"kanso.osDir": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"markdownDescription": "Checkout of Kanso OS, `KANSO_OS_DIR`. Empty: `~/kanso-wt/main`."
+				},
+				"kanso.buildrootDir": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"markdownDescription": "Buildroot output with the Kanso compiler, `KANSO_BR_OUT`. Empty: `~/kanso-br`."
+				},
+				"kanso.packageDir": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"markdownDescription": "Where packages are written, `KANSO_KPAC_OUT`. Empty: `~/kanso-kpac-out`."
+				},
+				"kanso.kpac": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"markdownDescription": "The `kpac` program for this computer. Empty: the one in the Kanso OS checkout, then the installed one."
+				},
+				"kanso.host": {
+					"type": "string",
+					"default": "127.0.0.1",
+					"scope": "machine",
+					"markdownDescription": "The Kanso machine for tests. It takes your SSH key for root. Programs under test are copied into its system."
+				},
+				"kanso.port": {
+					"type": "number",
+					"default": 2223,
+					"scope": "machine",
+					"markdownDescription": "Its SSH port. `run-qemu.sh` uses 2223."
+				},
+				"kanso.sessionUser": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"markdownDescription": "Start applications inside this signed-in user's desktop session. Empty: as root. Sound needs a session."
+				},
+				"kanso.monitor": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"markdownDescription": "QEMU monitor socket, for screenshots. Empty: `/tmp/kanso-qemu-monitor.sock`."
+				},
+				"kanso.signingKey": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"markdownDescription": "The private package key, for the owner. Only its path is used here. `kpac` reads the key and asks for the passphrase in a terminal. Empty: `~/kanso-keys/kanso-packages-2026.key`."
+				},
+				"kanso.publishHost": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"markdownDescription": "SSH target that publishing copies packages to. Empty: ask each time."
+				},
+				"kanso.beapi": {
+					"type": "string",
+					"enum": [
+						"auto",
+						"on",
+						"off"
+					],
+					"default": "auto",
+					"scope": "window",
+					"enumDescriptions": [
+						"On, unless clangd or Microsoft C/C++ is active",
+						"Always on",
+						"Off"
+					],
+					"markdownDescription": "Completion and hover for the Kanso headers."
+				},
+				"kanso.hints": {
+					"type": "boolean",
+					"default": true,
+					"scope": "window",
+					"markdownDescription": "Warnings for BeAPI code: messages, colours, layouts and locks. `// kanso-hint: off` skips one line."
+				},
+				"kanso.checkOnSave": {
+					"type": "boolean",
+					"default": true,
+					"scope": "window",
+					"markdownDescription": "Check the application's folder against the App policy when one of its files is saved."
+				}
+			}
+		},
+		"problemMatchers": [
+			{
+				"name": "kanso-gcc",
+				"owner": "kanso-build",
+				"source": "gcc",
+				"fileLocation": [
+					"autoDetect",
+					"${workspaceFolder}"
+				],
+				"pattern": {
+					"regexp": "^(.*?):(\\d+):(\\d+):\\s+(?:fatal\\s+)?(warning|error):\\s+(.*)$",
+					"file": 1,
+					"line": 2,
+					"column": 3,
+					"severity": 4,
+					"message": 5
+				}
+			}
+		],
+		"taskDefinitions": [
+			{
+				"type": "kanso",
+				"required": [
+					"action"
+				],
+				"properties": {
+					"action": {
+						"type": "string",
+						"enum": [
+							"build",
+							"package"
+						],
+						"description": "build compiles, package makes the .kpac"
+					}
+				}
+			}
+		],
+		"breakpoints": [
+			{
+				"language": "c"
+			},
+			{
+				"language": "cpp"
+			}
+		],
+		"debuggers": [
+			{
+				"type": "kanso",
+				"label": "Kanso application",
+				"languages": [
+					"c",
+					"cpp"
+				],
+				"configurationAttributes": {
+					"launch": {
+						"properties": {
+							"program": {
+								"type": "string",
+								"description": "The program with symbols on this computer. Empty: the chosen application's build."
+							},
+							"stopAtEntry": {
+								"type": "boolean",
+								"default": false
+							}
+						}
+					},
+					"attach": {
+						"properties": {
+							"program": {
+								"type": "string",
+								"description": "The program with symbols on this computer. Empty: the chosen application's build."
+							}
+						}
+					}
+				},
+				"initialConfigurations": [
+					{
+						"type": "kanso",
+						"request": "launch",
+						"name": "Debug on Kanso"
+					}
+				],
+				"configurationSnippets": [
+					{
+						"label": "Kanso: debug the chosen application",
+						"body": {
+							"type": "kanso",
+							"request": "launch",
+							"name": "Debug on Kanso"
+						}
+					},
+					{
+						"label": "Kanso: attach to the running application",
+						"body": {
+							"type": "kanso",
+							"request": "attach",
+							"name": "Attach on Kanso"
+						}
+					}
+				]
+			}
+		],
+		"mcpServerDefinitionProviders": [
+			{
+				"id": "kanso-sdk",
+				"label": "Kanso SDK"
+			}
+		],
+		"walkthroughs": [
+			{
+				"id": "start",
+				"title": "Get started with Kanso",
+				"description": "From nothing to a package that is ready to sign.",
+				"steps": [
+					{
+						"id": "setup",
+						"title": "Set up the SDK",
+						"description": "The setup page looks at this computer and says what is missing and how to get it.\n[Check this computer](command:kanso.setup)",
+						"completionEvents": [
+							"onContext:kanso.setupReady",
+							"onCommand:kanso.setup"
+						],
+						"media": {
+							"markdown": "media/walkthrough/setup.md"
+						}
+					},
+					{
+						"id": "create",
+						"title": "Create an application",
+						"description": "A native application with a window, or a port of an existing program. The folder meets the App policy from the start.\n[New application](command:kanso.newApplication)\n[Choose an existing one](command:kanso.selectApplication)",
+						"completionEvents": [
+							"onContext:kanso.hasApplication"
+						],
+						"media": {
+							"markdown": "media/walkthrough/create.md"
+						}
+					},
+					{
+						"id": "build",
+						"title": "Build it",
+						"description": "Compiler errors are in the Problems view.\n[Build](command:kanso.build)",
+						"completionEvents": [
+							"onContext:kanso.built"
+						],
+						"media": {
+							"markdown": "media/walkthrough/build.md"
+						}
+					},
+					{
+						"id": "package",
+						"title": "Make the package",
+						"description": "A .kpac file, not signed yet.\n[Build KPAC](command:kanso.package)",
+						"completionEvents": [
+							"onContext:kanso.hasPackage"
+						],
+						"media": {
+							"markdown": "media/walkthrough/package.md"
+						}
+					},
+					{
+						"id": "run",
+						"title": "Run it on Kanso",
+						"description": "It is copied to your test machine and started there.\n[Run](command:kanso.run)\n[Debug](command:kanso.debug)",
+						"completionEvents": [
+							"onCommand:kanso.run",
+							"onCommand:kanso.debug"
+						],
+						"media": {
+							"markdown": "media/walkthrough/run.md"
+						}
+					},
+					{
+						"id": "test",
+						"title": "Record a test",
+						"description": "The App policy asks for proof that someone saw it work. This does the test and writes the record.\n[Test and record](command:kanso.recordTest)",
+						"completionEvents": [
+							"onContext:kanso.hasRecord"
+						],
+						"media": {
+							"markdown": "media/walkthrough/test.md"
+						}
+					},
+					{
+						"id": "validate",
+						"title": "Check the package",
+						"description": "The same checks that run before a package is signed.\n[Validate](command:kanso.validate)",
+						"completionEvents": [
+							"onContext:kanso.validated"
+						],
+						"media": {
+							"markdown": "media/walkthrough/validate.md"
+						}
+					}
+				]
+			}
+		],
+		"languages": [
+			{
+				"id": "rdef",
+				"aliases": ["RDef", "rdef"],
+				"extensions": [".rdef"],
+				"configuration": "./syntaxes/rdef.language-configuration.json"
+			}
+		],
+		"grammars": [
+			{
+				"language": "rdef",
+				"scopeName": "source.rdef",
+				"path": "./syntaxes/rdef.tmLanguage.json"
+			}
+		],
+		"snippets": [
+			{
+				"language": "cpp",
+				"path": "./snippets/beapi.code-snippets"
+			}
+		]
+	}
+}

@@ -1,0 +1,346 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1c6e768d..930e6559 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -11,6 +11,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
+ 
+ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+ 
++# One application, linked against the installed libbe. Skips the kits.
++# The functions it uses are the ones included below for a full build.
++set(KANSO_ONE_APP "" CACHE PATH
++	"Package this application folder and do not configure the OS")
++if(KANSO_ONE_APP)
++	include(${CMAKE_SOURCE_DIR}/cmake/KansoOne.cmake)
++	return()
++endif()
++
+ # Haiku upstream tree — read-only reference, not built
+ set(HAIKU_SOURCE_DIR ${CMAKE_SOURCE_DIR}/src/haiku-upstream)
+ 
+@@ -32,6 +41,9 @@ option(KANSO_LINK_PROGRAMS "Link app and server executables" ON)
+ # Native apps in the Kanso App Store. Off for the image build: those programs
+ # are store packages, and a failing port must not stop the system image.
+ option(KANSO_BUILD_PORTS "Build native Kanso App Store applications" OFF)
++# One folder, or a CMake list of folders, instead of the glob below.
++set(KANSO_PORT "" CACHE STRING
++	"Application folders to configure instead of every store application")
+ # The App Store checkout: programs the image takes from it, and App-Store-Scripts-Tools-Packager/,
+ # the package tools. The environment variable is what the scripts read.
+ if(DEFINED ENV{KANSO_APP_STORE_DIR})
+@@ -201,8 +213,20 @@ if(KANSO_BUILD_KITS)
+     # Store packages only. Targets stay off the default all target so an
+     # image build that turns this on does not copy them into /usr/bin.
+     # The programs added above are skipped. shared/ holds libraries that
+-    # are configured on their own.
+-    if(KANSO_BUILD_PORTS)
++    # are configured on their own. KANSO_PORT is the same block for one
++    # folder, so a failing sibling is not configured.
++    if(KANSO_PORT)
++        set(KANSO_PORTS_EXCLUDE_FROM_ALL TRUE)
++        foreach(_kanso_port_dir IN LISTS KANSO_PORT)
++            if(NOT EXISTS "${_kanso_port_dir}/CMakeLists.txt")
++                message(FATAL_ERROR
++                    "KANSO_PORT: ${_kanso_port_dir} has no CMakeLists.txt")
++            endif()
++            get_filename_component(_kanso_port_name "${_kanso_port_dir}" NAME)
++            add_subdirectory("${_kanso_port_dir}"
++                "${CMAKE_BINARY_DIR}/ports/${_kanso_port_name}")
++        endforeach()
++    elseif(KANSO_BUILD_PORTS)
+         set(KANSO_PORTS_EXCLUDE_FROM_ALL TRUE)
+         set_property(GLOBAL PROPERTY KANSO_PACKAGE_NET_YES
+             BeNetTris BeShare BDirectConnect CDPlayer
+diff --git a/cmake/KansoKit.cmake b/cmake/KansoKit.cmake
+index 22d8abbd..a99675a5 100644
+--- a/cmake/KansoKit.cmake
++++ b/cmake/KansoKit.cmake
+@@ -13,3 +13,22 @@ function(kanso_configure_kit target)
+ 		-fPIC
+ 	)
+ endfunction()
++
++# Copy one library's compile settings onto a program that uses its headers.
++function(kanso_adopt_build exe lib)
++	target_include_directories(${exe} PRIVATE
++		"$<TARGET_PROPERTY:${lib},INCLUDE_DIRECTORIES>")
++	target_compile_definitions(${exe} PRIVATE
++		"$<TARGET_PROPERTY:${lib},COMPILE_DEFINITIONS>")
++	target_compile_options(${exe} PRIVATE
++		"$<TARGET_PROPERTY:${lib},COMPILE_OPTIONS>")
++endfunction()
++
++# GetCatalog() is a hidden per-image symbol (liblocalestub.a upstream).
++# libbe already has it via the locale kit. Every other shared library
++# whose objects call it needs its own copy.
++function(kanso_catalog_stub target)
++	target_sources(${target} PRIVATE
++		"${KANSO_SOURCE_DIR}/kits/locale/CatalogStub.cpp")
++	kanso_adopt_build(${target} kanso_locale)
++endfunction()
+diff --git a/cmake/KansoOne.cmake b/cmake/KansoOne.cmake
+new file mode 100644
+index 00000000..1884c2aa
+--- /dev/null
++++ b/cmake/KansoOne.cmake
+@@ -0,0 +1,100 @@
++# Package one application with the functions the OS build uses.
++# Libraries are the installed libbe.so and libkanso.so, not kits compiled here.
++
++if(NOT KANSO_ONE_APP OR NOT EXISTS "${KANSO_ONE_APP}/CMakeLists.txt")
++	message(FATAL_ERROR
++		"KANSO_ONE_APP must be an application folder with a CMakeLists.txt")
++endif()
++
++if(EXISTS "${CMAKE_SOURCE_DIR}/src/kanso/kits/locale/CatalogStub.cpp")
++	set(KANSO_SOURCE_DIR "${CMAKE_SOURCE_DIR}/src/kanso")
++elseif(EXISTS "/usr/share/kanso/sdk/kits/locale/CatalogStub.cpp")
++	set(KANSO_SOURCE_DIR "/usr/share/kanso/sdk")
++else()
++	message(FATAL_ERROR
++		"CatalogStub.cpp is missing. Install the kanso-sdk package or "
++		"point this build at a Kanso OS checkout.")
++endif()
++
++# Referenced by kanso_add_resources when the application has an .rdef.
++# An application with no resources does not read it; check it here so a
++# missing compiler is still an error.
++if(KANSO_RC AND NOT EXISTS "${KANSO_RC}")
++	message(FATAL_ERROR "KANSO_RC is not a file: ${KANSO_RC}")
++endif()
++
++set(KANSO_LINK_PROGRAMS ON)
++set(KANSO_BIN_DIR "${CMAKE_BINARY_DIR}/kanso-bin")
++file(MAKE_DIRECTORY "${KANSO_BIN_DIR}")
++
++if(KANSO_SYSROOT_LIB)
++	set(KANSO_LIB_DIR "${KANSO_SYSROOT_LIB}")
++elseif(CMAKE_SYSROOT AND EXISTS "${CMAKE_SYSROOT}/usr/lib/libbe.so")
++	set(KANSO_LIB_DIR "${CMAKE_SYSROOT}/usr/lib")
++elseif(EXISTS "/usr/lib/libbe.so")
++	set(KANSO_LIB_DIR "/usr/lib")
++else()
++	message(FATAL_ERROR
++		"libbe.so was not found. Set -DKANSO_SYSROOT_LIB to its directory.")
++endif()
++foreach(_kanso_one_soname IN ITEMS libbe.so libkanso.so)
++	if(NOT EXISTS "${KANSO_LIB_DIR}/${_kanso_one_soname}")
++		message(FATAL_ERROR
++			"kanso one: missing ${KANSO_LIB_DIR}/${_kanso_one_soname}")
++	endif()
++endforeach()
++
++# This directory holds the modules. include() from the OS list is a no-op
++# the second time; from cmake/one-app it is the first time.
++include(${CMAKE_CURRENT_LIST_DIR}/KansoKit.cmake)
++include(${CMAKE_CURRENT_LIST_DIR}/KansoResources.cmake)
++include(${CMAKE_CURRENT_LIST_DIR}/KansoApps.cmake)
++include(${CMAKE_CURRENT_LIST_DIR}/KansoPackage.cmake)
++
++if(EXISTS "${CMAKE_SOURCE_DIR}/src/kanso/data/deskbar/categories")
++	set(KANSO_DESKBAR_CATEGORIES
++		"${CMAKE_SOURCE_DIR}/src/kanso/data/deskbar/categories")
++elseif(EXISTS "/usr/share/kanso/sdk/deskbar/categories")
++	set(KANSO_DESKBAR_CATEGORIES "/usr/share/kanso/sdk/deskbar/categories")
++endif()
++
++if(NOT KANSO_APP_STORE_DIR)
++	if(DEFINED ENV{KANSO_APP_STORE_DIR} AND NOT "$ENV{KANSO_APP_STORE_DIR}" STREQUAL "")
++		set(KANSO_APP_STORE_DIR "$ENV{KANSO_APP_STORE_DIR}")
++	else()
++		get_filename_component(_kanso_one_parent "${KANSO_ONE_APP}" DIRECTORY)
++		get_filename_component(_kanso_one_store "${_kanso_one_parent}" DIRECTORY)
++		if(EXISTS "${_kanso_one_store}/App-Store-Scripts-Tools-Packager/kpac-deps.sh")
++			set(KANSO_APP_STORE_DIR "${_kanso_one_store}")
++		elseif(EXISTS "/usr/share/kanso/packager/App-Store-Scripts-Tools-Packager/kpac-deps.sh")
++			set(KANSO_APP_STORE_DIR "/usr/share/kanso/packager")
++		else()
++			message(FATAL_ERROR
++				"kpac-deps.sh was not found. Set KANSO_APP_STORE_DIR.")
++		endif()
++	endif()
++endif()
++
++add_library(kanso_be SHARED IMPORTED GLOBAL)
++set_target_properties(kanso_be PROPERTIES
++	IMPORTED_LOCATION "${KANSO_LIB_DIR}/libbe.so")
++add_library(kanso SHARED IMPORTED GLOBAL)
++set_target_properties(kanso PROPERTIES
++	IMPORTED_LOCATION "${KANSO_LIB_DIR}/libkanso.so")
++
++# kanso_catalog_stub reads INCLUDE_DIRECTORIES off this target. The real
++# locale kit is not configured here. The stub's headers are the public ones.
++set(_kanso_one_anchor "${CMAKE_BINARY_DIR}/kanso_one_locale_anchor.c")
++if(NOT EXISTS "${_kanso_one_anchor}")
++	file(WRITE "${_kanso_one_anchor}"
++		"/* Anchor so kanso_locale has include directories. */\n")
++endif()
++add_library(kanso_locale STATIC "${_kanso_one_anchor}")
++target_include_directories(kanso_locale PUBLIC
++	"${KANSO_SOURCE_DIR}/libs/include/flat")
++
++get_filename_component(_kanso_one_name "${KANSO_ONE_APP}" NAME)
++set(KANSO_PORTS_EXCLUDE_FROM_ALL TRUE)
++add_subdirectory("${KANSO_ONE_APP}" "${CMAKE_BINARY_DIR}/ports/${_kanso_one_name}")
++kanso_finish_ported_apps()
++kanso_attach_recorded_resources()
+diff --git a/cmake/KansoPackage.cmake b/cmake/KansoPackage.cmake
+index eb79f837..e1fefdad 100644
+--- a/cmake/KansoPackage.cmake
++++ b/cmake/KansoPackage.cmake
+@@ -346,7 +346,7 @@ function(kanso_package_build)
+ 		file(RELATIVE_PATH app_folder "${store_root}" "${caller_dir}")
+ 		if(app_folder MATCHES "^([A-Za-z0-9_-]+/[^/]+)")
+ 			set(origin_args --origin "${store_root}/${CMAKE_MATCH_1}")
+-		else()
++		elseif(EXISTS "${CMAKE_SOURCE_DIR}/src/kanso")
+ 			file(REAL_PATH "${CMAKE_SOURCE_DIR}/src/kanso" os_root)
+ 			string(FIND "${caller_dir}/" "${os_root}/" os_at)
+ 			if(os_at EQUAL 0 AND NOT caller_dir STREQUAL os_root)
+@@ -354,6 +354,16 @@ function(kanso_package_build)
+ 			endif()
+ 		endif()
+ 	endif()
++	# Empty unless this machine has the installed list, or the caller named one.
++	set(_kanso_deps_extra)
++	if(EXISTS "/usr/share/kanso/base-provides")
++		list(APPEND _kanso_deps_extra --base "/usr/share/kanso/base-provides")
++	elseif(KANSO_BASE_PROVIDES)
++		list(APPEND _kanso_deps_extra --base "${KANSO_BASE_PROVIDES}")
++	endif()
++	if(KANSO_READELF)
++		list(APPEND _kanso_deps_extra --readelf "${KANSO_READELF}")
++	endif()
+ 	# Not part of the default all target. See the cross-build branch.
+ 	add_custom_target("kpac-${ARG_PACKAGE}"
+ 		${stage_cmds}
+@@ -361,9 +371,12 @@ function(kanso_package_build)
+ 		${rsrc_cmd}
+ 		# After the stage exists. Reads DT_NEEDED and appends provides.
+ 		# A missing base-provides fails this command, not configure.
++		# On Kanso the list is installed; the script's own search looks
++		# under ~/kanso-br, which a machine with only the SDK does not have.
+ 		COMMAND /bin/sh "${KANSO_APP_STORE_DIR}/App-Store-Scripts-Tools-Packager/kpac-deps.sh"
+ 			--stage "${stage}"
+ 			--append "${meta_build}"
++			${_kanso_deps_extra}
+ 			${origin_args}
+ 		COMMAND "${kpac_bin}" create
+ 			--stage "${stage}"
+@@ -421,7 +434,11 @@ function(_kanso_deskbar_lookup binary out_section out_menu out_skip)
+ 	set(section "")
+ 	set(menu "")
+ 	set(skip FALSE)
+-	set(path "${CMAKE_SOURCE_DIR}/src/kanso/data/deskbar/categories")
++	if(KANSO_DESKBAR_CATEGORIES)
++		set(path "${KANSO_DESKBAR_CATEGORIES}")
++	else()
++		set(path "${CMAKE_SOURCE_DIR}/src/kanso/data/deskbar/categories")
++	endif()
+ 	if(EXISTS "${path}")
+ 		file(STRINGS "${path}" lines)
+ 		foreach(line IN LISTS lines)
+diff --git a/cmake/KansoResources.cmake b/cmake/KansoResources.cmake
+index faa5fe4c..fd073c0f 100644
+--- a/cmake/KansoResources.cmake
++++ b/cmake/KansoResources.cmake
+@@ -80,7 +80,7 @@ function(kanso_add_resources target)
+ 
+ 	add_custom_command(
+ 		OUTPUT "${rsrc}"
+-		COMMAND /bin/sh "${CMAKE_SOURCE_DIR}/cmake/kanso-rc-compile.sh"
++		COMMAND /bin/sh "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/kanso-rc-compile.sh"
+ 			"${CMAKE_C_COMPILER}"
+ 			"${rc_tool}"
+ 			"${rsrc}"
+diff --git a/cmake/KansoShared.cmake b/cmake/KansoShared.cmake
+index b15bd9a6..37996a94 100644
+--- a/cmake/KansoShared.cmake
++++ b/cmake/KansoShared.cmake
+@@ -57,24 +57,6 @@ function(kanso_whole_archive target)
+ 		"SHELL:-Wl,--whole-archive ${joined} -Wl,--no-whole-archive")
+ endfunction()
+ 
+-# GetCatalog() is a hidden per-image symbol (liblocalestub.a upstream).
+-# libbe already has it via the locale kit. Every other shared library
+-# whose objects call it needs its own copy.
+-function(kanso_catalog_stub target)
+-	target_sources(${target} PRIVATE
+-		"${KANSO_SOURCE_DIR}/kits/locale/CatalogStub.cpp")
+-	kanso_adopt_build(${target} kanso_locale)
+-endfunction()
+-
+-function(kanso_adopt_build exe lib)
+-	target_include_directories(${exe} PRIVATE
+-		"$<TARGET_PROPERTY:${lib},INCLUDE_DIRECTORIES>")
+-	target_compile_definitions(${exe} PRIVATE
+-		"$<TARGET_PROPERTY:${lib},COMPILE_DEFINITIONS>")
+-	target_compile_options(${exe} PRIVATE
+-		"$<TARGET_PROPERTY:${lib},COMPILE_OPTIONS>")
+-endfunction()
+-
+ kanso_shared_library(kanso_be be)
+ # libshared.a is static upstream and is folded into the libraries that call
+ # it. Three objects reach outside libbe: IconButton and BitmapButton call
+diff --git a/cmake/one-app/CMakeLists.txt b/cmake/one-app/CMakeLists.txt
+new file mode 100644
+index 00000000..34f368b8
+--- /dev/null
++++ b/cmake/one-app/CMakeLists.txt
+@@ -0,0 +1,13 @@
++cmake_minimum_required(VERSION 3.20)
++project(KansoPackageOne LANGUAGES C CXX)
++
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++set(CMAKE_CXX_EXTENSIONS OFF)
++
++# Installed with the SDK. The OS checkout includes KansoOne.cmake itself.
++if(NOT KANSO_ONE_APP)
++	message(FATAL_ERROR
++		"Set -DKANSO_ONE_APP to the application folder to package")
++endif()
++include("${CMAKE_CURRENT_LIST_DIR}/../KansoOne.cmake")
+diff --git a/config/buildroot/board/kanso/qemu-x86_64/post-build.sh b/config/buildroot/board/kanso/qemu-x86_64/post-build.sh
+index 2a4d3b18..38a2b005 100755
+--- a/config/buildroot/board/kanso/qemu-x86_64/post-build.sh
++++ b/config/buildroot/board/kanso/qemu-x86_64/post-build.sh
+@@ -153,6 +153,38 @@ if [ -e "$TARGET_DIR/usr/bin/gcc" ]; then
+ 	install -m 0755 "$ROOT/scripts/kanso-jobs" \
+ 		"$TARGET_DIR/usr/lib/kanso/kanso-jobs"
+ 
++	# One native application is packed by the same CMake functions as the
++	# OS build. The lean image has no gcc, so it never reaches here.
++	sdk_cmake="$TARGET_DIR/usr/share/kanso/cmake"
++	mkdir -p "$sdk_cmake/one-app" \
++		"$TARGET_DIR/usr/share/kanso/sdk/kits/locale" \
++		"$TARGET_DIR/usr/share/kanso/sdk/libs/include" \
++		"$TARGET_DIR/usr/share/kanso/sdk/deskbar" \
++		"$TARGET_DIR/usr/share/kanso/packager/App-Store-Scripts-Tools-Packager"
++	for f in KansoKit.cmake KansoResources.cmake KansoApps.cmake \
++			KansoPackage.cmake KansoOne.cmake kanso-rc-compile.sh; do
++		install -m 0644 "$ROOT/cmake/$f" "$sdk_cmake/$f"
++	done
++	chmod 0755 "$sdk_cmake/kanso-rc-compile.sh"
++	install -m 0644 "$ROOT/cmake/one-app/CMakeLists.txt" \
++		"$sdk_cmake/one-app/CMakeLists.txt"
++	install -m 0644 "$ROOT/src/kanso/kits/locale/CatalogStub.cpp" \
++		"$TARGET_DIR/usr/share/kanso/sdk/kits/locale/CatalogStub.cpp"
++	ln -sfn /usr/include/kanso \
++		"$TARGET_DIR/usr/share/kanso/sdk/libs/include/flat"
++	install -m 0644 "$ROOT/src/kanso/data/deskbar/categories" \
++		"$TARGET_DIR/usr/share/kanso/sdk/deskbar/categories"
++	store=${KANSO_APP_STORE_DIR:-$HOME/Kanso-App-Store}
++	tools="$store/App-Store-Scripts-Tools-Packager"
++	if [ -f "$tools/kpac-deps.sh" ] && [ -f "$tools/kpac-origin.py" ]; then
++		install -m 0755 "$tools/kpac-deps.sh" \
++			"$TARGET_DIR/usr/share/kanso/packager/App-Store-Scripts-Tools-Packager/kpac-deps.sh"
++		install -m 0755 "$tools/kpac-origin.py" \
++			"$TARGET_DIR/usr/share/kanso/packager/App-Store-Scripts-Tools-Packager/kpac-origin.py"
++	else
++		echo "post-build: kpac-deps.sh not found; one-app packages need it" >&2
++	fi
++
+ 	cmake_src=""
+ 	for d in "$OUT"/build/cmake-*; do
+ 		if [ -f "$d/cmake_install.cmake" ]; then

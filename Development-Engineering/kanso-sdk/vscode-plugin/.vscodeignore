@@ -1,0 +1,12 @@
+.git/**
+.gitignore
+test/**
+scripts/make-api-index.js
+scripts/make-api-docs.js
+scripts/check-differences.js
+scripts/pack-native.sh
+*.vsix
+docs/**
+patches/**
+AGENTS.md
+scripts/api-docs.js

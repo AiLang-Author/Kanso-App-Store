@@ -1,0 +1,947 @@
+{
+	"BNetworkAddress::Family": [
+		{
+			"kind": "different",
+			"text": "Family() on a link address is AF_PACKET, the ss_family stored in the sockaddr_ll.",
+			"source": "docs/plan/API_DIFFERENCES.md:57",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:628",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::LinkLevelType": [
+		{
+			"kind": "different",
+			"text": "LinkLevelType() returns the uint16 sll_hatype. That value is an ARPHRD_* hardware type.",
+			"source": "docs/plan/API_DIFFERENCES.md:58",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:927",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::SetLinkLevelIndex": [
+		{
+			"kind": "different",
+			"text": "SetLinkLevelIndex writes sll_ifindex on an AF_PACKET address.",
+			"source": "docs/plan/API_DIFFERENCES.md:62",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:588",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::LinkLevelInterface": [
+		{
+			"kind": "different",
+			"text": "LinkLevelInterface() turns sll_ifindex into a name with if_indextoname.",
+			"source": "docs/plan/API_DIFFERENCES.md:62",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:916",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::LinkLevelFrameType": [
+		{
+			"kind": "different",
+			"text": "LinkLevelFrameType() returns sll_protocol in host order.",
+			"source": "docs/plan/API_DIFFERENCES.md:63",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:936",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::LinkLevelAddress": [
+		{
+			"kind": "different",
+			"text": "LinkLevelAddress() returns sll_addr when the family is AF_PACKET, and NULL otherwise.",
+			"source": "docs/plan/API_DIFFERENCES.md:64",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:945",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::LinkLevelAddressLength": [
+		{
+			"kind": "different",
+			"text": "LinkLevelAddressLength() returns sll_halen when the family is AF_PACKET.",
+			"source": "docs/plan/API_DIFFERENCES.md:64",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:954",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::SetToLinkLevel": [
+		{
+			"kind": "different",
+			"text": "SetToLinkLevel keeps only as many bytes as sll_addr holds. A longer hardware address is truncated.",
+			"source": "docs/plan/API_DIFFERENCES.md:65",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:540",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::SetTo": [
+		{
+			"kind": "different",
+			"text": "SetTo(AF_PACKET, host, ...) parses colon-separated hex and keeps the original string as the host name.",
+			"source": "docs/plan/API_DIFFERENCES.md:69",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:223",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::Flatten": [
+		{
+			"kind": "different",
+			"text": "Flatten copies Length() bytes of the native sockaddr into the buffer.",
+			"source": "docs/plan/API_DIFFERENCES.md:67",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:1159",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkAddress::Unflatten": [
+		{
+			"kind": "different",
+			"text": "Unflatten accepts AF_INET, AF_INET6, AF_UNSPEC, and AF_PACKET. Any other family returns B_UNSUPPORTED.",
+			"source": "docs/plan/API_DIFFERENCES.md:67",
+			"code": "src/kanso/kits/network/libnetapi/NetworkAddress.cpp:1196",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::LinkSpeed": [
+		{
+			"kind": "different",
+			"text": "LinkSpeed() returns the ethtool speed in Mbit/s. A failed read, or a speed of 0, SPEED_UNKNOWN, or above int32, returns -1.",
+			"source": "docs/plan/API_DIFFERENCES.md:75",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:381",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::IsFullDuplex": [
+		{
+			"kind": "different",
+			"text": "IsFullDuplex() is false when the ethtool link settings cannot be read.",
+			"source": "docs/plan/API_DIFFERENCES.md:76",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:394",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::AutoNegotiation": [
+		{
+			"kind": "different",
+			"text": "AutoNegotiation() is false when the ethtool link settings cannot be read.",
+			"source": "docs/plan/API_DIFFERENCES.md:76",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:404",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::SetLinkSettings": [
+		{
+			"kind": "different",
+			"text": "SetLinkSettings sends ETHTOOL_SLINKSETTINGS. The error is the ioctl errno negated, so EOPNOTSUPP comes back as B_NOT_SUPPORTED.",
+			"source": "docs/plan/API_DIFFERENCES.md:79",
+			"code": "src/kanso/kits/network/libnetapi/linux/Ethtool.cpp:38",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::HasLink": [
+		{
+			"kind": "different",
+			"text": "HasLink() is the IFF_LOWER_UP bit (bit 16) of the rtnetlink ifi_flags, not the short from an ioctl.",
+			"source": "docs/plan/API_DIFFERENCES.md:81",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:459",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::Metric": [
+		{
+			"kind": "different",
+			"text": "Metric() returns 0. There is no per-interface metric to read.",
+			"source": "docs/plan/API_DIFFERENCES.md:104",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:413",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::SetMetric": [
+		{
+			"kind": "missing",
+			"text": "SetMetric returns B_NOT_SUPPORTED and leaves the interface unchanged.",
+			"source": "docs/plan/API_DIFFERENCES.md:104",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:499",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::Type": [
+		{
+			"kind": "different",
+			"text": "Type() returns ifi_type, an ARPHRD_* value from the link.",
+			"source": "docs/plan/API_DIFFERENCES.md:112",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:424",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::GetStats": [
+		{
+			"kind": "different",
+			"text": "GetStats returns B_NOT_SUPPORTED when the link has no stats attribute. Counters saturate at 0xffffffff, and send.multicast_packets is always that same constant.",
+			"source": "docs/plan/API_DIFFERENCES.md:107",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:449",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::AutoConfigure": [
+		{
+			"kind": "different",
+			"text": "AutoConfigure sends the net server a configure message with auto_config true. It does not read interface flags.",
+			"source": "docs/plan/API_DIFFERENCES.md:114",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:724",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::AddRoute": [
+		{
+			"kind": "different",
+			"text": "AddRoute sends rtm_flags 0, protocol RTPROT_STATIC, table RT_TABLE_MAIN, and NLM_F_CREATE|NLM_F_EXCL. RTA_PRIORITY is included only for a prefix-0 route whose name starts with bnep, where the priority is 750, and an MTU above 0 is nested as RTA_METRICS / RTAX_MTU.",
+			"source": "docs/plan/API_DIFFERENCES.md:89",
+			"code": "src/kanso/kits/network/libnetapi/linux/Netlink.cpp:650",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::AddDefaultRoute": [
+		{
+			"kind": "different",
+			"text": "AddDefaultRoute builds a route with prefix length 0 and the given gateway, then calls AddRoute.",
+			"source": "docs/plan/API_DIFFERENCES.md:88",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:662",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterface::GetRoutes": [
+		{
+			"kind": "different",
+			"text": "GetRoutes asks for every route on this interface. It does not apply a flag filter.",
+			"source": "docs/plan/API_DIFFERENCES.md:94",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:698",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkRoute::GetRoutes": [
+		{
+			"kind": "different",
+			"text": "An unknown family returns B_BAD_VALUE, an unknown interface name returns B_NAME_NOT_FOUND, and a sockaddr family the helper cannot size returns B_UNSUPPORTED. A non-zero filter keeps routes whose rtm_flags overlap that mask.",
+			"source": "docs/plan/API_DIFFERENCES.md:94",
+			"code": "src/kanso/kits/network/libnetapi/NetworkRoute.cpp:346",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterfaceAddress::Flags": [
+		{
+			"kind": "different",
+			"text": "Flags() is the Linux IFA_F_* word copied from ifa_flags.",
+			"source": "docs/plan/API_DIFFERENCES.md:105",
+			"code": "src/kanso/kits/network/libnetapi/NetworkInterface.cpp:237",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkRoster::AddInterface": [
+		{
+			"kind": "different",
+			"text": "AddInterface sets IFF_UP on a link the kernel already has, and a missing name returns B_NAME_NOT_FOUND. The call leaves the netdevice list unchanged.",
+			"source": "docs/plan/API_DIFFERENCES.md:100",
+			"code": "src/kanso/kits/network/libnetapi/NetworkRoster.cpp:71",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkRoster::RemoveInterface": [
+		{
+			"kind": "different",
+			"text": "RemoveInterface clears IFF_UP and leaves the link in place. It does not delete a netdevice.",
+			"source": "docs/plan/API_DIFFERENCES.md:101",
+			"code": "src/kanso/kits/network/libnetapi/NetworkRoster.cpp:90",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkInterfaceSettings::IsAutoConfigure": [
+		{
+			"kind": "different",
+			"text": "IsAutoConfigure returns the stored auto_config of the first address of that family, or of AF_UNSPEC, or false when neither address exists. It does not test kernel flags.",
+			"source": "docs/plan/API_DIFFERENCES.md:114",
+			"code": "src/kanso/kits/network/libnetapi/NetworkSettings.cpp:1291",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::IsWireless": [
+		{
+			"kind": "different",
+			"text": "IsWireless is true when /sys/class/net/<name>/wireless or phy80211 exists, and a wpa control socket counts only when KANSO_WPA_CTRL_DIR is set. The usual socket directory is /var/run/wpa_supplicant.",
+			"source": "docs/plan/API_DIFFERENCES.md:120",
+			"code": "src/kanso/kits/network/libnetapi/linux/Wpa.cpp:54",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::Control": [
+		{
+			"kind": "missing",
+			"text": "Control returns B_NOT_SUPPORTED.",
+			"source": "docs/plan/API_DIFFERENCES.md:129",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:306",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::Scan": [
+		{
+			"kind": "different",
+			"text": "An empty name is B_BAD_VALUE, a name that is not wireless is B_NOT_SUPPORTED, and a missing control socket is B_ENTRY_NOT_FOUND. A SCAN reply containing FAIL-BUSY is treated as a scan already running, and Scan returns B_OK without waiting when wait is false.",
+			"source": "docs/plan/API_DIFFERENCES.md:126",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:320",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::GetNetworks": [
+		{
+			"kind": "different",
+			"text": "GetNetworks returns B_NOT_SUPPORTED for a name that is not wireless, and B_ENTRY_NOT_FOUND when the control socket is missing.",
+			"source": "docs/plan/API_DIFFERENCES.md:126",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:333",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::JoinNetwork": [
+		{
+			"kind": "different",
+			"text": "JoinNetwork returns B_NOT_SUPPORTED for a name that is not wireless, and B_ENTRY_NOT_FOUND when the control socket is missing.",
+			"source": "docs/plan/API_DIFFERENCES.md:126",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:546",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::LeaveNetwork": [
+		{
+			"kind": "different",
+			"text": "LeaveNetwork returns B_NOT_SUPPORTED for a name that is not wireless, and B_ENTRY_NOT_FOUND when the control socket is missing.",
+			"source": "docs/plan/API_DIFFERENCES.md:126",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:627",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::HasLink": [
+		{
+			"kind": "different",
+			"text": "HasLink forwards to the BNetworkInterface of the same name.",
+			"source": "docs/plan/API_DIFFERENCES.md:75",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:246",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::LinkSpeed": [
+		{
+			"kind": "different",
+			"text": "LinkSpeed forwards to the BNetworkInterface of the same name.",
+			"source": "docs/plan/API_DIFFERENCES.md:75",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:253",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::IsFullDuplex": [
+		{
+			"kind": "different",
+			"text": "IsFullDuplex forwards to the BNetworkInterface of the same name.",
+			"source": "docs/plan/API_DIFFERENCES.md:75",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:260",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::AutoNegotiation": [
+		{
+			"kind": "different",
+			"text": "AutoNegotiation forwards to the BNetworkInterface of the same name.",
+			"source": "docs/plan/API_DIFFERENCES.md:75",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:267",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BNetworkDevice::SetLinkSettings": [
+		{
+			"kind": "different",
+			"text": "SetLinkSettings forwards to the BNetworkInterface of the same name.",
+			"source": "docs/plan/API_DIFFERENCES.md:75",
+			"code": "src/kanso/kits/network/libnetapi/NetworkDevice.cpp:274",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"start_watching_network": [
+		{
+			"kind": "different",
+			"text": "The watcher takes link, address, and route groups; address and route events use B_NETWORK_INTERFACE_CHANGED with an event string, and an IFF_LOWER_UP change uses B_NETWORK_DEVICE_LINK_CHANGED plus link speed when the speed is known. Flags 0 removes that messenger, and the same messenger is updated in place.",
+			"source": "docs/plan/API_DIFFERENCES.md:133",
+			"code": "src/kanso/kits/network/libnetapi/notifications.cpp:356",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"stop_watching_network": [
+		{
+			"kind": "different",
+			"text": "stop_watching_network calls start_watching_network with flags 0, which removes that messenger.",
+			"source": "docs/plan/API_DIFFERENCES.md:141",
+			"code": "src/kanso/kits/network/libnetapi/notifications.cpp:417",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"get_cpu_info": [
+		{
+			"kind": "different",
+			"text": "active_time counts user, nice, system, irq, softirq, and steal in microseconds, current_frequency is scaling_cur_freq in kHz times 1000 or 0 when that file is missing, and a missing online file means the CPU is enabled. A null info pointer or a range past the online CPU count is B_BAD_VALUE, and cpuCount 0 returns B_OK without writing.",
+			"source": "docs/plan/API_DIFFERENCES.md:185",
+			"code": "src/kanso/libs/libkanso/time/system_info.cpp:589",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BResources::SetTo": [
+		{
+			"kind": "different",
+			"text": "SetTo on an ELF with clobber true returns B_NOT_SUPPORTED, while an ELF with no .kanso.rsrc section or a zero-size section is an empty resource file and returns B_OK. A leading RS\\0\\0 in that section is skipped.",
+			"source": "docs/plan/API_DIFFERENCES.md:218",
+			"code": "src/kanso/kits/storage/ResourceFile.cpp:450",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BResources::Sync": [
+		{
+			"kind": "missing",
+			"text": "Sync of an ELF resource file returns B_NOT_SUPPORTED. The .kanso.rsrc section is not rewritten.",
+			"source": "docs/plan/API_DIFFERENCES.md:222",
+			"code": "src/kanso/kits/storage/ResourceFile.cpp:391",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BResources::WriteTo": [
+		{
+			"kind": "missing",
+			"text": "WriteTo of an ELF resource file returns B_NOT_SUPPORTED. The .kanso.rsrc section is not rewritten.",
+			"source": "docs/plan/API_DIFFERENCES.md:222",
+			"code": "src/kanso/kits/storage/ResourceFile.cpp:391",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"set_port_owner": [
+		{
+			"kind": "missing",
+			"text": "set_port_owner of the current owner or of B_CURRENT_TEAM returns B_OK, and any other team returns B_NOT_SUPPORTED. The port dies with the process that created it.",
+			"source": "docs/plan/API_DIFFERENCES.md:251",
+			"code": "src/kanso/libs/libkanso/port/port.cpp:1671",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BRoster::Launch": [
+		{
+			"kind": "different",
+			"text": "When the new app's port is still -1, Launch hands the messages to the registrar and returns as soon as that reply arrives: the registrar stores them, replies B_REG_SUCCESS immediately, and delivers them from CompleteRegistration. Messages for an app that is removed first are dropped.",
+			"source": "docs/plan/API_DIFFERENCES.md:258",
+			"code": "src/kanso/servers/registrar/TRoster.cpp:711",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BRoster::FindApp": [
+		{
+			"kind": "different",
+			"text": "With no usable app hint, FindApp queries for BEOS:APP_SIG. A volume is skipped when fs_stat_index of that name fails, and fs_stat_index returns B_UNSUPPORTED, so the scan does not run and the result is B_LAUNCH_FAILED_APP_NOT_FOUND.",
+			"source": "docs/plan/API_DIFFERENCES.md:431",
+			"code": "src/kanso/kits/app/Roster.cpp:339",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"create_app_meta_mime": [
+		{
+			"kind": "different",
+			"text": "The MIME update reads the BEOS:APP_SIG attribute from the file. A signature that lives only in the resource section is not installed, so a later FindApp has no hint and does not scan.",
+			"source": "docs/plan/API_DIFFERENCES.md:478",
+			"code": "src/kanso/kits/storage/mime/AppMetaMimeCreator.cpp:72",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BMessage::AddRef": [
+		{
+			"kind": "different",
+			"text": "AddRef writes an int32 device, an int64 directory, the name, and the directory path when it fits, and a device id that does not fit in 32 bits returns B_BAD_VALUE. The receiver keeps that path only when it is absolute and lstat shows the same device and directory inode.",
+			"source": "docs/plan/API_DIFFERENCES.md:263",
+			"code": "src/kanso/kits/app/MessageUtils.cpp:52",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BPath::Flatten": [
+		{
+			"kind": "different",
+			"text": "Flatten uses the same entry_ref wire as AddRef, including the directory path after the name.",
+			"source": "docs/plan/API_DIFFERENCES.md:263",
+			"code": "src/kanso/kits/storage/Path.cpp:407",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BDeskbar::SetLocation": [
+		{
+			"kind": "different",
+			"text": "SetLocation sends location and expand, and the deskbar treats a missing mini field as false.",
+			"source": "docs/plan/API_DIFFERENCES.md:274",
+			"code": "src/kanso/kits/interface/Deskbar.cpp:127",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"load_image": [
+		{
+			"kind": "different",
+			"text": "load_image starts the child suspended until resume_thread, and after resume one image-reaper thread in the parent collects it. The exit status of the last 256 unreaped images is kept so one later wait_for_thread can still read it.",
+			"source": "docs/plan/API_DIFFERENCES.md:280",
+			"code": "src/kanso/libs/libkanso/thread/Thread.cpp:2086",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"wait_for_thread": [
+		{
+			"kind": "different",
+			"text": "wait_for_thread on a load_image child collects it, removes it, and returns the status on that first successful wait. A second wait does not find that image.",
+			"source": "docs/plan/API_DIFFERENCES.md:286",
+			"code": "src/kanso/libs/libkanso/thread/Thread.cpp:935",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"resume_thread": [
+		{
+			"kind": "different",
+			"text": "resume_thread on a load_image id releases the child and registers it with the image reaper.",
+			"source": "docs/plan/API_DIFFERENCES.md:280",
+			"code": "src/kanso/libs/libkanso/thread/Thread.cpp:1448",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"load_add_on": [
+		{
+			"kind": "different",
+			"text": "A position-independent executable is not dlopened: load_add_on opens the one regular file under a directory ending in /lib/kanso/apps named by DT_NEEDED and DT_RUNPATH, and zero or several such files returns B_NOT_AN_EXECUTABLE, logged to stderr and syslog. The image name stays the path the caller passed.",
+			"source": "docs/plan/API_DIFFERENCES.md:302",
+			"code": "src/kanso/libs/libkanso/image/images.cpp:1048",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BBitmap::BBitmap": [
+		{
+			"kind": "different",
+			"text": "A BBitmap created while be_app is NULL forces B_BITMAP_NO_SERVER_LINK. The pixels stay in a local buffer and no app_server token is allocated.",
+			"source": "docs/plan/API_DIFFERENCES.md:352",
+			"code": "src/kanso/kits/interface/Bitmap.cpp:1067",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"media_node::Team": [
+		{
+			"kind": "different",
+			"text": "Team() returns the team_id stored on the node, including 0.",
+			"source": "docs/plan/API_DIFFERENCES.md:845",
+			"code": "src/kanso/kits/media/MediaNode.cpp:91",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"media_node::SetTeam": [
+		{
+			"kind": "different",
+			"text": "SetTeam stores the team_id in the node. It does not create a shared area.",
+			"source": "docs/plan/API_DIFFERENCES.md:845",
+			"code": "src/kanso/kits/media/MediaNode.cpp:98",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"media_source::Team": [
+		{
+			"kind": "different",
+			"text": "Team() returns the team_id stored on the source, including 0.",
+			"source": "docs/plan/API_DIFFERENCES.md:845",
+			"code": "src/kanso/kits/media/MediaDefs.cpp:158",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"media_source::SetTeam": [
+		{
+			"kind": "different",
+			"text": "SetTeam stores the team_id on the source.",
+			"source": "docs/plan/API_DIFFERENCES.md:845",
+			"code": "src/kanso/kits/media/MediaDefs.cpp:165",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"media_destination::Team": [
+		{
+			"kind": "different",
+			"text": "Team() returns the team stored on the destination, including 0. SendBuffer treats a team of 0 or less as unknown, looks that port up in this process, and then decides whether the buffer is remote.",
+			"source": "docs/plan/API_DIFFERENCES.md:849",
+			"code": "src/kanso/kits/media/MediaDefs.cpp:91",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"media_destination::SetTeam": [
+		{
+			"kind": "different",
+			"text": "SetTeam stores the team_id on the destination.",
+			"source": "docs/plan/API_DIFFERENCES.md:849",
+			"code": "src/kanso/kits/media/MediaDefs.cpp:98",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BMediaNode::Node": [
+		{
+			"kind": "different",
+			"text": "Node() fills the returned media_node with this team's id.",
+			"source": "docs/plan/API_DIFFERENCES.md:845",
+			"code": "src/kanso/kits/media/MediaNode.cpp:251",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BBufferProducer::SendBuffer": [
+		{
+			"kind": "different",
+			"text": "SendBuffer copies raw-audio samples into a connection ring and then posts the buffer id; a full ring's B_WOULD_BLOCK is dropped and the return value is the port-send status. When that send succeeds and the destination team is another team, the producer recycles the buffer locally.",
+			"source": "docs/plan/API_DIFFERENCES.md:849",
+			"code": "src/kanso/kits/media/BufferProducer.cpp:552",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BTimeSource::BTimeSource": [
+		{
+			"kind": "different",
+			"text": "A time source other than the system clock, whose area is not in this process, imports the memfd published as timesource-<id>. The first four bytes must be 0x54535243.",
+			"source": "docs/plan/API_DIFFERENCES.md:845",
+			"code": "src/kanso/kits/media/TimeSource.cpp:486",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BTimeSource::GetTime": [
+		{
+			"kind": "different",
+			"text": "GetTime on the realtime source returns system_time() for both times and a drift of 1, and any other source reads the imported page. A null page calls debugger().",
+			"source": "docs/plan/API_DIFFERENCES.md:845",
+			"code": "src/kanso/kits/media/TimeSource.cpp:231",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BTimeSource::PublishTime": [
+		{
+			"kind": "different",
+			"text": "PublishTime with a null page sets the started flag and returns. A drift of 0 or less calls debugger().",
+			"source": "docs/plan/API_DIFFERENCES.md:845",
+			"code": "src/kanso/kits/media/TimeSource.cpp:366",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"media_format::Matches": [
+		{
+			"kind": "different",
+			"text": "Matches does not look at user_data. For encoded audio or video, two non-zero encodings must be equal; a zero encoding is a wildcard.",
+			"source": "docs/plan/API_DIFFERENCES.md:495",
+			"code": "src/kanso/kits/media/MediaDefs.cpp:752",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"media_format::Encoding": [
+		{
+			"kind": "different",
+			"text": "Encoding() returns the encoded video or audio encoding, or the multistream format, and 0 for any other type. Add-on code stores an FFmpeg AVCodecID in that field, and user_data_type 'AvFf' holds the sample or pixel format.",
+			"source": "docs/plan/API_DIFFERENCES.md:490",
+			"code": "src/kanso/add-ons/media/plugins/common/CodecMap.h:10",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BMediaRoster::IsRunning": [
+		{
+			"kind": "different",
+			"text": "IsRunning checks only application/x-vnd.Be.media-server. The add-on server is that same process.",
+			"source": "docs/plan/API_DIFFERENCES.md:838",
+			"code": "src/kanso/kits/media/MediaRoster.cpp:3418",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BMediaRoster::GetDormantNodes": [
+		{
+			"kind": "missing",
+			"text": "GetDormantNodes returns B_NOT_SUPPORTED. The media server answers SERVER_GET_DORMANT_NODES with that status.",
+			"source": "docs/plan/API_DIFFERENCES.md:841",
+			"code": "src/kanso/servers/media/MediaServerApp.cpp:437",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BMediaRoster::InstantiateDormantNode": [
+		{
+			"kind": "different",
+			"text": "InstantiateDormantNode asks the server for the dormant flavor, the server answers B_NOT_SUPPORTED, and the method returns B_NAME_NOT_FOUND. No node is created on that path.",
+			"source": "docs/plan/API_DIFFERENCES.md:841",
+			"code": "src/kanso/kits/media/MediaRoster.cpp:2768",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"system_beep": [
+		{
+			"kind": "different",
+			"text": "system_beep messages application/x-vnd.Be.media-server.",
+			"source": "docs/plan/API_DIFFERENCES.md:842",
+			"code": "src/kanso/kits/support/Beep.cpp:20",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"add_system_beep_event": [
+		{
+			"kind": "different",
+			"text": "add_system_beep_event messages application/x-vnd.Be.media-server.",
+			"source": "docs/plan/API_DIFFERENCES.md:842",
+			"code": "src/kanso/kits/support/Beep.cpp:46",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"play_sound": [
+		{
+			"kind": "different",
+			"text": "play_sound ignores mix, queue, and background, and sends the file path to the media-server port with command 0x40. Failure returns 0, and a successful send returns handle 1.",
+			"source": "docs/plan/API_DIFFERENCES.md:851",
+			"code": "src/kanso/kits/media/PlaySound.cpp:54",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"stop_sound": [
+		{
+			"kind": "different",
+			"text": "stop_sound sends command 0x41 and returns B_OK even when the send fails. A zero handle returns B_BAD_VALUE.",
+			"source": "docs/plan/API_DIFFERENCES.md:852",
+			"code": "src/kanso/kits/media/PlaySound.cpp:76",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"wait_for_sound": [
+		{
+			"kind": "missing",
+			"text": "wait_for_sound returns B_OK without waiting for the last sample.",
+			"source": "docs/plan/API_DIFFERENCES.md:852",
+			"code": "src/kanso/kits/media/PlaySound.cpp:87",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BVolume::KnowsQuery": [
+		{
+			"kind": "different",
+			"text": "KnowsQuery is true when the volume's fs_info flags include B_FS_HAS_QUERY. That bit is set for a filesystem with user xattrs, and for the synthetic document volume.",
+			"source": "docs/plan/API_DIFFERENCES.md:424",
+			"code": "src/kanso/libs/libkanso/fs/volume.cpp:516",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_create_index": [
+		{
+			"kind": "missing",
+			"text": "fs_create_index returns B_UNSUPPORTED and sets errno to that status. There is no on-disk index.",
+			"source": "docs/plan/API_DIFFERENCES.md:420",
+			"code": "src/kanso/libs/libkanso/fs/index_query.cpp:69",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_remove_index": [
+		{
+			"kind": "missing",
+			"text": "fs_remove_index returns B_UNSUPPORTED and sets errno to that status.",
+			"source": "docs/plan/API_DIFFERENCES.md:420",
+			"code": "src/kanso/libs/libkanso/fs/index_query.cpp:81",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_stat_index": [
+		{
+			"kind": "missing",
+			"text": "fs_stat_index returns B_UNSUPPORTED and sets errno to that status, so a roster query skips every volume.",
+			"source": "docs/plan/API_DIFFERENCES.md:431",
+			"code": "src/kanso/libs/libkanso/fs/index_query.cpp:85",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_open_index_dir": [
+		{
+			"kind": "missing",
+			"text": "fs_open_index_dir returns NULL and sets errno to B_UNSUPPORTED.",
+			"source": "docs/plan/API_DIFFERENCES.md:420",
+			"code": "src/kanso/libs/libkanso/fs/index_query.cpp:95",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_open_query": [
+		{
+			"kind": "missing",
+			"text": "fs_open_query is declared, and no Kanso library defines it. A query from an application goes through BQuery::Fetch, which calls _kern_open_query.",
+			"source": "docs/plan/API_DIFFERENCES.md:422",
+			"code": "src/kanso/libs/include/kanso/kernel/fs_query.h:25",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_open_live_query": [
+		{
+			"kind": "missing",
+			"text": "fs_open_live_query is declared, and no Kanso library defines it.",
+			"source": "docs/plan/API_DIFFERENCES.md:425",
+			"code": "src/kanso/libs/include/kanso/kernel/fs_query.h:26",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_close_query": [
+		{
+			"kind": "missing",
+			"text": "fs_close_query is declared, and no Kanso library defines it.",
+			"source": "docs/plan/API_DIFFERENCES.md:422",
+			"code": "src/kanso/libs/include/kanso/kernel/fs_query.h:28",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_read_query": [
+		{
+			"kind": "missing",
+			"text": "fs_read_query is declared, and no Kanso library defines it.",
+			"source": "docs/plan/API_DIFFERENCES.md:422",
+			"code": "src/kanso/libs/include/kanso/kernel/fs_query.h:29",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_open_attr": [
+		{
+			"kind": "missing",
+			"text": "fs_open_attr is declared, and no Kanso library defines it. An attribute is an xattr, not a file descriptor.",
+			"source": "docs/plan/API_DIFFERENCES.md:461",
+			"code": "src/kanso/libs/include/kanso/kernel/fs_attr.h:31",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_fopen_attr": [
+		{
+			"kind": "missing",
+			"text": "fs_fopen_attr is declared, and no Kanso library defines it.",
+			"source": "docs/plan/API_DIFFERENCES.md:461",
+			"code": "src/kanso/libs/include/kanso/kernel/fs_attr.h:33",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_close_attr": [
+		{
+			"kind": "missing",
+			"text": "fs_close_attr is declared, and no Kanso library defines it.",
+			"source": "docs/plan/API_DIFFERENCES.md:461",
+			"code": "src/kanso/libs/include/kanso/kernel/fs_attr.h:35",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_read_attr": [
+		{
+			"kind": "different",
+			"text": "fs_read_attr looks the descriptor up in Kanso's table. A glibc open fd is not in that table, so the call sets errno to EBADF and returns -1.",
+			"source": "docs/plan/API_DIFFERENCES.md:459",
+			"code": "src/kanso/libs/libkanso/fs/fs_attr.cpp:379",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"fs_write_attr": [
+		{
+			"kind": "different",
+			"text": "fs_write_attr uses the same descriptor table as fs_read_attr. A write that starts at offset 0 grows the attribute when the new bytes run past the end, and it leaves the tail in place when the new value is shorter.",
+			"source": "docs/plan/API_DIFFERENCES.md:463",
+			"code": "src/kanso/libs/libkanso/fs/fs_attr.cpp:441",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"next_dev": [
+		{
+			"kind": "different",
+			"text": "The cookie is an index into the list of mount device ids. A null or negative cookie, and the end of the list, return (dev_t)-1 with errno EINVAL, and that end value is all bits set, so an unsigned comparison with >= 0 does not stop a walk.",
+			"source": "docs/plan/API_DIFFERENCES.md:472",
+			"code": "src/kanso/libs/libkanso/fs/volume.cpp:702",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"find_path_for_path_etc": [
+		{
+			"kind": "missing",
+			"text": "A null path or buffer, and B_FIND_PATH_IMAGE_PATH, return B_BAD_VALUE. A non-null dependency, or B_FIND_PATH_PACKAGE_PATH, returns B_NOT_SUPPORTED.",
+			"source": "docs/plan/API_DIFFERENCES.md:434",
+			"code": "src/kanso/libs/libkanso/image/paths.cpp:1193",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BQuery::SetPredicate": [
+		{
+			"kind": "different",
+			"text": "The predicate accepts == and =, !=, <, >, <=, >=, &&, ||, !, and parentheses. A string compared with = or == is a glob of *, ?, and a class of single characters.",
+			"source": "docs/plan/API_DIFFERENCES.md:654",
+			"code": "src/kanso/libs/libkanso/fs/query_scan.cpp:421",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BQuery::SetFlags": [
+		{
+			"kind": "different",
+			"text": "SetFlags stores the flags with B_LIVE_QUERY cleared.",
+			"source": "docs/plan/API_DIFFERENCES.md:659",
+			"code": "src/kanso/kits/storage/Query.cpp:239",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BQuery::IsLive": [
+		{
+			"kind": "different",
+			"text": "IsLive is true when the query's port is non-negative. It does not read the live-query flag.",
+			"source": "docs/plan/API_DIFFERENCES.md:659",
+			"code": "src/kanso/kits/storage/Query.cpp:248",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BQuery::Fetch": [
+		{
+			"kind": "different",
+			"text": "Fetch passes B_LIVE_QUERY when the port is set, and the backend ignores that flag, so a later read sees the tree as it is then; a second Fetch returns B_NOT_ALLOWED. name is the filename, size and last_modified come from stat, other names are xattrs, and a missing xattr makes that comparison false.",
+			"source": "docs/plan/API_DIFFERENCES.md:659",
+			"code": "src/kanso/libs/libkanso/fs/index_query.cpp:41",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"kill_team": [
+		{
+			"kind": "different",
+			"text": "A kernel thread, including team 2, returns B_NOT_ALLOWED. The call does not signal that task.",
+			"source": "docs/plan/API_DIFFERENCES.md:564",
+			"code": "src/kanso/libs/libkanso/thread/Thread.cpp:1828",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"kill_thread": [
+		{
+			"kind": "different",
+			"text": "A kernel thread, including team 2, returns B_NOT_ALLOWED. The call does not signal that task.",
+			"source": "docs/plan/API_DIFFERENCES.md:564",
+			"code": "src/kanso/libs/libkanso/thread/Thread.cpp:1385",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"set_thread_priority": [
+		{
+			"kind": "different",
+			"text": "A kernel thread, including team 2, returns B_NOT_ALLOWED. The call does not signal that task.",
+			"source": "docs/plan/API_DIFFERENCES.md:564",
+			"code": "src/kanso/libs/libkanso/thread/Thread.cpp:1505",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"send_signal": [
+		{
+			"kind": "different",
+			"text": "send_signal of a kernel thread, including team 2, returns B_NOT_ALLOWED. Delivery inside this process is tgkill.",
+			"source": "docs/plan/API_DIFFERENCES.md:564",
+			"code": "src/kanso/libs/libkanso/thread/Thread.cpp:2036",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BMediaRoster::GetDormantFlavorInfoFor": [
+		{
+			"kind": "missing",
+			"text": "GetDormantFlavorInfoFor returns B_NOT_SUPPORTED. The media server answers SERVER_GET_DORMANT_FLAVOR_INFO with that status.",
+			"source": "docs/plan/API_DIFFERENCES.md:841",
+			"code": "src/kanso/servers/media/MediaServerApp.cpp:441",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	],
+	"BMediaRoster::GetDormantNodeFor": [
+		{
+			"kind": "missing",
+			"text": "GetDormantNodeFor returns B_NOT_SUPPORTED. The media server answers SERVER_GET_DORMANT_NODE_FOR with that status.",
+			"source": "docs/plan/API_DIFFERENCES.md:841",
+			"code": "src/kanso/servers/media/MediaServerApp.cpp:440",
+			"commit": "8ef060a273ba52e98d99f49b9ad3c5ae775e326e"
+		}
+	]
+}
