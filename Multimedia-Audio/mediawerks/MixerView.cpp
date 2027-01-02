@@ -168,6 +168,7 @@ MixerView::MixerView(Studio* studio)
 	fBuffer(NULL),
 	fBufferView(NULL),
 	fPull(0, 0),
+	fDockHot(false),
 	fOpen(-1),
 	fPage(kPageFx),
 	fEdit(0),
@@ -385,6 +386,8 @@ MixerView::DockRect() const
 void
 MixerView::ToggleDock()
 {
+	// The button goes away from under the mouse.
+	fDockHot = false;
 	if (fStudio->MixerDetached()) {
 		Window()->PostMessage(kMsgAttachMixer);
 		return;
@@ -941,8 +944,10 @@ MixerView::PaintMixer()
 	// Lighter than the bar: ui_button has the bar's own color.
 	BRect dock = DockRect();
 	const char* label = fStudio->MixerDetached() ? "Dock" : "Undock";
-	ui_fill(fDraw, dock, ui_rgb(78, 78, 92));
-	fDraw->SetHighColor(ui_rgb(120, 120, 136));
+	// The blue of the chosen tool says that a click here does something.
+	ui_fill(fDraw, dock, fDockHot ? ui_rgb(66, 146, 214) : ui_rgb(78, 78, 92));
+	fDraw->SetHighColor(fDockHot ? ui_rgb(150, 200, 240)
+		: ui_rgb(120, 120, 136));
 	fDraw->StrokeRect(dock);
 	fDraw->SetFontSize(11);
 	ui_text(fDraw, BPoint(floorf(dock.left
@@ -1595,8 +1600,14 @@ MixerView::MouseDown(BPoint where)
 void
 MixerView::MouseMoved(BPoint where, uint32 transit, const BMessage* message)
 {
-	(void)transit;
 	(void)message;
+	bool hot = transit != B_EXITED_VIEW && transit != B_OUTSIDE_VIEW
+		&& fThumbGrab < 0 && fStudio->GetDrag().kind == kDragNone
+		&& DockRect().Contains(where);
+	if (hot != fDockHot) {
+		fDockHot = hot;
+		Invalidate(DockRect());
+	}
 	if (fThumbGrab >= 0) {
 		DragThumb(where.x);
 		return;

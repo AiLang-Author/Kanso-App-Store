@@ -1,6 +1,6 @@
 date: 2027-01-02
-commit: the one that adds 9.11.0.13 below
-version: 9.11.0.13
+commit: the one that adds 9.11.0.14 below
+version: 9.11.0.14
 machine: QEMU, Kanso OS V1 Beta R4 and R4.1, no real sound card
 result: OK
 screenshot: docs/screenshot.png
@@ -205,3 +205,6 @@ Not tested   A real sound card, real MIDI hardware, clips longer than 10
              that is over. A Dock / Undock button on the bar, and the same with
              the right button, also from the other monitor. A mixer out of sight
              comes back when it is hidden and shown. Fader checked again.
+
+9.11.0.14    The Dock / Undock button lights up under the mouse and goes out when
+             the mouse leaves it or the mixer changes its place.

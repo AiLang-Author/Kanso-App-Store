@@ -74,6 +74,7 @@ private:
 			BBitmap*			fBuffer;
 			BView*				fBufferView;
 			BPoint				fPull;
+			bool				fDockHot;
 			int					fOpen;
 			int					fPage;
 			int					fEdit;
